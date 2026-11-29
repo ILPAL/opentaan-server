@@ -48,6 +48,15 @@ public enum SoulMateOutcome
     Offline,
 }
 
+internal static class SoulMatePointWeek
+{
+    public static DateOnly StartingAt(DateTimeOffset date)
+    {
+        var utc = DateOnly.FromDateTime(date.UtcDateTime);
+        return utc.AddDays(-(((int)utc.DayOfWeek + 6) % 7));
+    }
+}
+
 internal sealed record SoulMatePair(
     SoulMatePeer Requester, SoulMatePeer Target, bool AreMates, int RequesterCount, int TargetCount,
     DateTimeOffset? InvitationExpiresAt)

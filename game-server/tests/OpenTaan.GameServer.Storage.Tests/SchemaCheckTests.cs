@@ -76,6 +76,29 @@ public sealed class SchemaCheckTests(PostgresServer server)
     }
 
     [Fact]
+    public async Task AddingTheAwardWeekPreservesExistingSoulMateCounters()
+    {
+        await using var database = await server.DatabaseAtAsync(9, Cancel);
+        await database.ExecuteAsync("""
+            INSERT INTO accounts (account_id, player_id, email, hashed_password, gender) VALUES
+                (1001, 1, 'alice@example.test', 'x', 1), (1002, 2, 'rory@example.test', 'x', 1);
+            INSERT INTO characters (character_id, account_id, slot_index, name, name_key) VALUES
+                (1001, 1001, 0, 'Alice', 'ALICE'), (1002, 1002, 0, 'Rory', 'RORY');
+            INSERT INTO character_soul_mates (first_character_id, second_character_id, started_at, total_points, weekly_points)
+            VALUES (1001, 1002, '2026-01-01 00:00:00+00', 600, 150);
+            """, Cancel);
+
+        var migration = await File.ReadAllTextAsync(
+            Path.Combine(AppContext.BaseDirectory, "migrations", "V10__soul_mate_award_weeks.sql"), Cancel);
+        await database.ExecuteAsync(migration, Cancel);
+
+        var source = database.Open();
+        var soulMates = new PostgresSoulMateStore(source, new PostgresCharacterStore(source));
+        var row = Assert.Single(await soulMates.ListAsync(1001, Cancel));
+        Assert.Equal((600u, 150u), (row.TotalPoints, row.WeeklyPoints));
+    }
+
+    [Fact]
     public async Task ADatabaseOlderThanThisCodeNeedsStopsTheServerAndSaysWhatBothAre()
     {
         await using var database = await server.NewDatabaseAsync(Cancel);

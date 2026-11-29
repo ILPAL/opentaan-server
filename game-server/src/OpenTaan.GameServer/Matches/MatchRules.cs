@@ -215,6 +215,30 @@ public static class MatchRules
             GoldReward: earned.Gold);
     }
 
+    internal static IReadOnlyList<SoulMateAward> SoulMateAwardsOf(IReadOnlyList<MatchPayment> payments)
+    {
+        const uint winPoints = 100;
+        const uint lossPoints = 50;
+        var finished = payments.Where(payment => payment.Ending == MatchEnding.Played)
+            .OrderBy(payment => payment.CharacterId).ToArray();
+        var awards = new List<SoulMateAward>();
+        for (var left = 0; left < finished.Length; left++)
+        {
+            var first = finished[left];
+            var team = Seating.TeamOf(first.Slot);
+            for (var right = left + 1; right < finished.Length; right++)
+            {
+                var second = finished[right];
+                if (Seating.TeamOf(second.Slot) == team)
+                {
+                    awards.Add(new SoulMateAward(first.CharacterId, second.CharacterId, first.Won ? winPoints : lossPoints));
+                }
+            }
+        }
+
+        return awards;
+    }
+
     // Only a unique leader with a contribution earns MVP. Damage comes first, then kills, then assists.
     internal static void AwardMvp(MatchPayment[] payments, IReadOnlyList<MatchStatistics> stats)
     {

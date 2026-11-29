@@ -8,7 +8,8 @@ namespace OpenTaan.GameServer.Storage;
 public sealed class PostgresSoulMateStore(NpgsqlDataSource database, ICharacterStore characters, TimeProvider? time = null) : ISoulMateStore
 {
     private const string ListSql = """
-        SELECT c.account_id, c.character_id, m.started_at, m.total_points, m.weekly_points, m.preview_stage_type
+        SELECT c.account_id, c.character_id, m.started_at, m.total_points,
+               CASE WHEN m.weekly_points_week = $2 THEN m.weekly_points ELSE 0 END, m.preview_stage_type
         FROM character_soul_mates m
         JOIN characters c ON c.character_id = CASE WHEN m.first_character_id = $1
             THEN m.second_character_id ELSE m.first_character_id END
@@ -75,7 +76,8 @@ public sealed class PostgresSoulMateStore(NpgsqlDataSource database, ICharacterS
     public async ValueTask<IReadOnlyList<SoulMateRecord>> ListAsync(uint characterId, CancellationToken cancellationToken)
     {
         var kept = new List<Relationship>();
-        await using (var command = database.CreateCommand(ListSql).With((long)characterId))
+        var week = SoulMatePointWeek.StartingAt(_time.GetUtcNow());
+        await using (var command = database.CreateCommand(ListSql).With((long)characterId).With(week))
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
         {
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))

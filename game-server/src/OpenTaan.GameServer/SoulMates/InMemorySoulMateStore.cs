@@ -1,4 +1,5 @@
 using OpenTaan.GameServer.Characters;
+using OpenTaan.GameServer.Matches;
 
 namespace OpenTaan.GameServer.SoulMates;
 
@@ -6,7 +7,7 @@ namespace OpenTaan.GameServer.SoulMates;
 public sealed class InMemorySoulMateStore : ISoulMateStore
 {
     private readonly InMemoryCharacterStore _characters;
-    private readonly Dictionary<(uint First, uint Second), DateTimeOffset> _relationships = [];
+    private readonly Dictionary<(uint First, uint Second), Relationship> _relationships = [];
     private readonly Dictionary<(uint Requester, uint Target), DateTimeOffset> _invitations = [];
     private readonly Dictionary<(uint CharacterId, byte Slot), SoulMateBonus> _bonuses = [];
     private readonly TimeProvider _time;
@@ -16,7 +17,7 @@ public sealed class InMemorySoulMateStore : ISoulMateStore
         ArgumentNullException.ThrowIfNull(characters);
         _characters = characters;
         _time = time ?? TimeProvider.System;
-        _characters.AttachSoulMateGuard(HasRelationship);
+        _characters.AttachSoulMateStore(this);
     }
 
     public ValueTask<IReadOnlyList<SoulMateRecord>> ListAsync(uint characterId, CancellationToken cancellationToken)
@@ -25,11 +26,12 @@ public sealed class InMemorySoulMateStore : ISoulMateStore
         lock (_characters.SyncRoot)
         {
             RemoveDeleted();
+            var currentWeek = SoulMatePointWeek.StartingAt(_time.GetUtcNow());
             IReadOnlyList<SoulMateRecord> records = _relationships
                 .Where(entry => entry.Key.First == characterId || entry.Key.Second == characterId)
-                .Select(entry => (Mate: entry.Key.First == characterId ? entry.Key.Second : entry.Key.First, Started: entry.Value))
-                .OrderBy(entry => entry.Started).ThenBy(entry => entry.Mate)
-                .Select(entry => Describe(_characters.FindById(entry.Mate)!, entry.Started))
+                .Select(entry => (Mate: entry.Key.First == characterId ? entry.Key.Second : entry.Key.First, Relationship: entry.Value))
+                .OrderBy(entry => entry.Relationship.StartedAt).ThenBy(entry => entry.Mate)
+                .Select(entry => Describe(_characters.FindById(entry.Mate)!, entry.Relationship, currentWeek))
                 .ToArray();
             return ValueTask.FromResult(records);
         }
@@ -87,7 +89,7 @@ public sealed class InMemorySoulMateStore : ISoulMateStore
             if (result.Outcome == SoulMateOutcome.Accepted)
             {
                 _invitations.Remove((targetId, requesterId));
-                _relationships.Add(SoulMatePair.Key(requesterId, targetId), now);
+                _relationships.Add(SoulMatePair.Key(requesterId, targetId), new Relationship(now));
             }
 
             return ValueTask.FromResult(result);
@@ -142,8 +144,32 @@ public sealed class InMemorySoulMateStore : ISoulMateStore
 
     private int Count(uint id) => _relationships.Keys.Count(pair => pair.First == id || pair.Second == id);
 
-    // The character store calls this under SyncRoot as part of its deletion check.
-    private bool HasRelationship(uint id) => _relationships.Keys.Any(pair => pair.First == id || pair.Second == id);
+    // The character store calls these under SyncRoot as part of deletion and match payment.
+    internal bool HasRelationship(uint id) => _relationships.Keys.Any(pair => pair.First == id || pair.Second == id);
+
+    internal void Credit(SoulMateAward award, DateTimeOffset ended)
+    {
+        var pair = (award.FirstCharacterId, award.SecondCharacterId);
+        if (!_relationships.TryGetValue(pair, out var relationship) || relationship.StartedAt > ended)
+        {
+            return;
+        }
+
+        var week = SoulMatePointWeek.StartingAt(ended);
+        var updated = relationship with { TotalPoints = Plus(relationship.TotalPoints, award.Points) };
+        if (relationship.Week is null || relationship.Week < week)
+        {
+            updated = updated with { Week = week, WeeklyPoints = award.Points };
+        }
+        else if (relationship.Week == week)
+        {
+            updated = updated with { WeeklyPoints = Plus(relationship.WeeklyPoints, award.Points) };
+        }
+
+        _relationships[pair] = updated;
+    }
+
+    private static uint Plus(uint existing, uint points) => (uint)Math.Min((ulong)existing + points, uint.MaxValue);
 
     private void RemoveDeleted()
     {
@@ -175,6 +201,10 @@ public sealed class InMemorySoulMateStore : ISoulMateStore
 
     private static SoulMatePeer Peer(Character character) => new(character.CharacterId, character.Name);
 
-    private static SoulMateRecord Describe(Character character, DateTimeOffset started) =>
-        new(character.CharacterId, character.Name, character.Info.Level, character.Appearance, started, 0, 0, string.Empty);
+    private static SoulMateRecord Describe(Character character, Relationship relationship, DateOnly currentWeek) =>
+        new(character.CharacterId, character.Name, character.Info.Level, character.Appearance,
+            relationship.StartedAt, relationship.TotalPoints,
+            relationship.Week == currentWeek ? relationship.WeeklyPoints : 0, string.Empty);
+
+    private sealed record Relationship(DateTimeOffset StartedAt, uint TotalPoints = 0, uint WeeklyPoints = 0, DateOnly? Week = null);
 }

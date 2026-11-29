@@ -48,3 +48,4 @@ same transaction as the match's base payment. The match and character key in
 | `V7__match_cards.sql` | The card offer each character saw and its chosen card, with a picked card credited at most once |
 | `V8__character_friends.sql` | Friend lists and pending friend requests with stable record ids |
 | `V9__character_soul_mates.sql` | Soulmate relationships, expiring invitations, and EXP and gold bonus preferences |
+| `V10__soul_mate_award_weeks.sql` | The UTC week of each pair's weekly battle points |

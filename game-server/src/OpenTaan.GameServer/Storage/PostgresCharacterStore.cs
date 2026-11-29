@@ -1,6 +1,7 @@
 using Npgsql;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Matches;
+using OpenTaan.GameServer.SoulMates;
 using OpenTaan.Protocol.Accounts;
 using OpenTaan.Protocol.Characters;
 using OpenTaan.Protocol.Results;
@@ -104,6 +105,19 @@ public sealed class PostgresCharacterStore(NpgsqlDataSource database) : ICharact
     private const string PaySql =
         "UPDATE characters SET level = $2, experience = $3, gold = $4, wins = $5, losses = $6, " +
         "force_medals = $7, kill_medals = $8, support_medals = $9 WHERE character_id = $1";
+
+    // An old match kept late still counts toward the total, without moving the weekly
+    // counter back. A relationship re-formed after the match is a new relationship.
+    private const string AwardSoulMateSql = """
+        UPDATE character_soul_mates
+        SET total_points = LEAST(4294967295, total_points + $3),
+            weekly_points = CASE
+                WHEN weekly_points_week IS NULL OR weekly_points_week < $4 THEN $3
+                WHEN weekly_points_week = $4 THEN LEAST(4294967295, weekly_points + $3)
+                ELSE weekly_points END,
+            weekly_points_week = COALESCE(GREATEST(weekly_points_week, $4), $4)
+        WHERE first_character_id = $1 AND second_character_id = $2 AND started_at <= $5
+        """;
 
     /// <inheritdoc/>
     public async ValueTask<IReadOnlyList<Character>> FindByAccountAsync(uint accountId, CancellationToken cancellationToken)
@@ -268,10 +282,10 @@ public sealed class PostgresCharacterStore(NpgsqlDataSource database) : ICharact
         await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
-        await ExecuteAsync(connection, transaction, InsertMatchSql, cancellationToken,
+        var newMatch = await ExecuteAsync(connection, transaction, InsertMatchSql, cancellationToken,
             match.MatchId, (int)match.RoomNumber, (int)match.ChannelId, (int)match.MapId,
             match.MissionDifficulty is { } difficulty ? (object)(short)difficulty : DBNull.Value,
-            (short)match.WinningTeam, match.Started.ToUniversalTime(), match.Ended.ToUniversalTime()).ConfigureAwait(false);
+            (short)match.WinningTeam, match.Started.ToUniversalTime(), match.Ended.ToUniversalTime()).ConfigureAwait(false) == 1;
 
         // In one order, so that two matches paying the same characters lock them alike.
         var kept = new Dictionary<uint, CharacterProgress>();
@@ -300,6 +314,20 @@ public sealed class PostgresCharacterStore(NpgsqlDataSource database) : ICharact
         {
             await ExecuteAsync(connection, transaction, InsertCardSql, cancellationToken,
                 match.MatchId, (long)card.CharacterId, CardKindName(card.Kind), (long)card.Amount).ConfigureAwait(false);
+        }
+
+        if (newMatch && match.SoulMateAwards.Count > 0)
+        {
+            var week = SoulMatePointWeek.StartingAt(match.Ended);
+            foreach (var award in match.SoulMateAwards.DistinctBy(award => (award.FirstCharacterId, award.SecondCharacterId)))
+            {
+                if (kept.ContainsKey(award.FirstCharacterId) && kept.ContainsKey(award.SecondCharacterId))
+                {
+                    await ExecuteAsync(connection, transaction, AwardSoulMateSql, cancellationToken,
+                        (long)award.FirstCharacterId, (long)award.SecondCharacterId, (long)award.Points,
+                        week, match.Ended.ToUniversalTime()).ConfigureAwait(false);
+                }
+            }
         }
 
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);

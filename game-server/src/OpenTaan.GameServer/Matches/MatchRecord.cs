@@ -40,6 +40,10 @@ public sealed record MatchPayment(uint CharacterId, byte Slot, MatchEnding Endin
     internal ResultBonus? MvpBonus { get; init; }
 }
 
+/// <summary>Points a pair of characters earned by finishing the match on the same team.</summary>
+/// <remarks>The store credits this only when the two characters are soulmates. The lower id comes first.</remarks>
+public readonly record struct SoulMateAward(uint FirstCharacterId, uint SecondCharacterId, uint Points);
+
 /// <summary>A match that has ended, and what it paid each character that started it, to be kept once.</summary>
 /// <param name="MatchId">The match, which no other match shares.</param>
 /// <param name="RoomNumber">The room it was played in.</param>
@@ -63,4 +67,7 @@ public sealed record MatchRecord(
 {
     /// <summary>The offers shown on the result screen, kept with the base match payment.</summary>
     public IReadOnlyList<MatchCardOffer> Cards { get; init; } = [];
+
+    /// <summary>Same-team pair awards to check and credit when the match is first kept.</summary>
+    public IReadOnlyList<SoulMateAward> SoulMateAwards { get; init; } = [];
 }

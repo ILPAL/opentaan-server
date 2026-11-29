@@ -573,6 +573,7 @@ public sealed partial class RoomDirectory
             payments)
         {
             Cards = cards,
+            SoulMateAwards = MatchRules.SoulMateAwardsOf(payments),
         };
         var players = match.Characters().DistinctBy(started => started.CharacterId).ToDictionary(started => started.CharacterId, started => started.Player);
         var payment = payouts.Pay(record, kept => Paid(record, players, kept));

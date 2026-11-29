@@ -1,4 +1,5 @@
 using OpenTaan.GameServer.Characters;
+using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.SoulMates;
 using OpenTaan.GameServer.Storage;
 using OpenTaan.Protocol.Accounts;
@@ -151,6 +152,82 @@ public abstract class SoulMateStoreTests
         Assert.Equal(default, await mates.BonusAsync(alice.CharacterId, 0, Cancel));
     }
 
+    [Fact]
+    public async Task BattleAwardsAreSharedOnceAndWeeklyPointsFollowUtcMonday()
+    {
+        var (characters, mates) = await NewStoresAsync();
+        await GivenAccountsAsync(1001, 1002);
+        var alice = await CreateAsync(characters, 1001, "Alice");
+        var rory = await CreateAsync(characters, 1002, "Rory");
+        Assert.Equal(SoulMateOutcome.Invited, await InviteAsync(mates, alice, rory.Name));
+        Assert.Equal(SoulMateOutcome.Accepted, await AnswerAsync(mates, rory, alice));
+
+        // It is already Monday in the client's time zone but still Sunday in UTC.
+        var sunday = new DateTimeOffset(1970, 1, 5, 6, 59, 0, TimeSpan.FromHours(7));
+        Clock.Advance(sunday - Clock.GetUtcNow());
+        var win = Battle(alice, rory, sunday, 100);
+        win = win with { SoulMateAwards = [.. win.SoulMateAwards, .. win.SoulMateAwards] };
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var payments = Enumerable.Range(0, 2).Select(async _ =>
+        {
+            await start.Task;
+            await characters.KeepMatchAsync(win, Cancel);
+        }).ToArray();
+        start.SetResult();
+        await Task.WhenAll(payments);
+
+        mates = Reopen(mates);
+        Assert.Equal((100u, 100u), await PointsAsync(mates, alice));
+        Assert.Equal((100u, 100u), await PointsAsync(mates, rory));
+        Assert.Equal(0u, Assert.Single(await characters.FindByAccountAsync(alice.AccountId, Cancel)).Info.SoulPoints);
+
+        Clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.Equal((100u, 0u), await PointsAsync(mates, alice));
+        await characters.KeepMatchAsync(Battle(alice, rory, Clock.GetUtcNow(), 50, won: false), Cancel);
+        await characters.KeepMatchAsync(Battle(alice, rory, sunday, 100), Cancel);
+        Assert.Equal((250u, 50u), await PointsAsync(mates, alice));
+        Assert.Equal((250u, 50u), await PointsAsync(mates, rory));
+    }
+
+    [Fact]
+    public async Task ADelayedOrReplayedBattleCannotPayARelationshipFormedAfterIt()
+    {
+        var (characters, mates) = await NewStoresAsync();
+        await GivenAccountsAsync(1001, 1002);
+        var alice = await CreateAsync(characters, 1001, "Alice");
+        var rory = await CreateAsync(characters, 1002, "Rory");
+        var beforeMeeting = Battle(alice, rory, Clock.GetUtcNow(), 100);
+        await characters.KeepMatchAsync(beforeMeeting, Cancel);
+
+        Clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.Equal(SoulMateOutcome.Invited, await InviteAsync(mates, alice, rory.Name));
+        Assert.Equal(SoulMateOutcome.Accepted, await AnswerAsync(mates, rory, alice));
+        await characters.KeepMatchAsync(beforeMeeting, Cancel);
+        Assert.Equal((0u, 0u), await PointsAsync(mates, alice));
+
+        var delayed = Battle(alice, rory, Clock.GetUtcNow(), 100);
+        Assert.Equal(SoulMateOutcome.Deleted, (await mates.DeleteAsync(alice.CharacterId, rory.CharacterId, Cancel)).Outcome);
+        Clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.Equal(SoulMateOutcome.Invited, await InviteAsync(mates, alice, rory.Name));
+        Assert.Equal(SoulMateOutcome.Accepted, await AnswerAsync(mates, rory, alice));
+        await characters.KeepMatchAsync(delayed, Cancel);
+        Assert.Equal((0u, 0u), await PointsAsync(mates, alice));
+    }
+
+    [Fact]
+    public async Task BattlePointCountersSaturateAtTheirWireLimit()
+    {
+        var (characters, mates) = await NewStoresAsync();
+        await GivenAccountsAsync(1001, 1002);
+        var alice = await CreateAsync(characters, 1001, "Alice");
+        var rory = await CreateAsync(characters, 1002, "Rory");
+        Assert.Equal(SoulMateOutcome.Invited, await InviteAsync(mates, alice, rory.Name));
+        Assert.Equal(SoulMateOutcome.Accepted, await AnswerAsync(mates, rory, alice));
+        await characters.KeepMatchAsync(Battle(alice, rory, Clock.GetUtcNow(), uint.MaxValue - 25), Cancel);
+        await characters.KeepMatchAsync(Battle(alice, rory, Clock.GetUtcNow(), 100), Cancel);
+        Assert.Equal((uint.MaxValue, uint.MaxValue), await PointsAsync(mates, alice));
+    }
+
     private static async Task<Character> CreateAsync(ICharacterStore characters, uint accountId, string name)
     {
         var created = await characters.CreateAsync(accountId, name, id => new Character(
@@ -165,6 +242,21 @@ public abstract class SoulMateStoreTests
 
     private static async Task<SoulMateOutcome> AnswerAsync(ISoulMateStore store, Character answerer, Character requester) =>
         (await store.AnswerAsync(answerer.CharacterId, requester.CharacterId, true, Online, Cancel)).Outcome;
+
+    private static MatchRecord Battle(Character first, Character second, DateTimeOffset ended, uint points, bool won = true) =>
+        new(Guid.NewGuid(), RoomNumber: 1, ChannelId: 11, MapId: 3, MissionDifficulty: null,
+            WinningTeam: won ? (byte)1 : (byte)2, Started: ended.AddMinutes(-5), Ended: ended,
+            Payments: [new MatchPayment(first.CharacterId, 0, MatchEnding.Played, won, 10, 20),
+                new MatchPayment(second.CharacterId, 1, MatchEnding.Played, won, 10, 20)])
+        {
+            SoulMateAwards = [new SoulMateAward(first.CharacterId, second.CharacterId, points)],
+        };
+
+    private static async Task<(uint Total, uint Weekly)> PointsAsync(ISoulMateStore store, Character character)
+    {
+        var row = Assert.Single(await store.ListAsync(character.CharacterId, Cancel));
+        return (row.TotalPoints, row.WeeklyPoints);
+    }
 
     private static bool Online(uint _) => true;
 

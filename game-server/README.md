@@ -163,6 +163,12 @@ an accepted relationship are stored together. The lobby restores saved soulmates
 their presence, and persisted soul-point balances and bonus preferences. The game
 connection accepts changes to the EXP and gold bonus preferences.
 
+When both soulmates finish on the same team, their shared total and weekly
+counters gain 100 points for a win or 50 for a loss. A pair is credited once per
+match, as part of its settlement. A week starts on Monday at 00:00 UTC. The
+stock client shows the saved counters when it starts a fresh process and loads
+its soulmate list.
+
 ## Characters
 
 An account has one character, as in the client, which offers to create one only

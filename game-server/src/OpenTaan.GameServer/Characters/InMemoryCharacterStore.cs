@@ -1,4 +1,5 @@
 using OpenTaan.GameServer.Matches;
+using OpenTaan.GameServer.SoulMates;
 using OpenTaan.Protocol.Results;
 
 namespace OpenTaan.GameServer.Characters;
@@ -13,27 +14,28 @@ public sealed class InMemoryCharacterStore : ICharacterStore
     private readonly Dictionary<string, uint> _names = new(CharacterNames.Comparer);
     private readonly Dictionary<uint, uint> _accounts = [];
 
-    // Each character paid for each match, so that keeping a match again pays no one twice.
+    // Each character paid for each match, and whether that payment included Soul Points.
     private readonly HashSet<(Guid MatchId, uint CharacterId)> _paid = [];
+    private readonly HashSet<Guid> _matches = [];
     private readonly Dictionary<(Guid MatchId, uint CharacterId), CardState> _cards = [];
     private readonly Lock _lock = new();
     private uint _nextId = FirstCharacterId;
-    private Func<uint, bool>? _hasSoulMate;
+    private InMemorySoulMateStore? _soulMates;
 
     // Social rows and the character lookups they depend on share one lock in memory.
     internal Lock SyncRoot => _lock;
 
-    internal void AttachSoulMateGuard(Func<uint, bool> hasSoulMate)
+    internal void AttachSoulMateStore(InMemorySoulMateStore soulMates)
     {
-        ArgumentNullException.ThrowIfNull(hasSoulMate);
+        ArgumentNullException.ThrowIfNull(soulMates);
         lock (_lock)
         {
-            if (_hasSoulMate is not null)
+            if (_soulMates is not null)
             {
                 throw new InvalidOperationException("The character catalog already has a soul mate store.");
             }
 
-            _hasSoulMate = hasSoulMate;
+            _soulMates = soulMates;
         }
     }
 
@@ -124,7 +126,7 @@ public sealed class InMemoryCharacterStore : ICharacterStore
                 return ValueTask.FromResult(CharacterDeletion.NotOwned);
             }
 
-            if (_hasSoulMate?.Invoke(characterId) == true)
+            if (_soulMates?.HasRelationship(characterId) == true)
             {
                 return ValueTask.FromResult(CharacterDeletion.HasSoulMate);
             }
@@ -179,6 +181,17 @@ public sealed class InMemoryCharacterStore : ICharacterStore
             foreach (var offer in match.Cards)
             {
                 _cards.TryAdd((match.MatchId, offer.CharacterId), new CardState(offer.Kind, offer.Amount, null));
+            }
+
+            if (_matches.Add(match.MatchId) && _soulMates is { } soulMates)
+            {
+                foreach (var award in match.SoulMateAwards.DistinctBy(award => (award.FirstCharacterId, award.SecondCharacterId)))
+                {
+                    if (kept.ContainsKey(award.FirstCharacterId) && kept.ContainsKey(award.SecondCharacterId))
+                    {
+                        soulMates.Credit(award, match.Ended);
+                    }
+                }
             }
 
             return ValueTask.FromResult<IReadOnlyDictionary<uint, CharacterProgress>>(kept);
