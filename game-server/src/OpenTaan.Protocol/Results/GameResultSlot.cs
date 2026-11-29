@@ -25,7 +25,7 @@ namespace OpenTaan.Protocol.Results;
 /// <param name="KillStat">The kills, for the result screen.</param>
 /// <param name="ForceStat">The damage dealt, for the result screen.</param>
 /// <param name="HitRate">How many shots hit, from 0 to 1.</param>
-/// <param name="SupportStat">The support given, for the result screen.</param>
+/// <param name="SupportStat">The result screen's support field, which the server fills with the assist count.</param>
 /// <param name="Bonuses">The bonuses earned.</param>
 /// <param name="ForceMedalAward">Force medals awarded, which the client adds to the character's own count.</param>
 /// <param name="KillMedalAward">Kill medals awarded, which the client adds to the character's own count.</param>

@@ -593,7 +593,7 @@ public sealed partial class RoomDirectory
     // whose player left is paid nothing and counts the match lost, as its client counts
     // nothing. A mission pays by its own number, its difficulty and whether it was cleared,
     // the same to every player. A match between teams pays for kills, damage and the team's
-    // result, and awards medals for reaching the thresholds in the result cells.
+    // result, and awards medals for reaching the thresholds for damage, kills and support points.
     private MatchPayment[] PaymentsOf(Room room, Match match, byte winningTeam, IReadOnlyList<MatchStatistics> stats) =>
     [
         .. match.Characters().Select(started =>
@@ -638,7 +638,7 @@ public sealed partial class RoomDirectory
                     KillStat = statistics.Kills,
                     ForceStat = statistics.Damage,
                     HitRate = statistics.HitRate,
-                    SupportStat = statistics.Support,
+                    SupportStat = statistics.Assists,
                     ForceMedalAward = medals.Force,
                     KillMedalAward = medals.Kill,
                     SupportMedalAward = medals.Support,

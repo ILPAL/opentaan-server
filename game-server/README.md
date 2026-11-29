@@ -535,9 +535,11 @@ A mission's enemies never attack, but take a turn of their own after every shot.
   in play counts as damage dealt and makes the shot a hit. Hit rate is hits divided
   by shots fired, or zero with no shots. Between teams, a kill needs a death step
   in the current shot and a report from the victim's client. A teammate still in
-  the match who damaged that opponent gets 100 support. In missions, a shot's enemy death steps
-  count once per enemy per level. A ghost or captain gift earns 50 support when its
-  giver, team and turn match, once per item slot that giver uses on that turn.
+  the match who damaged that opponent gets one assist. In missions, a shot's enemy
+  death steps count once per enemy per level. The scoreboard shows the assist count
+  in its support field. Each assist earns 100 support points toward a Support medal.
+  A ghost or captain gift earns 50 support points when its giver, team and turn
+  match, once per item slot that giver uses on that turn.
 - **What a match pays.** The result shows, for each character still in the room,
   the experience and gold the match pays it: its experience bar from where it stood
   to where the pay takes it, a level gained included, which the client also puts in
@@ -547,7 +549,7 @@ A mission's enemies never attack, but take a turn of their own after every shot.
   gold per 1,000 damage, prorated with fractions dropped. A win multiplies the
   totals by `Rewards:WinMultiplier`, with fractions dropped again. Base gold is
   capped at `Rewards:TeamMatchGoldCap`. Players can earn one Force medal at 3,000
-  damage, one Kill medal at 3 kills and one Support medal at 500 support.
+  damage, one Kill medal at 3 kills and one Support medal at 500 support points.
   The MVP earns 100 EXP and 100 gold on top of base pay, shown with the medal
   bonus icon. Among players who finish, the most damage wins, then the most kills
   and then the most assists break ties. A full tie for first or a match with no
