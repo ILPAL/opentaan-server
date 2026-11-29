@@ -115,6 +115,15 @@ internal static class DeclaredLayout
         ["PcGamePlay_EatBonusItem"] = ItemCatch,
         ["GameRewardExp"] = ExperienceReward,
         ["GameRewardGold"] = GoldReward,
+        ["PcFriendList"] = list => list.CountedEach("Friends", FriendRow),
+        ["PcFriendState"] = FriendState,
+        ["PrAddFriend"] = FriendAddReply,
+        ["PcGameAgentList"] = list => list.CountedEach("Entries", AgentEntry),
+        ["PqLoginAgent"] = AgentLogin,
+        ["PcSoulMate_AddSoulMate"] = SoulMateList,
+        ["PcSoulMate_TellLogInOut"] = SoulMatePresence,
+        ["PcSoulMate_UpdateMateInfo"] = SoulMateUpdate,
+        ["PcSoulMate_UpdateBonusSetting"] = SoulMateBonusSetting,
     };
 
     /// <summary>Whether the class of this wire name is read by a layout written from the client's own reader.</summary>
@@ -578,6 +587,98 @@ internal static class DeclaredLayout
         reward.Number("u32", "CharacterId");
     }
 
+    private static void FriendState(Walk state)
+    {
+        state.Number("u32", "CharacterId");
+        state.InvertedFlag("IsOnline");
+        state.Text("Location");
+    }
+
+    private static void FriendAddReply(Walk reply)
+    {
+        reply.Number("u8", "Result");
+        reply.Into("Friend", FriendRow);
+    }
+
+    private static void FriendRow(Walk friend)
+    {
+        friend.Number("u32", "FriendRecordId");
+        friend.Number("u32", "CharacterId");
+        friend.Text("CharacterName");
+        friend.Text("GuildName");
+        friend.InvertedFlag("IsOnline");
+        friend.Number("u8", "Status");
+        friend.Number("u32", "GroupId");
+        friend.Text("Location");
+        friend.Number("u8", "IsBlocked");
+        friend.Number("u32", "Level");
+    }
+
+    private static void AgentEntry(Walk agent)
+    {
+        agent.Text("Name");
+        agent.Number("u32", "Key");
+        agent.Into("ServerAddress", AgentAddress);
+    }
+
+    private static void AgentLogin(Walk login)
+    {
+        login.Number("u32", "AccountId");
+        login.Number("u32", "CharacterId");
+        login.Number("u32", "PlayerId");
+        login.Into("ServerAddress", AgentAddress);
+    }
+
+    private static void AgentAddress(Walk address)
+    {
+        address.Number("u32", "Address");
+        address.Number("u16", "Port");
+    }
+
+    private static void SoulMateList(Walk list)
+    {
+        list.CountedEach("MateInfos", SoulMateRow);
+        list.Objects("Appearances");
+        list.CountedNumbers("u32", "OnlineMateIds");
+        list.CountedTexts("OnlineStatusTexts");
+        list.CountedTexts("OnlineStatusTexts");
+    }
+
+    private static void SoulMateRow(Walk mate)
+    {
+        mate.Number("u32", "MateId");
+        mate.Number("u16", "MateLevel");
+        mate.Text("MateName");
+        mate.Number("u32", "RelationshipStartDate");
+        mate.Number("u32", "TotalSoulPoints");
+        mate.Number("u32", "WeeklySoulPoints");
+        mate.Text("PreviewStageType");
+    }
+
+    private static void SoulMatePresence(Walk presence)
+    {
+        presence.Number("u32", "MateId");
+        presence.Text("StatusText");
+        presence.Text("AuxText");
+        presence.Number("u8", "IsOnline");
+    }
+
+    private static void SoulMateUpdate(Walk update)
+    {
+        update.Into("MateInfo", SoulMateRow);
+        update.Text("StatusText");
+        update.Number("u8", "UpdateKind");
+    }
+
+    private static void SoulMateBonusSetting(Walk setting)
+    {
+        setting.Number("u8", "Slot");
+        setting.Number("u8", "Exp");
+        setting.Number("u8", "Gold");
+        setting.Number("u32", "TargetCharacterId");
+        setting.Number("u8", "Notice");
+    }
+
     // The constructor's parameters, in order, with the values of the properties they set.
     private static List<(string Name, object? Value)> Positional(object decoded)
     {
@@ -648,6 +749,10 @@ internal static class DeclaredLayout
         // Reads a number the decoded object keeps no property for, such as a mask or a flag.
         public ulong Unpaired(string type) => cursor.Number(type);
 
+        // A flag with zero for true and one for false.
+        public void InvertedFlag(string property) =>
+            Expect($"{path}.{property}", cursor.Number("u8"), Property(property) is true ? 0ul : 1ul, failures);
+
         public void Text(string property) => Expect($"{path}.{property}", cursor.Utf16String(), Property(property) as string, failures);
 
         // An object with an id of its own, read by its own class's layout.
@@ -693,6 +798,16 @@ internal static class DeclaredLayout
 
         // Numbers behind a 32-bit count, each paired with the property's elements in order.
         public void CountedNumbers(string type, string property) => Numbers(type, property, (int)cursor.UInt32());
+
+        public void CountedTexts(string property)
+        {
+            var count = (int)cursor.UInt32();
+            var read = Enumerable.Range(0, count).Select(_ => cursor.Utf16String()).ToArray();
+            if (!read.SequenceEqual(Elements(Property(property)).Cast<string>(), StringComparer.Ordinal))
+            {
+                failures.Add($"{path}.{property} is not what the layout puts there");
+            }
+        }
 
         // Elements with no id of their own behind a 32-bit count, each paired with the property's elements in order.
         public void CountedEach(string property, Action<Walk> parts) => Each(property, (int)cursor.UInt32(), parts);

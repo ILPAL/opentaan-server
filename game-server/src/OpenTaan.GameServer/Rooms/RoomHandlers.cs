@@ -131,7 +131,7 @@ public sealed partial class RoomHandlers(
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(request);
 
-        var wasInRoom = rooms.Leave(session);
+        var wasInRoom = rooms.Leave(session, returningToLobby: true);
         LogLeft(logger, session.Id, request.RoomNumber, request.Reason, wasInRoom);
         session.Send(new PrGameSessionLeave(LeaveResult.Left));
         return ValueTask.CompletedTask;

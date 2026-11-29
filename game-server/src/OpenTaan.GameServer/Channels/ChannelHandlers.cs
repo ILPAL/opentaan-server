@@ -1,3 +1,4 @@
+using OpenTaan.GameServer.Friends;
 using OpenTaan.GameServer.Lobby;
 using OpenTaan.GameServer.PlayTime;
 using OpenTaan.GameServer.Rooms;
@@ -15,6 +16,7 @@ public sealed partial class ChannelHandlers(
     ChannelDirectory channels,
     LobbyRoster lobbies,
     RoomDirectory rooms,
+    FriendSystem friends,
     PlayTimeGrant playTime,
     ILogger<ChannelHandlers> logger)
 {
@@ -79,6 +81,7 @@ public sealed partial class ChannelHandlers(
         {
             rooms.Leave(session);
             lobbies.Leave(session);
+            friends.Move(session, FriendLocation.Server);
             LogEntered(logger, session.Id, request.ChannelId);
             playTime.SendTo(session);
         }

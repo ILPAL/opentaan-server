@@ -75,15 +75,18 @@ public sealed partial class ClientSession
     public bool IsLoggedIn => Accounts.Count > 0;
 
     /// <summary>
-    /// The id the client knows this connection's player by, or 0 before login: the first
-    /// account's, which the login is answered with.
+    /// The private id the client is given for this connection's player, or 0 before login.
     /// </summary>
     /// <remarks>
-    /// The client keeps the one id its login was answered with, whichever slots it plays,
-    /// and tells its own slots in a room, and the host's, by it. So the login answer and
-    /// every slot this connection holds carry this same value, never each account's own.
+    /// The client keeps the id from login and uses it to recognize its own slots and host
+    /// status. The messenger also repeats it when it connects, so it is sent only to this client.
     /// </remarks>
-    public uint PlayerId => IsLoggedIn ? Accounts[0].LocalPlayerId : 0;
+    public uint PlayerId { get; private set; }
+
+    /// <summary>The account's player id as the other players in a room see it.</summary>
+    public uint PublicPlayerId => IsLoggedIn ? Accounts[0].LocalPlayerId : 0;
+
+    internal bool IsClosing => Volatile.Read(ref _closeReason) != NotClosed;
 
     /// <summary>The characters this connection plays, one per account in slot order. Empty until selected.</summary>
     public IReadOnlyList<uint> SelectedCharacterIds { get; private set; } = [];
@@ -100,7 +103,14 @@ public sealed partial class ClientSession
             throw new ArgumentException("A connection plays one character per account it logged in with.", nameof(characterIds));
         }
 
-        SelectedCharacterIds = characterIds;
+        if (!SelectedCharacterIds.SequenceEqual(characterIds))
+        {
+            _services.Messenger.Withdraw(this);
+            var previous = SelectedCharacterIds;
+            SelectedCharacterIds = characterIds;
+            _services.SoulMates.Leave(this);
+            _services.Friends.Leave(this, previous);
+        }
     }
 
     /// <summary>Forgets every selection, once one of the selected characters is deleted.</summary>
@@ -108,7 +118,11 @@ public sealed partial class ClientSession
     {
         if (SelectedCharacterIds.Contains(deletedCharacterId))
         {
+            _services.Messenger.Withdraw(this);
+            var previous = SelectedCharacterIds;
             SelectedCharacterIds = [];
+            _services.SoulMates.Leave(this);
+            _services.Friends.Leave(this, previous);
         }
     }
 
@@ -127,6 +141,7 @@ public sealed partial class ClientSession
         var holder = _services.LoggedIn.TryClaim(this, accounts);
         if (holder is null)
         {
+            PlayerId = _services.Messenger.PlayerIdFor(accounts[0].LocalPlayerId);
             Accounts = accounts;
         }
 
@@ -165,6 +180,7 @@ public sealed partial class ClientSession
     {
         if (Interlocked.CompareExchange(ref _closeReason, (int)reason, NotClosed) == NotClosed)
         {
+            _services.Messenger.Withdraw(this);
             _outbound.Writer.TryComplete();
             _closing.Cancel();
         }
@@ -217,6 +233,8 @@ public sealed partial class ClientSession
             _services.Rooms.Leave(this);
             _services.Lobbies.Leave(this);
             _services.Channels.Leave(this);
+            _services.SoulMates.Leave(this);
+            _services.Friends.Leave(this, SelectedCharacterIds);
             _services.LoggedIn.Release(this, Accounts);
 
             await writing.ConfigureAwait(false);

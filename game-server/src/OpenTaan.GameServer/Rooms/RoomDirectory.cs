@@ -3,9 +3,11 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Options;
 using OpenTaan.GameServer.Characters;
+using OpenTaan.GameServer.Friends;
 using OpenTaan.GameServer.Lobby;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Sessions;
+using OpenTaan.GameServer.SoulMates;
 using OpenTaan.Protocol;
 using OpenTaan.Protocol.Lobby;
 using OpenTaan.Protocol.Rooms;
@@ -52,6 +54,8 @@ public enum RoomCreation
 /// <param name="itemDrops">The items a box or a bonus gives in a match between teams.</param>
 /// <param name="rewards">What a match pays each character.</param>
 /// <param name="payouts">Keeps what each match paid, away from this lock.</param>
+/// <param name="friends">Keeps the location shown to online friends.</param>
+/// <param name="soulMates">Reports committed level changes to soulmates.</param>
 /// <param name="logger">The log.</param>
 public sealed partial class RoomDirectory(
     LobbyRoster lobbies,
@@ -62,6 +66,8 @@ public sealed partial class RoomDirectory(
     ItemDrops itemDrops,
     IOptions<RewardOptions> rewards,
     MatchPayouts payouts,
+    FriendSystem friends,
+    SoulMateSystem soulMates,
     ILogger<RoomDirectory> logger)
 {
     // Why a request to act in a room is dropped when the connection is in none that waits.
@@ -220,13 +226,21 @@ public sealed partial class RoomDirectory(
     /// taken off the lobby's list.
     /// </remarks>
     /// <returns>Whether the connection was in a room.</returns>
-    public bool Leave(ClientSession session)
+    /// <param name="session">The connection leaving.</param>
+    /// <param name="returningToLobby">Whether its client is on its way back to the lobby.</param>
+    public bool Leave(ClientSession session, bool returningToLobby = false)
     {
         ArgumentNullException.ThrowIfNull(session);
 
         lock (_lock)
         {
-            return LeaveLocked(session);
+            var left = LeaveLocked(session);
+            if (left && returningToLobby)
+            {
+                friends.Move(session, FriendLocation.Lobby);
+            }
+
+            return left;
         }
     }
 
@@ -257,7 +271,8 @@ public sealed partial class RoomDirectory(
             }
 
             room.SetReady(session, ready);
-            SendToRoomLocked(room, new PcGameSessionReady(room.MemberOf(session)!.PlayerId, ready));
+            var player = room.MemberOf(session)!;
+            SendToRoomLocked(room, recipient => new PcGameSessionReady(player.PlayerIdFor(recipient), ready));
             return null;
         }
     }
@@ -308,7 +323,8 @@ public sealed partial class RoomDirectory(
 
             IReadOnlyList<byte> to = [.. open.Take(from.Count)];
             room.Move(from, to);
-            SendToRoomLocked(room, PcGameSessionChangeTeam.Moving(room.MemberOf(session)!.PlayerId, team, from, to));
+            var player = room.MemberOf(session)!;
+            SendToRoomLocked(room, recipient => PcGameSessionChangeTeam.Moving(player.PlayerIdFor(recipient), team, from, to));
             return null;
         }
     }
@@ -499,8 +515,9 @@ public sealed partial class RoomDirectory(
                 return $"character {characterId} is the host's own";
             }
 
-            SendToRoomLocked(room, new PcGameSessionUserExpel(target.PlayerId));
+            SendToRoomLocked(room, recipient => new PcGameSessionUserExpel(target.PlayerIdFor(recipient)));
             LeaveLocked(target.Session);
+            friends.Move(target.Session, FriendLocation.Lobby);
             LogExpelled(logger, room.Number, session.Id, target.Session.Id);
             return null;
         }
@@ -529,9 +546,11 @@ public sealed partial class RoomDirectory(
     /// <summary>
     /// Sends <paramref name="session"/> the rooms in the lobby of
     /// <paramref name="channelId"/>, then puts it in that lobby with
-    /// <paramref name="characters"/>, which sends it the lobby's players.
+    /// <paramref name="characters"/>, which sends it the lobby's players and its friends.
     /// </summary>
-    public void EnterLobby(ClientSession session, ushort channelId, IReadOnlyList<Character> characters)
+    public void EnterLobby(
+        ClientSession session, ushort channelId, IReadOnlyList<Character> characters,
+        IReadOnlyList<FriendRecord> friendList, IPacket? messenger = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(characters);
@@ -550,6 +569,13 @@ public sealed partial class RoomDirectory(
             }
 
             lobbies.Enter(session, channelId, characters);
+            if (messenger is not null)
+            {
+                session.Send(messenger);
+            }
+
+            friends.Move(session, FriendLocation.Lobby);
+            friends.Sync(session, friendList);
         }
     }
 
@@ -613,14 +639,14 @@ public sealed partial class RoomDirectory(
 
         foreach (var slot in freed)
         {
-            SendToRoomLocked(room, new PcGameSessionUpdateSlot(SlotChange.Vacated, room.SlotInfo(slot), TeamName: string.Empty));
+            SendToRoomLocked(room, new PcGameSessionUpdateSlot(SlotChange.Vacated, room.SlotInfo(slot, session), TeamName: string.Empty));
         }
 
         if (wasHost)
         {
             var host = room.HandOver();
-            SendToRoomLocked(room, new PcGameSessionReady(host.PlayerId, IsReady: false));
-            SendToRoomLocked(room, new PcGameSessionUpdateOption(room.Option()));
+            SendToRoomLocked(room, recipient => new PcGameSessionReady(host.PlayerIdFor(recipient), IsReady: false));
+            SendToRoomLocked(room, recipient => new PcGameSessionUpdateOption(room.Option(recipient)));
             LogHandedOver(logger, room.Number, host.Session.Id);
         }
 
@@ -646,11 +672,14 @@ public sealed partial class RoomDirectory(
 
         foreach (var slot in slots)
         {
-            SendToRoomLocked(room, new PcGameSessionUpdateSlot(SlotChange.Seated, room.SlotInfo(slot), TeamName: string.Empty), except: member.Session);
+            SendToRoomLocked(room,
+                recipient => new PcGameSessionUpdateSlot(SlotChange.Seated, room.SlotInfo(slot, recipient), TeamName: string.Empty),
+                except: member.Session);
         }
 
         lobbies.Tell(room.ChannelId, new PcLobbyUpdateRoomList([room.Listing()]));
         member.Session.Send(room.Reply(member));
+        friends.Move(member.Session, FriendLocation.Room);
     }
 
     // A copy of the members, so the room may change while it is being told: a send that
@@ -663,6 +692,26 @@ public sealed partial class RoomDirectory(
             {
                 member.Session.Send(packet);
             }
+        }
+    }
+
+    // Packets carrying a player id must use the same id the recipient saw in that player's slot.
+    private static void SendToRoomLocked(Room room, Func<ClientSession, IPacket> packetFor, ClientSession? except = null)
+    {
+        foreach (var member in room.Members())
+        {
+            if (member.Session != except)
+            {
+                member.Session.Send(packetFor(member.Session));
+            }
+        }
+    }
+
+    private void UpdateFriendLocationLocked(Room room, FriendLocation location)
+    {
+        foreach (var member in room.Members())
+        {
+            friends.Move(member.Session, location);
         }
     }
 

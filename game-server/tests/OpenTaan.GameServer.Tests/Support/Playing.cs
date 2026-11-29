@@ -9,6 +9,7 @@ using OpenTaan.Protocol;
 using OpenTaan.Protocol.Accounts;
 using OpenTaan.Protocol.Channels;
 using OpenTaan.Protocol.Characters;
+using OpenTaan.Protocol.Friends;
 using OpenTaan.Protocol.Lobby;
 using OpenTaan.Protocol.Rooms;
 
@@ -145,6 +146,12 @@ internal static class Playing
         var rooms = (await player.ReceiveAsync<PcLobbyInitRoomList>(PcLobbyInitRoomList.TryRead)).Rooms;
         var listed = await player.ReceiveAsync<PcLobbyInitUserList>(PcLobbyInitUserList.TryRead);
         Assert.Subset(listed.Characters.Select(character => character.CharacterId).ToHashSet(), player.CharacterIds.ToHashSet());
+        await player.ReceiveAsync<PcFriendFirst>(PcFriendFirst.TryRead);
+        var list = await player.ReceiveAsync<PcFriendList>(PcFriendList.TryRead);
+        foreach (var friend in list.Friends.Where(friend => friend.IsOnline))
+        {
+            await player.ReceiveAsync<PcFriendState>(PcFriendState.TryRead);
+        }
 
         foreach (var other in alreadyThere)
         {

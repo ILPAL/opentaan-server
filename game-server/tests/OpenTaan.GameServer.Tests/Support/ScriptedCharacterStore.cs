@@ -76,6 +76,9 @@ internal sealed class ScriptedCharacterStore : ICharacterStore
     public ValueTask<bool> DeleteAsync(uint accountId, uint characterId, CancellationToken cancellationToken) =>
         _characters.DeleteAsync(accountId, characterId, cancellationToken);
 
+    public ValueTask<CharacterDeletion> DeleteWithStatusAsync(uint accountId, uint characterId, CancellationToken cancellationToken) =>
+        _characters.DeleteWithStatusAsync(accountId, characterId, cancellationToken);
+
     public ValueTask<bool> FinishTutorialAsync(uint characterId, CancellationToken cancellationToken) =>
         _characters.FinishTutorialAsync(characterId, cancellationToken);
 

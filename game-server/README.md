@@ -106,8 +106,8 @@ write loop that is the only code sending on the socket. A handler queues its
 reply and never waits for the network, so a client that stops reading costs its
 own connection and nobody else's.
 
-The server speaks first, with the handshake, and every frame after it is
-encrypted. What the session does with a packet is a table written out in
+On the game connection, the server speaks first, with the handshake, and every
+frame after it is encrypted. What the session does with a packet is a table written out in
 `PacketDispatcher`:
 
 | The packet | What happens |
@@ -147,6 +147,29 @@ connection already playing is left alone. An account is freed when its
 connection closes. A client that vanishes without closing, after a power cut
 say, holds its account until the idle timeout (three minutes by default) closes
 its connection.
+
+On lobby entry the server advertises `messenger` at the same public address and
+port as the game. The stock client opens a second TCP connection and sends
+`PqLoginAgent` in a plaintext frame. The server links it to the live game
+connection using the account, selected character, private player id from login,
+and peer address. One messenger can be attached per game connection. Closing
+the game connection closes its messenger. Friend requests, accept or decline,
+delete, block, and unblock go through the messenger. The game connection carries
+the initial friend roster and subsequent presence updates.
+
+Soulmate invitations, replies and removal also use `messenger`. Each character
+can have two soulmates. Invitations expire after two minutes and both sides of
+an accepted relationship are stored together. The lobby restores saved soulmates,
+their presence, and persisted soul-point balances and bonus preferences. The game
+connection accepts changes to the EXP and gold bonus preferences.
+
+When both soulmates finish on the same team, their shared total and weekly
+counters gain 100 points for a win or 50 for a loss. Both characters receive the
+same amount in their personal Soul Point balance for each qualifying soulmate.
+The pair and both characters are credited together once per match. The client
+gets its new personal balance as soon as the payment is kept. A week starts on
+Monday at 00:00 UTC. The stock client shows the shared counters when it starts a
+fresh process and loads its soulmate list.
 
 ## Characters
 

@@ -22,7 +22,10 @@ public readonly record struct CharacterProgress(
     uint KillMedals = 0,
     uint SupportMedals = 0)
 {
-    /// <summary>The progress <paramref name="info"/> shows.</summary>
+    /// <summary>The character's saved Soul Point balance when its match credited a soulmate award.</summary>
+    public uint? SoulPoints { get; init; }
+
+    /// <summary>The regular match and card progress <paramref name="info"/> shows.</summary>
     public static CharacterProgress Of(CharacterInfo info)
     {
         ArgumentNullException.ThrowIfNull(info);

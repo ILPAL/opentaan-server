@@ -158,8 +158,8 @@ public sealed partial class CharacterHandlers(
     /// <summary>Deletes a character, if it belongs to the account in the slot the request names.</summary>
     /// <remarks>
     /// A deletion always carries the account's characters as they are afterwards: the
-    /// client has no other way to learn what is left. Characters in a guild or with a
-    /// soul mate will be refused once those exist.
+    /// client has no other way to learn what is left. A character with a soul mate must
+    /// end that relationship before it can be deleted.
     /// </remarks>
     public async ValueTask DelCharacterAsync(ClientSession session, PqDelCharacter request, CancellationToken cancellationToken)
     {
@@ -174,7 +174,14 @@ public sealed partial class CharacterHandlers(
         }
 
         var account = session.Accounts[request.AccountSlot];
-        if (!await store.DeleteAsync(account.AccountId, request.CharacterId, cancellationToken).ConfigureAwait(false))
+        var deletion = await store.DeleteWithStatusAsync(account.AccountId, request.CharacterId, cancellationToken).ConfigureAwait(false);
+        if (deletion == CharacterDeletion.HasSoulMate)
+        {
+            session.Send(new PrDelCharacter(DeleteCharacterStatus.HasSoulMate, request.AccountSlot, Catalog: null));
+            return;
+        }
+
+        if (deletion != CharacterDeletion.Deleted)
         {
             LogNotOwned(logger, session.Id, nameof(PqDelCharacter), request.CharacterId, account.AccountId);
             session.Send(new PrDelCharacter(DeleteCharacterStatus.Failed, request.AccountSlot, Catalog: null));

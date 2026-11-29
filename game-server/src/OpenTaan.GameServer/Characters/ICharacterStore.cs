@@ -36,6 +36,11 @@ public interface ICharacterStore
     /// </summary>
     ValueTask<bool> DeleteAsync(uint accountId, uint characterId, CancellationToken cancellationToken);
 
+    /// <summary>Attempts deletion and distinguishes a character kept by an existing soul mate relationship.</summary>
+    async ValueTask<CharacterDeletion> DeleteWithStatusAsync(uint accountId, uint characterId, CancellationToken cancellationToken) =>
+        await DeleteAsync(accountId, characterId, cancellationToken).ConfigureAwait(false)
+            ? CharacterDeletion.Deleted : CharacterDeletion.NotOwned;
+
     /// <summary>
     /// Records that a character finished the tutorial. Returns whether that is news:
     /// false when it was already recorded, or there is no such character.
@@ -46,6 +51,7 @@ public interface ICharacterStore
     /// Keeps a match that has ended, and pays each character that started it what the
     /// record says: its experience, gold and medals added, and the match counted as won or lost.
     /// Keeps each result-card offer with that payment, without crediting the card yet.
+    /// Credits eligible soulmate pairs and their characters in the same transaction as the first match payment.
     /// </summary>
     /// <remarks>
     /// Each character is paid for a match once, however many times the match is kept and
@@ -70,6 +76,14 @@ public interface ICharacterStore
         uint characterId,
         byte cardIndex,
         CancellationToken cancellationToken);
+}
+
+/// <summary>How a character deletion ended.</summary>
+public enum CharacterDeletion
+{
+    Deleted,
+    NotOwned,
+    HasSoulMate,
 }
 
 /// <summary>How a creation ended.</summary>

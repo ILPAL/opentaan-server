@@ -46,6 +46,9 @@ internal sealed class LoopbackClient : IAsyncDisposable
         return client;
     }
 
+    /// <summary>Starts a client-first connection that sends and receives plaintext frames.</summary>
+    public static LoopbackClient AttachPlaintext(Socket socket) => new(socket);
+
     /// <summary>Sends a packet in the next frame.</summary>
     public Task SendAsync(IPacket packet)
     {
@@ -65,7 +68,11 @@ internal sealed class LoopbackClient : IAsyncDisposable
     {
         var frame = new byte[FrameWriter.FrameLength(body.Length, _seeds.Send)];
         FrameWriter.Write(body, _seeds.Send, frame);
-        _seeds.AdvanceSend();
+        if (_seeds.Send != OpenTaanCipher.PlaintextSeed)
+        {
+            _seeds.AdvanceSend();
+        }
+
         return frame;
     }
 

@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using OpenTaan.GameServer.Accounts;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Matches;
+using OpenTaan.GameServer.SoulMates;
 using OpenTaan.GameServer.Storage;
 using OpenTaan.Protocol;
 using OpenTaan.Protocol.Accounts;
@@ -67,7 +68,68 @@ public sealed class SchemaCheckTests(PostgresServer server)
         Assert.Equal(new CharacterProgress(1, 40, 60, 1, 0, ForceMedals: 1), kept[created.Character.CharacterId]);
         Assert.Equal(new CharacterProgress(1, 40, 110, 1, 0, ForceMedals: 1),
             await characters.KeepCardAsync(match.MatchId, created.Character.CharacterId, 3, Cancel));
+        Assert.Empty(await new PostgresFriendStore(source).ListAsync(created.Character.CharacterId, Cancel));
+        var soulMates = new PostgresSoulMateStore(source, characters);
+        Assert.Empty(await soulMates.ListAsync(created.Character.CharacterId, Cancel));
+        Assert.True(await soulMates.SetBonusAsync(created.Character.CharacterId, 0, new SoulMateBonus(true, false), Cancel));
         Assert.True(await characters.DeleteAsync(account.AccountId, created.Character.CharacterId, Cancel));
+    }
+
+    [Fact]
+    public async Task AddingTheAwardWeekPreservesExistingSoulMateCounters()
+    {
+        await using var database = await server.DatabaseAtAsync(9, Cancel);
+        await database.ExecuteAsync("""
+            INSERT INTO accounts (account_id, player_id, email, hashed_password, gender) VALUES
+                (1001, 1, 'alice@example.test', 'x', 1), (1002, 2, 'rory@example.test', 'x', 1);
+            INSERT INTO characters (character_id, account_id, slot_index, name, name_key) VALUES
+                (1001, 1001, 0, 'Alice', 'ALICE'), (1002, 1002, 0, 'Rory', 'RORY');
+            INSERT INTO character_soul_mates (first_character_id, second_character_id, started_at, total_points, weekly_points)
+            VALUES (1001, 1002, '2026-01-01 00:00:00+00', 600, 150);
+            """, Cancel);
+
+        var migration = await File.ReadAllTextAsync(
+            Path.Combine(AppContext.BaseDirectory, "migrations", "V10__soul_mate_award_weeks.sql"), Cancel);
+        await database.ExecuteAsync(migration, Cancel);
+
+        var source = database.Open();
+        var soulMates = new PostgresSoulMateStore(source, new PostgresCharacterStore(source));
+        var row = Assert.Single(await soulMates.ListAsync(1001, Cancel));
+        Assert.Equal((600u, 150u), (row.TotalPoints, row.WeeklyPoints));
+    }
+
+    [Fact]
+    public async Task AddingIndividualAwardsDoesNotPayAnExistingMatchAgain()
+    {
+        await using var database = await server.DatabaseAtAsync(10, Cancel);
+        await database.ExecuteAsync("""
+            INSERT INTO accounts (account_id, player_id, email, hashed_password, gender) VALUES
+                (1001, 1, 'alice@example.test', 'x', 1), (1002, 2, 'rory@example.test', 'x', 1);
+            INSERT INTO characters (character_id, account_id, slot_index, name, name_key, soul_points) VALUES
+                (1001, 1001, 0, 'Alice', 'ALICE', 41), (1002, 1002, 0, 'Rory', 'RORY', 42);
+            INSERT INTO character_soul_mates (first_character_id, second_character_id, started_at, total_points, weekly_points)
+                VALUES (1001, 1002, '2026-01-01 00:00:00+00', 100, 100);
+            INSERT INTO matches (match_id, room_number, channel_id, map_id, winning_team, started_at, ended_at)
+                VALUES ('1c736d7d-fb1f-4bdb-b1d7-3f2317527832', 1, 11, 3, 1, '2026-01-02 00:00:00+00', '2026-01-02 00:05:00+00');
+            INSERT INTO match_payments (match_id, character_id, slot, ending, won, experience, gold) VALUES
+                ('1c736d7d-fb1f-4bdb-b1d7-3f2317527832', 1001, 0, 'played', TRUE, 0, 0),
+                ('1c736d7d-fb1f-4bdb-b1d7-3f2317527832', 1002, 1, 'played', TRUE, 0, 0);
+            """, Cancel);
+        var migration = await File.ReadAllTextAsync(
+            Path.Combine(AppContext.BaseDirectory, "migrations", "V11__match_soul_points.sql"), Cancel);
+        await database.ExecuteAsync(migration, Cancel);
+
+        var characters = new PostgresCharacterStore(database.Open());
+        var started = new DateTimeOffset(2026, 1, 2, 0, 0, 0, TimeSpan.Zero);
+        var battle = new MatchRecord(Guid.Parse("1c736d7d-fb1f-4bdb-b1d7-3f2317527832"), 1, 11, 3, null, 1, started, started.AddMinutes(5),
+            [new MatchPayment(1001, 0, MatchEnding.Played, true, 0, 0), new MatchPayment(1002, 1, MatchEnding.Played, true, 0, 0)])
+        {
+            SoulMateAwards = [new SoulMateAward(1001, 1002, 100)],
+        };
+        var kept = await characters.KeepMatchAsync(battle, Cancel);
+        Assert.All(kept.Values, progress => Assert.Null(progress.SoulPoints));
+        Assert.Equal(41u, Assert.Single(await characters.FindByAccountAsync(1001, Cancel)).Info.SoulPoints);
+        Assert.Equal(42u, Assert.Single(await characters.FindByAccountAsync(1002, Cancel)).Info.SoulPoints);
     }
 
     [Fact]

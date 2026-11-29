@@ -7,6 +7,7 @@ using OpenTaan.Protocol;
 using OpenTaan.Protocol.Accounts;
 using OpenTaan.Protocol.Channels;
 using OpenTaan.Protocol.Characters;
+using OpenTaan.Protocol.Friends;
 using OpenTaan.Protocol.Lobby;
 using OpenTaan.Transport;
 
@@ -302,6 +303,8 @@ public sealed class LobbyPresenceFlowTests
 
         var list = await connection.Client.ReceiveAsync<PcLobbyInitUserList>(PcLobbyInitUserList.TryRead);
         Assert.Equal(list.Characters.Select(character => character.CharacterId), list.Appearances.Select(appearance => appearance.Field08));
+        await connection.Client.ReceiveAsync<PcFriendFirst>(PcFriendFirst.TryRead);
+        Assert.Empty((await connection.Client.ReceiveAsync<PcFriendList>(PcFriendList.TryRead)).Friends);
         return [.. list.Characters.Select(character => character.CharacterId)];
     }
 

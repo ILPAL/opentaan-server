@@ -1,4 +1,5 @@
 using OpenTaan.GameServer.Characters;
+using OpenTaan.GameServer.Friends;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.Protocol.Characters;
@@ -7,6 +8,7 @@ using OpenTaan.Protocol.Lobby;
 using OpenTaan.Protocol.Matches;
 using OpenTaan.Protocol.Results;
 using OpenTaan.Protocol.Rooms;
+using OpenTaan.Protocol.SoulMates;
 
 namespace OpenTaan.GameServer.Rooms;
 
@@ -400,10 +402,7 @@ public sealed partial class RoomDirectory
                 return;
             }
 
-            if (_roomOf.TryGetValue(player, out var currentRoom) && currentRoom.SlotOf(offer.CharacterId) is { } currentSlot)
-            {
-                currentRoom.Refresh(currentRoom.CharacterAt(currentSlot)!.WithProgress(progress));
-            }
+            RefreshCharacterProgressLocked(player, offer.CharacterId, progress);
 
             if (offer.Kind == CardRewardKind.Experience)
             {
@@ -508,6 +507,7 @@ public sealed partial class RoomDirectory
         }
 
         SendToRoomLocked(room, new PcGameSessionStartGame(match.MapId, room.PlayData(), Wind: 0, Field24: 0, match.CaptainSlots, match.Seed));
+        UpdateFriendLocationLocked(room, FriendLocation.Game);
         lobbies.Tell(room.ChannelId, new PcLobbyUpdateRoomList([room.Listing()]));
     }
 
@@ -560,6 +560,7 @@ public sealed partial class RoomDirectory
 
         SendToRoomLocked(room, CardRewards.PacketOf(characters, cards));
         SendToRoomLocked(room, new PcGameSessionEndGame(ResultOf(room, winningTeam, payments, stats), EndGameMode: 0));
+        UpdateFriendLocationLocked(room, FriendLocation.Result);
 
         var record = new MatchRecord(
             match.Id,
@@ -573,6 +574,7 @@ public sealed partial class RoomDirectory
             payments)
         {
             Cards = cards,
+            SoulMateAwards = MatchRules.SoulMateAwardsOf(payments),
         };
         var players = match.Characters().DistinctBy(started => started.CharacterId).ToDictionary(started => started.CharacterId, started => started.Player);
         var payment = payouts.Pay(record, kept => Paid(record, players, kept));
@@ -648,8 +650,8 @@ public sealed partial class RoomDirectory
 
     // What a match paid is kept: each of its characters a connection still plays is put
     // back in the room it is in as it is kept now, so that a player entering later is shown
-    // its level, and a character that played the match to its end is told its experience
-    // and gold, in place of its client's own. The client keeps those only from these
+    // its level, and a character that played the match to its end is told its experience,
+    // gold and any change to its Soul Points. The client keeps those only from these
     // packets; it counts the match won or lost and adds the medals from the result itself.
     private void Paid(MatchRecord record, IReadOnlyDictionary<uint, ClientSession> players, IReadOnlyDictionary<uint, CharacterProgress> kept)
     {
@@ -665,18 +667,34 @@ public sealed partial class RoomDirectory
                     continue;
                 }
 
-                if (_roomOf.TryGetValue(player, out var room) && room.SlotOf(payment.CharacterId) is { } slot)
-                {
-                    room.Refresh(room.CharacterAt(slot)!.WithProgress(progress));
-                }
+                RefreshCharacterProgressLocked(player, payment.CharacterId, progress);
 
                 if (payment.Ending == MatchEnding.Played)
                 {
                     var bar = LevelTable.BarAt(progress.Level)!.Value;
                     player.Send(new PcUpdateExp((byte)accountSlot, progress.Level, progress.Experience, bar.Floor, bar.Ceiling));
                     player.Send(PcUpdateMoney.GoldOf((byte)accountSlot, progress.Gold));
+                    if (progress.SoulPoints is { } soulPoints)
+                    {
+                        player.Send(new PcSoulMateUpdateSoulPoint(payment.CharacterId, soulPoints));
+                    }
                 }
             }
+        }
+    }
+
+    private void RefreshCharacterProgressLocked(ClientSession player, uint characterId, CharacterProgress progress)
+    {
+        if (!_roomOf.TryGetValue(player, out var room) || room.SlotOf(characterId) is not { } slot)
+        {
+            return;
+        }
+
+        var character = room.CharacterAt(slot)!;
+        room.Refresh(character.WithProgress(progress));
+        if (progress.Level > character.Info.Level)
+        {
+            soulMates.LevelChanged(characterId, progress.Level);
         }
     }
 
@@ -688,6 +706,7 @@ public sealed partial class RoomDirectory
         }
 
         room.EndMatch();
+        UpdateFriendLocationLocked(room, FriendLocation.Room);
         lobbies.Tell(room.ChannelId, new PcLobbyUpdateRoomList([room.Listing()]));
         LogWaitingAgain(logger, room.Number);
     }

@@ -1,4 +1,5 @@
 using OpenTaan.GameServer.Matches;
+using OpenTaan.GameServer.SoulMates;
 using OpenTaan.Protocol.Results;
 
 namespace OpenTaan.GameServer.Characters;
@@ -13,11 +14,46 @@ public sealed class InMemoryCharacterStore : ICharacterStore
     private readonly Dictionary<string, uint> _names = new(CharacterNames.Comparer);
     private readonly Dictionary<uint, uint> _accounts = [];
 
-    // Each character paid for each match, so that keeping a match again pays no one twice.
-    private readonly HashSet<(Guid MatchId, uint CharacterId)> _paid = [];
+    // Each character paid for each match, and whether that payment included Soul Points.
+    private readonly Dictionary<(Guid MatchId, uint CharacterId), bool> _paid = [];
+    private readonly HashSet<Guid> _matches = [];
     private readonly Dictionary<(Guid MatchId, uint CharacterId), CardState> _cards = [];
     private readonly Lock _lock = new();
     private uint _nextId = FirstCharacterId;
+    private InMemorySoulMateStore? _soulMates;
+
+    // Social rows and the character lookups they depend on share one lock in memory.
+    internal Lock SyncRoot => _lock;
+
+    internal void AttachSoulMateStore(InMemorySoulMateStore soulMates)
+    {
+        ArgumentNullException.ThrowIfNull(soulMates);
+        lock (_lock)
+        {
+            if (_soulMates is not null)
+            {
+                throw new InvalidOperationException("The character catalog already has a soul mate store.");
+            }
+
+            _soulMates = soulMates;
+        }
+    }
+
+    internal Character? FindById(uint characterId)
+    {
+        lock (_lock)
+        {
+            return _characters.GetValueOrDefault(characterId);
+        }
+    }
+
+    internal Character? FindByName(string name)
+    {
+        lock (_lock)
+        {
+            return _names.TryGetValue(name, out var characterId) ? _characters[characterId] : null;
+        }
+    }
 
     /// <inheritdoc/>
     public ValueTask<IReadOnlyList<Character>> FindByAccountAsync(uint accountId, CancellationToken cancellationToken)
@@ -77,19 +113,28 @@ public sealed class InMemoryCharacterStore : ICharacterStore
     }
 
     /// <inheritdoc/>
-    public ValueTask<bool> DeleteAsync(uint accountId, uint characterId, CancellationToken cancellationToken)
+    public async ValueTask<bool> DeleteAsync(uint accountId, uint characterId, CancellationToken cancellationToken) =>
+        await DeleteWithStatusAsync(accountId, characterId, cancellationToken).ConfigureAwait(false) == CharacterDeletion.Deleted;
+
+    /// <inheritdoc/>
+    public ValueTask<CharacterDeletion> DeleteWithStatusAsync(uint accountId, uint characterId, CancellationToken cancellationToken)
     {
         lock (_lock)
         {
             if (!_characters.TryGetValue(characterId, out var character) || character.AccountId != accountId)
             {
-                return ValueTask.FromResult(false);
+                return ValueTask.FromResult(CharacterDeletion.NotOwned);
+            }
+
+            if (_soulMates?.HasRelationship(characterId) == true)
+            {
+                return ValueTask.FromResult(CharacterDeletion.HasSoulMate);
             }
 
             _characters.Remove(characterId);
             _names.Remove(character.Name);
             _accounts.Remove(accountId);
-            return ValueTask.FromResult(true);
+            return ValueTask.FromResult(CharacterDeletion.Deleted);
         }
     }
 
@@ -123,7 +168,7 @@ public sealed class InMemoryCharacterStore : ICharacterStore
                     continue;
                 }
 
-                if (_paid.Add((match.MatchId, payment.CharacterId)))
+                if (_paid.TryAdd((match.MatchId, payment.CharacterId), false))
                 {
                     character = character.WithProgress(
                         CharacterProgress.Of(character.Info).After(payment.Experience, payment.Gold, payment.Won, payment.Medals));
@@ -138,8 +183,41 @@ public sealed class InMemoryCharacterStore : ICharacterStore
                 _cards.TryAdd((match.MatchId, offer.CharacterId), new CardState(offer.Kind, offer.Amount, null));
             }
 
+            if (_matches.Add(match.MatchId) && _soulMates is { } soulMates && match.SoulMateAwards.Count > 0)
+            {
+                var played = match.Payments.Where(payment => payment.Ending == MatchEnding.Played)
+                    .Select(payment => payment.CharacterId).ToHashSet();
+                foreach (var award in match.SoulMateAwards.DistinctBy(award => (award.FirstCharacterId, award.SecondCharacterId)))
+                {
+                    if (award.Points > 0 && played.Contains(award.FirstCharacterId) && played.Contains(award.SecondCharacterId)
+                        && kept.ContainsKey(award.FirstCharacterId) && kept.ContainsKey(award.SecondCharacterId)
+                        && soulMates.Credit(award, match.Ended))
+                    {
+                        CreditSoulPoints(match.MatchId, award.FirstCharacterId, award.Points);
+                        CreditSoulPoints(match.MatchId, award.SecondCharacterId, award.Points);
+                    }
+                }
+            }
+
+            foreach (var payment in match.Payments)
+            {
+                var id = payment.CharacterId;
+                if (kept.TryGetValue(id, out var progress) && _paid[(match.MatchId, id)])
+                {
+                    kept[id] = progress with { SoulPoints = _characters[id].Info.SoulPoints };
+                }
+            }
+
             return ValueTask.FromResult<IReadOnlyDictionary<uint, CharacterProgress>>(kept);
         }
+    }
+
+    private void CreditSoulPoints(Guid matchId, uint characterId, uint points)
+    {
+        var character = _characters[characterId];
+        var balance = (uint)Math.Min((ulong)character.Info.SoulPoints + points, uint.MaxValue);
+        _characters[characterId] = character with { Info = character.Info with { SoulPoints = balance } };
+        _paid[(matchId, characterId)] = true;
     }
 
     /// <inheritdoc/>

@@ -1,0 +1,364 @@
+using OpenTaan.GameServer.Sessions;
+using OpenTaan.Protocol;
+using OpenTaan.Protocol.Friends;
+
+namespace OpenTaan.GameServer.Friends;
+
+internal enum FriendLocation
+{
+    Server,
+    Lobby,
+    Room,
+    Game,
+    Result,
+}
+
+/// <summary>The online characters and the friend lists currently shown by their clients.</summary>
+public sealed class FriendSystem
+{
+    private readonly Lock _lock = new();
+    private readonly Dictionary<uint, (ClientSession Session, FriendLocation Location)> _online = [];
+    private readonly Dictionary<ClientSession, HashSet<uint>> _rosters = [];
+    private readonly Dictionary<uint, HashSet<ClientSession>> _observers = [];
+    private readonly Dictionary<uint, (ClientSession Primary, Func<IPacket, bool> Send)> _messengers = [];
+
+    internal event Action<uint>? PresenceChanged;
+
+    internal (ClientSession Session, FriendLocation Location)? PresenceOf(uint characterId)
+    {
+        lock (_lock)
+        {
+            return _online.TryGetValue(characterId, out var presence) && !presence.Session.IsClosing ? presence : null;
+        }
+    }
+
+    /// <summary>Sends the first selected character's list as its client enters the lobby.</summary>
+    internal void Sync(ClientSession session, IReadOnlyList<FriendRecord> records)
+    {
+        lock (_lock)
+        {
+            var friends = new FriendInfo[records.Count];
+            ClearRosterLocked(session);
+
+            for (var index = 0; index < records.Count; index++)
+            {
+                var record = records[index];
+                var canWatch = record.Relationship is FriendRelationship.Confirmed or FriendRelationship.Blocked;
+                friends[index] = DescribeLocked(record, canWatch);
+                if (canWatch)
+                {
+                    WatchLocked(session, record.CharacterId);
+                }
+            }
+
+            // Serialize the initial list and changes under one lock so a change cannot precede its row.
+            session.Send(new PcFriendFirst());
+            session.Send(new PcFriendList(friends));
+            foreach (var friend in friends)
+            {
+                if (friend.IsOnline)
+                {
+                    session.Send(new PcFriendState(friend.CharacterId, true, friend.Location));
+                }
+            }
+        }
+    }
+
+    internal static bool OwnsPanel(ClientSession primary, uint characterId)
+    {
+        var selected = primary.SelectedCharacterIds;
+        return !primary.IsClosing && primary.IsLoggedIn && selected.Count > 0 && selected[0] == characterId;
+    }
+
+    internal void Attach(ClientSession primary, uint characterId, Func<IPacket, bool> send, IReadOnlyList<FriendRecord> records)
+    {
+        lock (_lock)
+        {
+            if (!OwnsPanel(primary, characterId))
+            {
+                return;
+            }
+
+            _messengers[characterId] = (primary, send);
+            foreach (var record in records.Where(record => record.Relationship == FriendRelationship.PendingIncoming))
+            {
+                if (!send(new PqAdmitAddFriend(record.CharacterId, record.Name)))
+                {
+                    break;
+                }
+            }
+        }
+    }
+
+    internal void Detach(ClientSession primary, uint characterId, Func<IPacket, bool> send)
+    {
+        lock (_lock)
+        {
+            if (_messengers.TryGetValue(characterId, out var messenger) && messenger == (primary, send))
+            {
+                _messengers.Remove(characterId);
+            }
+        }
+    }
+
+    internal void ReportRequest(ClientSession primary, uint characterId, FriendChange change, Action<IPacket> reply)
+    {
+        lock (_lock)
+        {
+            if (change.Outcome == FriendOutcome.Confirmed)
+            {
+                ConfirmLocked(primary, characterId, change.Owner!, change.Other!, reply);
+                return;
+            }
+
+            if (change.Outcome == FriendOutcome.Requested && change is { Owner: { } owner, Other: { } other })
+            {
+                SendLocked(owner.CharacterId, new PqAdmitAddFriend(other.CharacterId, other.Name), allowGame: false);
+            }
+
+            var result = change.Outcome switch
+            {
+                FriendOutcome.Requested or FriendOutcome.AlreadyPending => AddFriendResult.Pending,
+                FriendOutcome.AlreadyFriends => AddFriendResult.AlreadyFriends,
+                FriendOutcome.Self => AddFriendResult.SelfAdd,
+                FriendOutcome.Full => AddFriendResult.ListFull,
+                _ => AddFriendResult.TargetNotFound,
+            };
+            reply(new PrAddFriend(result, DescribeLocked(change.Owner)));
+        }
+    }
+
+    internal void ReportAdmission(ClientSession primary, uint characterId, FriendChange change, Action<IPacket> reply)
+    {
+        lock (_lock)
+        {
+            switch (change.Outcome)
+            {
+                case FriendOutcome.Confirmed:
+                    ConfirmLocked(primary, characterId, change.Owner!, change.Other!, reply);
+                    break;
+
+                case FriendOutcome.AlreadyConfirmed:
+                    reply(new PrAddFriend(AddFriendResult.Success, DescribeLocked(change.Owner)));
+                    break;
+
+                case FriendOutcome.Full:
+                    reply(new PrAddFriend(AddFriendResult.ListFull, DescribeLocked(change.Owner)));
+                    break;
+
+                case FriendOutcome.Rejected:
+                    SendLocked(change.Owner!.CharacterId, new PrAddFriend(AddFriendResult.Rejected, DescribeLocked(change.Other)));
+                    break;
+            }
+        }
+    }
+
+    internal void ReportDeletion(ClientSession primary, uint characterId, PqDelFriend request, FriendChange change, Action<IPacket> reply)
+    {
+        lock (_lock)
+        {
+            if (change.Outcome != FriendOutcome.Deleted)
+            {
+                reply(new PrDelFriend(1, request.CharacterId, request.FriendRecordId));
+                return;
+            }
+
+            if (change.Other is { } other)
+            {
+                if (PrimaryOfLocked(request.CharacterId) is { } peer)
+                {
+                    UnwatchLocked(peer, characterId);
+                }
+
+                SendLocked(request.CharacterId, new PrDelFriend(0, characterId, other.RecordId));
+            }
+
+            if (OwnsPanel(primary, characterId))
+            {
+                UnwatchLocked(primary, request.CharacterId);
+            }
+
+            reply(new PrDelFriend(0, request.CharacterId, request.FriendRecordId));
+        }
+    }
+
+    internal void Move(ClientSession session, FriendLocation location)
+    {
+        var changed = new List<uint>();
+        lock (_lock)
+        {
+            foreach (var characterId in session.SelectedCharacterIds)
+            {
+                if (_online.TryGetValue(characterId, out var previous) && previous == (session, location))
+                {
+                    continue;
+                }
+
+                _online[characterId] = (session, location);
+                TellLocked(characterId, location);
+                changed.Add(characterId);
+            }
+        }
+
+        foreach (var characterId in changed)
+        {
+            PresenceChanged?.Invoke(characterId);
+        }
+    }
+
+    internal void Leave(ClientSession session, IReadOnlyList<uint> characterIds)
+    {
+        var changed = new List<uint>();
+        lock (_lock)
+        {
+            ClearRosterLocked(session);
+            foreach (var characterId in characterIds)
+            {
+                if (_messengers.TryGetValue(characterId, out var messenger) && messenger.Primary == session)
+                {
+                    _messengers.Remove(characterId);
+                }
+
+                if (_online.TryGetValue(characterId, out var presence) && presence.Session == session)
+                {
+                    _online.Remove(characterId);
+                    TellLocked(characterId, null);
+                    changed.Add(characterId);
+                }
+            }
+        }
+
+        foreach (var characterId in changed)
+        {
+            PresenceChanged?.Invoke(characterId);
+        }
+    }
+
+    private void ConfirmLocked(ClientSession primary, uint characterId, FriendRecord mine, FriendRecord theirs, Action<IPacket> reply)
+    {
+        var peerInfo = DescribeLocked(theirs);
+        SendLocked(mine.CharacterId, new PrAddFriend(AddFriendResult.Success, peerInfo));
+        if (peerInfo.IsOnline)
+        {
+            SendLocked(mine.CharacterId, new PcFriendState(characterId, true, peerInfo.Location));
+        }
+
+        if (PrimaryOfLocked(mine.CharacterId) is { } peer)
+        {
+            WatchLocked(peer, characterId);
+        }
+
+        var ownerInfo = DescribeLocked(mine);
+        reply(new PrAddFriend(AddFriendResult.Success, ownerInfo));
+        if (ownerInfo.IsOnline)
+        {
+            reply(new PcFriendState(mine.CharacterId, true, ownerInfo.Location));
+        }
+
+        if (OwnsPanel(primary, characterId))
+        {
+            WatchLocked(primary, mine.CharacterId);
+        }
+    }
+
+    private FriendInfo DescribeLocked(FriendRecord? record, bool showPresence = true)
+    {
+        if (record is null)
+        {
+            return FriendInfo.Empty;
+        }
+
+        var status = record.Relationship switch
+        {
+            FriendRelationship.Confirmed => FriendStatus.Normal,
+            FriendRelationship.PendingOutgoing => FriendStatus.PendingOutgoing,
+            FriendRelationship.PendingIncoming => FriendStatus.PendingIncoming,
+            FriendRelationship.Blocked => FriendStatus.Blocked,
+            _ => throw new ArgumentOutOfRangeException(nameof(record)),
+        };
+        var location = showPresence && _online.TryGetValue(record.CharacterId, out var presence)
+            ? presence.Location.ToString()
+            : string.Empty;
+        return new FriendInfo(record.RecordId, record.CharacterId, record.Name, string.Empty, location.Length != 0,
+            status, record.RecordId, location, status == FriendStatus.Blocked, record.Level);
+    }
+
+    private ClientSession? PrimaryOfLocked(uint characterId) =>
+        _online.TryGetValue(characterId, out var presence) && OwnsPanel(presence.Session, characterId) ? presence.Session : null;
+
+    private void SendLocked(uint characterId, IPacket packet, bool allowGame = true)
+    {
+        if (_messengers.TryGetValue(characterId, out var messenger) && OwnsPanel(messenger.Primary, characterId) && messenger.Send(packet))
+        {
+            return;
+        }
+
+        if (allowGame)
+        {
+            PrimaryOfLocked(characterId)?.Send(packet);
+        }
+    }
+
+    private void WatchLocked(ClientSession session, uint characterId)
+    {
+        if (!_rosters.TryGetValue(session, out var watched))
+        {
+            watched = [];
+            _rosters.Add(session, watched);
+        }
+
+        watched.Add(characterId);
+        if (!_observers.TryGetValue(characterId, out var observers))
+        {
+            observers = [];
+            _observers.Add(characterId, observers);
+        }
+
+        observers.Add(session);
+    }
+
+    private void UnwatchLocked(ClientSession session, uint characterId)
+    {
+        if (_rosters.TryGetValue(session, out var watched) && watched.Remove(characterId))
+        {
+            ForgetObserverLocked(session, characterId);
+        }
+    }
+
+    private void ClearRosterLocked(ClientSession session)
+    {
+        if (!_rosters.Remove(session, out var watched))
+        {
+            return;
+        }
+
+        foreach (var characterId in watched)
+        {
+            ForgetObserverLocked(session, characterId);
+        }
+    }
+
+    private void ForgetObserverLocked(ClientSession session, uint characterId)
+    {
+        var observers = _observers[characterId];
+        observers.Remove(session);
+        if (observers.Count == 0)
+        {
+            _observers.Remove(characterId);
+        }
+    }
+
+    private void TellLocked(uint characterId, FriendLocation? location)
+    {
+        if (!_observers.TryGetValue(characterId, out var observers))
+        {
+            return;
+        }
+
+        var packet = new PcFriendState(characterId, location.HasValue, location?.ToString() ?? string.Empty);
+        foreach (var observer in observers)
+        {
+            observer.Send(packet);
+        }
+    }
+}
