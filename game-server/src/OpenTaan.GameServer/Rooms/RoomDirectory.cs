@@ -268,7 +268,8 @@ public sealed partial class RoomDirectory(
             }
 
             room.SetReady(session, ready);
-            SendToRoomLocked(room, new PcGameSessionReady(room.MemberOf(session)!.PlayerId, ready));
+            var player = room.MemberOf(session)!;
+            SendToRoomLocked(room, recipient => new PcGameSessionReady(player.PlayerIdFor(recipient), ready));
             return null;
         }
     }
@@ -319,7 +320,8 @@ public sealed partial class RoomDirectory(
 
             IReadOnlyList<byte> to = [.. open.Take(from.Count)];
             room.Move(from, to);
-            SendToRoomLocked(room, PcGameSessionChangeTeam.Moving(room.MemberOf(session)!.PlayerId, team, from, to));
+            var player = room.MemberOf(session)!;
+            SendToRoomLocked(room, recipient => PcGameSessionChangeTeam.Moving(player.PlayerIdFor(recipient), team, from, to));
             return null;
         }
     }
@@ -510,7 +512,7 @@ public sealed partial class RoomDirectory(
                 return $"character {characterId} is the host's own";
             }
 
-            SendToRoomLocked(room, new PcGameSessionUserExpel(target.PlayerId));
+            SendToRoomLocked(room, recipient => new PcGameSessionUserExpel(target.PlayerIdFor(recipient)));
             LeaveLocked(target.Session);
             friends.Move(target.Session, FriendLocation.Lobby);
             LogExpelled(logger, room.Number, session.Id, target.Session.Id);
@@ -545,7 +547,7 @@ public sealed partial class RoomDirectory(
     /// </summary>
     public void EnterLobby(
         ClientSession session, ushort channelId, IReadOnlyList<Character> characters,
-        IReadOnlyList<FriendRecord> friendList)
+        IReadOnlyList<FriendRecord> friendList, IPacket? messenger = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(characters);
@@ -564,6 +566,11 @@ public sealed partial class RoomDirectory(
             }
 
             lobbies.Enter(session, channelId, characters);
+            if (messenger is not null)
+            {
+                session.Send(messenger);
+            }
+
             friends.Move(session, FriendLocation.Lobby);
             friends.Sync(session, friendList);
         }
@@ -629,14 +636,14 @@ public sealed partial class RoomDirectory(
 
         foreach (var slot in freed)
         {
-            SendToRoomLocked(room, new PcGameSessionUpdateSlot(SlotChange.Vacated, room.SlotInfo(slot), TeamName: string.Empty));
+            SendToRoomLocked(room, new PcGameSessionUpdateSlot(SlotChange.Vacated, room.SlotInfo(slot, session), TeamName: string.Empty));
         }
 
         if (wasHost)
         {
             var host = room.HandOver();
-            SendToRoomLocked(room, new PcGameSessionReady(host.PlayerId, IsReady: false));
-            SendToRoomLocked(room, new PcGameSessionUpdateOption(room.Option()));
+            SendToRoomLocked(room, recipient => new PcGameSessionReady(host.PlayerIdFor(recipient), IsReady: false));
+            SendToRoomLocked(room, recipient => new PcGameSessionUpdateOption(room.Option(recipient)));
             LogHandedOver(logger, room.Number, host.Session.Id);
         }
 
@@ -662,7 +669,9 @@ public sealed partial class RoomDirectory(
 
         foreach (var slot in slots)
         {
-            SendToRoomLocked(room, new PcGameSessionUpdateSlot(SlotChange.Seated, room.SlotInfo(slot), TeamName: string.Empty), except: member.Session);
+            SendToRoomLocked(room,
+                recipient => new PcGameSessionUpdateSlot(SlotChange.Seated, room.SlotInfo(slot, recipient), TeamName: string.Empty),
+                except: member.Session);
         }
 
         lobbies.Tell(room.ChannelId, new PcLobbyUpdateRoomList([room.Listing()]));
@@ -679,6 +688,18 @@ public sealed partial class RoomDirectory(
             if (member.Session != except)
             {
                 member.Session.Send(packet);
+            }
+        }
+    }
+
+    // Packets carrying a player id must use the same id the recipient saw in that player's slot.
+    private static void SendToRoomLocked(Room room, Func<ClientSession, IPacket> packetFor, ClientSession? except = null)
+    {
+        foreach (var member in room.Members())
+        {
+            if (member.Session != except)
+            {
+                member.Session.Send(packetFor(member.Session));
             }
         }
     }

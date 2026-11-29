@@ -8,6 +8,7 @@ using OpenTaan.GameServer.Rooms;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.Protocol;
 using OpenTaan.Protocol.Accounts;
+using OpenTaan.Protocol.Agents;
 using OpenTaan.Protocol.Channels;
 using OpenTaan.Protocol.Characters;
 using OpenTaan.Protocol.Data;
@@ -156,6 +157,8 @@ public sealed class SessionReplayTests
     // What the replay does not compare; see the remarks.
     private static readonly HashSet<uint> NotCompared =
     [
+        // This replay opens game sessions directly. The listener owns messenger sockets.
+        PcGameAgentList.RegistryId,
         PcLobbyInitUserList.RegistryId,
         PcLobbyUpdateUserList.RegistryId,
         PcLobbyUpdateRoomList.RegistryId,

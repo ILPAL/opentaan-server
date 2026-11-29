@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Reflection;
 using OpenTaan.Protocol;
 using OpenTaan.Protocol.Accounts;
+using OpenTaan.Protocol.Agents;
 using OpenTaan.Protocol.Channels;
 using OpenTaan.Protocol.Characters;
 using OpenTaan.Protocol.Connection;
@@ -80,6 +81,9 @@ public sealed class ProtocolReplayTests
         [PrDelFriend.RegistryId] = body => Replay.Of(PrDelFriend.TryRead(body), packet => packet.Write),
         [PqBlockFriend.RegistryId] = body => Replay.Of(PqBlockFriend.TryRead(body), packet => packet.Write),
         [PrBlockFriend.RegistryId] = body => Replay.Of(PrBlockFriend.TryRead(body), packet => packet.Write),
+        [PcGameAgentList.RegistryId] = body => Replay.Of(PcGameAgentList.TryRead(body), packet => packet.Write),
+        [PqLoginAgent.RegistryId] = body => Replay.Of(PqLoginAgent.TryRead(body), packet => packet.Write),
+        [PrLoginAgent.RegistryId] = body => Replay.Of(PrLoginAgent.TryRead(body), packet => packet.Write),
         [PcTutorialFinished.RegistryId] = body => Replay.Of(PcTutorialFinished.TryRead(body), packet => packet.Write),
         [PcGamePlayNotifyEatItem.RegistryId] = body => Replay.Of(PcGamePlayNotifyEatItem.TryRead(body), packet => packet.Write),
         [PcGamePlaySetGhostPos.RegistryId] = body => Replay.Of(PcGamePlaySetGhostPos.TryRead(body), packet => packet.Write),
@@ -194,6 +198,7 @@ public sealed class ProtocolReplayTests
             new FriendInfo(0x01020304, 0x05060708, "Rồng", "Orchid", true, FriendStatus.Normal, 0x090A0B0C, "Lobby", false, 0x0D),
             new FriendInfo(0x11121314, 0x15161718, "Kimi", string.Empty, false, FriendStatus.Blocked, 0x191A1B1C, string.Empty, true, 0x1D),
         ])),
+        Written(new PqLoginAgent(0x01020304, 0x11121314, 0x21222324, new ConnectionAddress(0x31323334, 0x4142))),
         Written(new PqGameSessionCreate(InventedRoom, InventedIntegrity)),
         Written(new PqGameSessionEnter(0x0A0B, "mk", InventedIntegrity)),
         Written(new PqGameSessionQuickJoin(PqGameSessionQuickJoin.AnyRoom, InventedIntegrity)),
@@ -489,6 +494,9 @@ public sealed class ProtocolReplayTests
         [PrDelFriend.RegistryId] = body => PrDelFriend.TryRead(body).Packet,
         [PqBlockFriend.RegistryId] = body => PqBlockFriend.TryRead(body).Packet,
         [PrBlockFriend.RegistryId] = body => PrBlockFriend.TryRead(body).Packet,
+        [PcGameAgentList.RegistryId] = body => PcGameAgentList.TryRead(body).Packet,
+        [PqLoginAgent.RegistryId] = body => PqLoginAgent.TryRead(body).Packet,
+        [PrLoginAgent.RegistryId] = body => PrLoginAgent.TryRead(body).Packet,
         [PrLobbyLeave.RegistryId] = body => PrLobbyLeave.TryRead(body).Packet,
         [PqGameSessionCreate.RegistryId] = body => PqGameSessionCreate.TryRead(body).Packet,
         [PqGameSessionEnter.RegistryId] = body => PqGameSessionEnter.TryRead(body).Packet,

@@ -10,6 +10,7 @@ using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Friends;
 using OpenTaan.GameServer.Lobby;
 using OpenTaan.GameServer.Matches;
+using OpenTaan.GameServer.Messenger;
 using OpenTaan.GameServer.PlayTime;
 using OpenTaan.GameServer.Rooms;
 using OpenTaan.GameServer.Sessions;
@@ -148,6 +149,8 @@ internal static class SessionHarness
         characterStore ??= memoryCharacters;
         friendStore ??= new InMemoryFriendStore(memoryCharacters);
         var friends = new FriendSystem();
+        var friendActions = new FriendHandlers(friendStore, friends);
+        var messenger = new MessengerRoutes();
         var rewards = Options.Create(rewardOptions ?? ShippedRewardOptions());
         var accounts = new AccountHandlers(
             store ?? new InMemoryAccountStore(),
@@ -199,7 +202,8 @@ internal static class SessionHarness
                 lobbies,
                 rooms,
                 characterStore,
-                friendStore,
+                friendActions,
+                messenger,
                 Options.Create(portraitOptions ?? new PortraitOptions()),
                 NullLogger<LobbyHandlers>.Instance),
             new RoomHandlers(rooms, channels, characterStore, roomSettings, NullLogger<RoomHandlers>.Instance),
@@ -218,6 +222,8 @@ internal static class SessionHarness
             lobbies,
             rooms,
             friends,
+            friendActions,
+            messenger,
             NullLogger<ClientSession>.Instance);
     }
 

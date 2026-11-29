@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using Microsoft.Extensions.Options;
+using OpenTaan.GameServer.Messenger;
 using OpenTaan.GameServer.Sessions;
 
 namespace OpenTaan.GameServer;
@@ -35,6 +36,8 @@ public sealed partial class GameListener(
         var listener = new TcpListener(IPAddress.Parse(settings.BindAddress), settings.Port);
         listener.Start();
         var bound = (IPEndPoint)listener.LocalEndpoint;
+        var advertised = services.Channels.Address.ToWire();
+        services.Messenger.Open(advertised.Port == 0 ? advertised with { Port = (ushort)bound.Port } : advertised);
         _bound.TrySetResult(bound);
         LogListening(logger, bound.Address, bound.Port);
 
@@ -76,6 +79,7 @@ public sealed partial class GameListener(
         finally
         {
             listener.Stop();
+            services.Messenger.StopAdvertising();
             await Task.WhenAll(sessions.Values).ConfigureAwait(false);
         }
     }
@@ -84,8 +88,19 @@ public sealed partial class GameListener(
     {
         try
         {
-            var session = new ClientSession(id, remote, new NetworkStream(socket, ownsSocket: true), services);
+            await using var stream = new NetworkStream(socket, ownsSocket: true);
+            if (services.Messenger.ExpectsFrom(remote.Address)
+                && await MessengerConnection.TryRunAsync(stream, remote.Address, services, stoppingToken).ConfigureAwait(false))
+            {
+                return;
+            }
+
+            var session = new ClientSession(id, remote, stream, services);
             await session.RunAsync(stoppingToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // The host stopped during the messenger lookahead.
         }
         catch (Exception exception)
         {

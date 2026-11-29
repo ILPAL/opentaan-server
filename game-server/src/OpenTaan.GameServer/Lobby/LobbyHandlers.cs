@@ -2,6 +2,7 @@ using Microsoft.Extensions.Options;
 using OpenTaan.GameServer.Channels;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Friends;
+using OpenTaan.GameServer.Messenger;
 using OpenTaan.GameServer.Rooms;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.Protocol.Characters;
@@ -19,7 +20,8 @@ public sealed partial class LobbyHandlers(
     LobbyRoster lobbies,
     RoomDirectory rooms,
     ICharacterStore characters,
-    IFriendStore friends,
+    FriendHandlers friends,
+    MessengerRoutes messenger,
     IOptions<PortraitOptions> portraits,
     ILogger<LobbyHandlers> logger)
 {
@@ -65,10 +67,11 @@ public sealed partial class LobbyHandlers(
         }
 
         var playing = await SelectedCharacters.ReadAsync(characters, session, cancellationToken).ConfigureAwait(false);
-        var friendList = await friends.ListAsync(session.SelectedCharacterIds[0], cancellationToken).ConfigureAwait(false);
-
-        session.Send(new PrLobbyEnter(channelId, LobbyEnterResult.Entered));
-        rooms.EnterLobby(session, channelId, playing, friendList);
+        await friends.WithRosterAsync(session.SelectedCharacterIds[0], friendList =>
+        {
+            session.Send(new PrLobbyEnter(channelId, LobbyEnterResult.Entered));
+            rooms.EnterLobby(session, channelId, playing, friendList, messenger.Advertise(session));
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

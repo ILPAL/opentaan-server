@@ -397,9 +397,9 @@ internal sealed class Room
     public GameSessionInfoPack Listing() =>
         GameSessionInfoPack.Listing(Info(maxPlayers: OpenCount, Password is null ? null : string.Empty));
 
-    /// <summary>Slot <paramref name="slot"/> as the client is sent it.</summary>
-    public GameSlotInfo SlotInfo(int slot) => _seats[slot] is { } seat
-        ? GameSlotInfo.Taken((byte)slot, Occupant(slot, seat), seat.IsReady)
+    /// <summary>Slot <paramref name="slot"/> as <paramref name="recipient"/> is sent it.</summary>
+    public GameSlotInfo SlotInfo(int slot, ClientSession recipient) => _seats[slot] is { } seat
+        ? GameSlotInfo.Taken((byte)slot, Occupant(slot, seat, recipient), seat.IsReady)
         : _closed[slot] ? GameSlotInfo.Closed((byte)slot) : GameSlotInfo.Open((byte)slot);
 
     /// <summary>Who hosts the room, as the client is told it.</summary>
@@ -407,7 +407,11 @@ internal sealed class Room
     /// The host's player id in both fields, as the reference sessions carry it; see
     /// <see cref="GameSessionOption"/>.
     /// </remarks>
-    public GameSessionOption Option() => new(Host.PlayerId, Host.PlayerId);
+    public GameSessionOption Option(ClientSession recipient)
+    {
+        var hostId = Host.PlayerIdFor(recipient);
+        return new GameSessionOption(hostId, hostId);
+    }
 
     /// <summary>The answer that puts <paramref name="member"/>, already seated, in the room.</summary>
     /// <remarks>
@@ -418,8 +422,8 @@ internal sealed class Room
     /// </remarks>
     public PcGameSessionInit Reply(RoomMember member) => new(
         Record(),
-        Option(),
-        [.. Enumerable.Range(0, _seats.Length).Select(SlotInfo)],
+        Option(member.Session),
+        [.. Enumerable.Range(0, _seats.Length).Select(slot => SlotInfo(slot, member.Session))],
         IsMission ? Difficulty : FirstSlotOf(member.Session),
         TeamOneName: string.Empty,
         TeamTwoName: string.Empty);
@@ -457,8 +461,8 @@ internal sealed class Room
         MapId: MapId);
 
     // The character in a slot, with the weapon its player picked for the match.
-    private static SlotOccupant Occupant(int slot, TakenSlot seat) => new(
-        seat.Member.PlayerId,
+    private static SlotOccupant Occupant(int slot, TakenSlot seat, ClientSession recipient) => new(
+        seat.Member.PlayerIdFor(recipient),
         seat.Character.CharacterId,
         seat.Character.Name,
         seat.Character.Info.GuildName,

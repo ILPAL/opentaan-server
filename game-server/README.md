@@ -106,8 +106,8 @@ write loop that is the only code sending on the socket. A handler queues its
 reply and never waits for the network, so a client that stops reading costs its
 own connection and nobody else's.
 
-The server speaks first, with the handshake, and every frame after it is
-encrypted. What the session does with a packet is a table written out in
+On the game connection, the server speaks first, with the handshake, and every
+frame after it is encrypted. What the session does with a packet is a table written out in
 `PacketDispatcher`:
 
 | The packet | What happens |
@@ -147,6 +147,15 @@ connection already playing is left alone. An account is freed when its
 connection closes. A client that vanishes without closing, after a power cut
 say, holds its account until the idle timeout (three minutes by default) closes
 its connection.
+
+On lobby entry the server advertises `messenger` at the same public address and
+port as the game. The stock client opens a second TCP connection and sends
+`PqLoginAgent` in a plaintext frame. The server links it to the live game
+connection using the account, selected character, private player id from login,
+and peer address. One messenger can be attached per game connection. Closing
+the game connection closes its messenger. Friend requests, accept or decline,
+delete, block, and unblock go through the messenger. The game connection carries
+the initial friend roster and subsequent presence updates.
 
 ## Characters
 

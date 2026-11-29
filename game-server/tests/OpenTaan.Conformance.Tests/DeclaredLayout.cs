@@ -118,6 +118,8 @@ internal static class DeclaredLayout
         ["PcFriendList"] = list => list.CountedEach("Friends", FriendRow),
         ["PcFriendState"] = FriendState,
         ["PrAddFriend"] = FriendAddReply,
+        ["PcGameAgentList"] = list => list.CountedEach("Entries", AgentEntry),
+        ["PqLoginAgent"] = AgentLogin,
     };
 
     /// <summary>Whether the class of this wire name is read by a layout written from the client's own reader.</summary>
@@ -606,6 +608,27 @@ internal static class DeclaredLayout
         friend.Text("Location");
         friend.Number("u8", "IsBlocked");
         friend.Number("u32", "Level");
+    }
+
+    private static void AgentEntry(Walk agent)
+    {
+        agent.Text("Name");
+        agent.Number("u32", "Key");
+        agent.Into("ServerAddress", AgentAddress);
+    }
+
+    private static void AgentLogin(Walk login)
+    {
+        login.Number("u32", "AccountId");
+        login.Number("u32", "CharacterId");
+        login.Number("u32", "PlayerId");
+        login.Into("ServerAddress", AgentAddress);
+    }
+
+    private static void AgentAddress(Walk address)
+    {
+        address.Number("u32", "Address");
+        address.Number("u16", "Port");
     }
 
     // The constructor's parameters, in order, with the values of the properties they set.

@@ -8,7 +8,7 @@ using OpenTaan.Protocol.Characters;
 namespace OpenTaan.Tests.GameServer;
 
 /// <summary>The listener, on a real port chosen by the system.</summary>
-public sealed class GameListenerTests
+public sealed partial class GameListenerTests
 {
     [Fact]
     public async Task EveryConnectionGetsItsOwnSessionAndHandshake()
@@ -62,14 +62,14 @@ public sealed class GameListenerTests
             _endPoint = endPoint;
         }
 
-        public static async Task<RunningServer> StartAsync(GameServerOptions options)
+        public static async Task<RunningServer> StartAsync(GameServerOptions options, bool requireRegistration = true)
         {
             options.BindAddress = IPAddress.Loopback.ToString();
             options.Port = 0;
 
             var listener = new GameListener(
                 Options.Create(options),
-                SessionHarness.Services(options: options),
+                SessionHarness.Services(options: options, requireRegistration: requireRegistration),
                 NullLogger<GameListener>.Instance);
 
             await listener.StartAsync(CancellationToken.None);
@@ -85,6 +85,9 @@ public sealed class GameListenerTests
 
         public async Task<LoopbackClient> ConnectAsync() =>
             await LoopbackClient.AttachAsync(await ConnectSocketAsync());
+
+        public async Task<LoopbackClient> ConnectMessengerAsync() =>
+            LoopbackClient.AttachPlaintext(await ConnectSocketAsync());
 
         public async ValueTask DisposeAsync()
         {
