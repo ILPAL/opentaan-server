@@ -66,7 +66,7 @@ internal sealed class Match : IDisposable
     private readonly Dictionary<byte, (int X, int Y)> _ghostTargets = [];
     private readonly HashSet<byte> _bonusOwed = [];
     private readonly TurnOrder _turns = new();
-    private readonly MatchStats _stats = new();
+    private readonly MatchStats _stats;
     private ITimer? _timer;
 
     private Match(
@@ -76,6 +76,7 @@ internal sealed class Match : IDisposable
         IReadOnlyDictionary<byte, ClientSession> players,
         IReadOnlyList<uint?> characterIds,
         IReadOnlyList<byte> captainSlots,
+        RewardOptions rewards,
         DateTimeOffset started)
     {
         Id = Guid.CreateVersion7(started);
@@ -83,6 +84,7 @@ internal sealed class Match : IDisposable
         Levels = levels;
         Seed = seed;
         Started = started;
+        _stats = new MatchStats(rewards.AssistSupportPoints, rewards.ItemGiftSupportPoints);
         _players = new Dictionary<byte, ClientSession>(players);
         _characterIds = [.. characterIds];
         if (_characterIds.Length != GameSlotInfo.SlotCount || players.Keys.Any(slot => _characterIds[slot] is null))
@@ -101,6 +103,7 @@ internal sealed class Match : IDisposable
     /// <param name="seed">The value every client lays the mission out from.</param>
     /// <param name="players">The connection playing the character in each slot, by slot.</param>
     /// <param name="characterIds">The id of the character in each slot, null for a slot with none, by slot.</param>
+    /// <param name="rewards">The match's reward settings, including points for assists and item gifts.</param>
     /// <param name="started">When the match started.</param>
     public static Match OfMission(
         ushort missionId,
@@ -108,22 +111,25 @@ internal sealed class Match : IDisposable
         uint seed,
         IReadOnlyDictionary<byte, ClientSession> players,
         IReadOnlyList<uint?> characterIds,
+        RewardOptions rewards,
         DateTimeOffset started) =>
-        new(missionId, new MissionLevels(levels), seed, players, characterIds, PcGameSessionStartGame.NoCaptains, started);
+        new(missionId, new MissionLevels(levels), seed, players, characterIds, PcGameSessionStartGame.NoCaptains, rewards, started);
 
     /// <summary>A match between teams on map <paramref name="mapId"/>, started by the characters in <paramref name="players"/>.</summary>
     /// <param name="mapId">The map played on.</param>
     /// <param name="players">The connection playing the character in each slot, by slot, each on its slot's team.</param>
     /// <param name="characterIds">The id of the character in each slot, null for a slot with none, by slot.</param>
     /// <param name="captainSlots">For each team number, the slot of the team's captain, or <see cref="PcGameSessionStartGame.NoCaptain"/>.</param>
+    /// <param name="rewards">The match's reward settings, including points for assists and item gifts.</param>
     /// <param name="started">When the match started.</param>
     public static Match BetweenTeams(
         ushort mapId,
         IReadOnlyDictionary<byte, ClientSession> players,
         IReadOnlyList<uint?> characterIds,
         IReadOnlyList<byte> captainSlots,
+        RewardOptions rewards,
         DateTimeOffset started) =>
-        new(mapId, levels: null, MatchRules.NoMissionSeed, players, characterIds, captainSlots, started);
+        new(mapId, levels: null, MatchRules.NoMissionSeed, players, characterIds, captainSlots, rewards, started);
 
     /// <summary>The match, which no other match shares, as what it paid is kept.</summary>
     public Guid Id { get; }

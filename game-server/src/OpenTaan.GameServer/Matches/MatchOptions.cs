@@ -121,11 +121,12 @@ public sealed class MatchOptions
     /// <summary>The greatest height above the character nearest to it the server places an item box at.</summary>
     public int ItemBoxHighest { get; set; } = 300;
 
+    /// <summary>The item IDs the server draws from for ghost box catches and bonuses in team matches.</summary>
+    public IReadOnlyList<ushort> ItemBoxItemIds { get; set; } = [];
+
     /// <summary>
-    /// The JSON file of the client's item drop table, which every box and bonus of a match
-    /// between teams gives its item from. It is the client's data, kept by whoever runs the
-    /// server and never in the repository; a relative path is looked for from the server's
-    /// folder up. The server refuses to start without it. See <see cref="ItemDrops"/>.
+    /// An optional JSON drop table that overrides <see cref="ItemBoxItemIds"/>. A relative
+    /// path is looked for from the server's folder up. See <see cref="ItemDrops"/>.
     /// </summary>
     public string? ItemDropsFile { get; set; }
 

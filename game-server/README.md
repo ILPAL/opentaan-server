@@ -164,8 +164,9 @@ their presence, and persisted soul-point balances and bonus preferences. The gam
 connection accepts changes to the EXP and gold bonus preferences.
 
 When both soulmates finish on the same team, their shared total and weekly
-counters gain 100 points for a win or 50 for a loss. Both characters receive the
-same amount in their personal Soul Point balance for each qualifying soulmate.
+counters gain `Rewards:SoulMateWinPoints` for a win or `Rewards:SoulMateLossPoints`
+for a loss. Both characters receive the same amount in their personal Soul Point
+balance for each qualifying soulmate.
 The pair and both characters are credited together once per match. The client
 gets its new personal balance as soon as the payment is kept. A week starts on
 Monday at 00:00 UTC. The stock client shows the shared counters when it starts a
@@ -499,10 +500,9 @@ A mission's enemies never attack, but take a turn of their own after every shot.
   - A box a ghost catches counts only from the ghost's own client, for a box on the
     field, once; a bonus counts once for each shot, for its shooter, in a room whose
     chances give one, until the shooter's next turn starts. Anything else is dropped,
-    and no screen gives it. The server draws the item of each, every item of the
-    client's drop table as likely as another (`Matches:ItemDropsFile`; see
-    [Run](#run)). A catch or a bonus that names no item, as in a mode without items,
-    keeps its client's none.
+    and no screen gives it. The server draws from `Matches:ItemBoxItemIds` with
+    equal odds for each item. A catch or bonus that names no item, as in a mode
+    without items, keeps its client's none.
   - A box a missile catches is the shooter's client's to draw, since it has played
     the shot before the server sees it: the server takes the box off the field, and a
     catch of a box not on it, or of an item no box gives, is only logged, the shot
@@ -537,23 +537,26 @@ A mission's enemies never attack, but take a turn of their own after every shot.
   in the current shot and a report from the victim's client. A teammate still in
   the match who damaged that opponent gets one assist. In missions, a shot's enemy
   death steps count once per enemy per level. The scoreboard shows the assist count
-  in its support field. Each assist earns 100 support points toward a Support medal.
-  A ghost or captain gift earns 50 support points when its giver, team and turn
-  match, once per item slot that giver uses on that turn.
+  in its support field. Each assist earns `Rewards:AssistSupportPoints` toward a
+  Support medal. A ghost or captain gift earns `Rewards:ItemGiftSupportPoints`
+  when its giver, team and turn match, once per item slot that giver uses on that turn.
 - **What a match pays.** The result shows, for each character still in the room,
   the experience and gold the match pays it: its experience bar from where it stood
   to where the pay takes it, a level gained included, which the client also puts in
   the room for everyone in it. A character whose player saw the match to its end is
   paid, alive or a ghost. Between teams, start with `Rewards:TeamMatchExperience`
-  and `Rewards:TeamMatchGold`. Add 25 EXP and 60 gold per kill, and 10 EXP and 25
-  gold per 1,000 damage, prorated with fractions dropped. A win multiplies the
-  totals by `Rewards:WinMultiplier`, with fractions dropped again. Base gold is
-  capped at `Rewards:TeamMatchGoldCap`. Players can earn one Force medal at 3,000
-  damage, one Kill medal at 3 kills and one Support medal at 500 support points.
-  The MVP earns 100 EXP and 100 gold on top of base pay, shown with the medal
-  bonus icon. Among players who finish, the most damage wins, then the most kills
-  and then the most assists break ties. A full tie for first or a match with no
-  eligible player who scored damage, kills or assists awards no MVP bonus.
+  and `Rewards:TeamMatchGold`. Each kill adds `Rewards:TeamMatchExperiencePerKill`
+  and `Rewards:TeamMatchGoldPerKill`. Damage adds EXP and gold at
+  `Rewards:TeamMatchExperiencePerThousandDamage` and
+  `Rewards:TeamMatchGoldPerThousandDamage`, prorated with fractions dropped. A win
+  multiplies both totals by `Rewards:WinMultiplier`, with fractions dropped again.
+  Base gold is capped at `Rewards:TeamMatchGoldCap`. A player can earn one medal
+  of each type by meeting its threshold for damage, kills or support points.
+  The MVP earns `Rewards:MvpBonusExperience` and `Rewards:MvpBonusGold` on top of
+  base pay, shown with the medal bonus icon. Among players who finish, the most
+  damage wins, then the most kills and then the most assists break ties. A full
+  tie for first or a match with no eligible player who scored damage, kills or
+  assists awards no MVP bonus.
   A mission awards zero medals and pays every player alike, by its own
   number and difficulty (`Rewards:MissionExperience`), a share of that when lost
   (`Rewards:MissionLostShare`), and gold for each unit of experience
@@ -670,11 +673,8 @@ Development it uses the database `opentaan` on `127.0.0.1:5432` as the user
 
 - a PostgreSQL 18 server on `127.0.0.1:5432`, such as [Postgres.app](https://postgresapp.com)
   on macOS, whose command-line tools are in
-  `/Applications/Postgres.app/Contents/Versions/latest/bin` (add that folder to `PATH`);
-- Flyway, the command-line tool that applies the migrations (`brew install flyway` on macOS);
-- the item drop table from your own game client, as `client-data/item-drops.json` at the
-  repository root, which never goes into git: see [`client-data/README.md`](../client-data/README.md).
-  The server does not start without it.
+  `/Applications/Postgres.app/Contents/Versions/latest/bin` (add that folder to `PATH`).
+- Flyway, the command-line tool that applies the migrations (`brew install flyway` on macOS).
 
 Run the commands below from this folder (`game-server/`). Once on each machine,
 create the user and the database, as a PostgreSQL superuser (on Postgres.app, your
@@ -708,11 +708,10 @@ the password given to the game server once, as a user secret:
 dotnet user-secrets set db_password '<the password>' --project src/OpenTaan.GameServer
 ```
 
-A server that stops at startup with `role "opentaan" does not exist` or
-`database "opentaan" does not exist` is missing the user and the database; one
-that says the database has no schema, or is at an older migration, is missing
-the Flyway step; one that says `Matches:ItemDropsFile names client-data/item-drops.json,
-which is not in ...` is missing the item drop table. With all of that in place, start it:
+A startup error saying `role "opentaan" does not exist` or
+`database "opentaan" does not exist` points to the database setup above. If the
+schema is missing or the migration version is too old, apply the migrations with
+Flyway. Once the database is ready, start the game server.
 
 ```sh
 dotnet run --project src/OpenTaan.GameServer
@@ -790,11 +789,20 @@ dotnet run --project src/OpenTaan.GameServer -- --GameServer:Port=2181 --PlayTim
 | `Matches:PlacedItemBoxesPerTurn` | `3` | How many item boxes the server places before every start of a turn in a match between teams, as many as the field has room for. `0` places none. |
 | `Matches:MostItemBoxes` | `28` | How many item boxes, the server's and the shooters', may be on the field of a match between teams at once. Once it is full, no more are placed or dropped until boxes are caught. |
 | `Matches:ItemBoxLowest`, `Matches:ItemBoxHighest` | `100`, `300` | How high above the character nearest to it the server places an item box: a height drawn from this range. Heights from 0 to 1000, the lowest first, or the server refuses to start. |
-| `Matches:ItemDropsFile` | `client-data/item-drops.json` | The JSON file of the client's item drop table, which every box a ghost catches and every bonus in a match between teams gives its item from, each item as likely as another. A relative path is looked for from the server's folder up. The server does not start without it; see [`client-data/README.md`](../client-data/README.md). |
+| `Matches:ItemBoxItemIds` | 16 item IDs in `appsettings.json` | The pool for server-drawn ghost box catches and bonuses in team matches. Each distinct ID is equally likely. |
+| `Matches:ItemDropsFile` | none | Optional path to a local JSON item drop table. When set, the file supplies the pool in place of `Matches:ItemBoxItemIds`. See [`client-data/README.md`](../client-data/README.md). |
 | `Matches:ItemDropQuality` | `20` | How good the items the clients draw are, from `0` to `100`, as the start of every turn tells them: higher makes the rarer items likelier. Above `100` the server refuses to start, since the client would hold it to `100`. The server's own draws, between teams, take every item as likely as another, whatever the quality. |
 | `Rewards:TeamMatchExperience`, `Rewards:TeamMatchGold` | `40`, `120` | Participation pay for characters who finish a match between teams, before adding pay for kills and damage. |
+| `Rewards:TeamMatchExperiencePerKill`, `Rewards:TeamMatchGoldPerKill` | `25`, `60` | EXP and gold added per kill in a match between teams. |
+| `Rewards:TeamMatchExperiencePerThousandDamage`, `Rewards:TeamMatchGoldPerThousandDamage` | `10`, `25` | EXP and gold added per 1,000 damage dealt in a match between teams. The amounts are prorated, then rounded down to whole units. |
 | `Rewards:WinMultiplier` | `1.5` | What a win multiplies the team-match EXP and gold subtotals by, any fraction dropped. From 0 up. |
-| `Rewards:TeamMatchGoldCap` | `1000` | The most base gold one team match can pay a character after the win multiplier. The card is a separate payment. |
+| `Rewards:TeamMatchGoldCap` | `1000` | The most base gold one team match can pay a character after the win multiplier. The MVP bonus and result card have their own amounts. |
+| `Rewards:AssistSupportPoints`, `Rewards:ItemGiftSupportPoints` | `100`, `50` | Support points earned for an assist or an eligible item gift, respectively. |
+| `Rewards:ForceMedalDamageThreshold` | `3000` | Minimum damage dealt in a match between teams to earn one Force medal. |
+| `Rewards:KillMedalKillsThreshold` | `3` | Minimum kills made in a match between teams to earn one Kill medal. |
+| `Rewards:SupportMedalPointsThreshold` | `500` | Minimum support points earned in a match between teams to earn one Support medal. |
+| `Rewards:MvpBonusExperience`, `Rewards:MvpBonusGold` | `100`, `100` | Extra EXP and gold for the MVP of a match between teams. Set both to `0` to omit the bonus. |
+| `Rewards:SoulMateWinPoints`, `Rewards:SoulMateLossPoints` | `100`, `50` | Soul Points for each qualifying soulmate pair on a win or loss. Set either to `0` to omit the corresponding award. |
 | `Rewards:MissionExperience` | `0`: `40`, `50`, `60` | For each mission `Rooms:Missions` lists, and only those, the experience clearing it pays at each difficulty, easiest first, one for each. The server refuses to start otherwise. |
 | `Rewards:MissionLostShare` | `0.25` | The share of a clear's experience a lost mission pays, from 0 to 1. |
 | `Rewards:MissionGoldPerExperience` | `1.5` | The gold a mission pays for each unit of experience it pays. From 0 up. |

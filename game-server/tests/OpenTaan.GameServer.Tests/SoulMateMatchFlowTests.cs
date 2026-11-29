@@ -19,10 +19,15 @@ public sealed class SoulMateMatchFlowTests
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
-    [Fact]
-    public async Task BothSameTeamPairsAccrueOnceWhenTheyFinishAndAnOpposingPairGetsNothing()
+    [Theory]
+    [InlineData(100u, 50u)]
+    [InlineData(37u, 12u)]
+    public async Task BothSameTeamPairsAccrueTheirConfiguredAwardOnceAndAnOpposingPairGetsNothing(uint winPoints, uint lossPoints)
     {
-        var (services, soulMates) = PointsServices();
+        var rewards = SessionHarness.ShippedRewardOptions();
+        rewards.SoulMateWinPoints = winPoints;
+        rewards.SoulMateLossPoints = lossPoints;
+        var (services, soulMates) = PointsServices(rewards);
         await using var host = await ArriveAsync(services, ChannelId, "Kimi");
         await using var second = await ArriveAsync(services, ChannelId, "Rồng");
         await using var third = await ArriveAsync(services, ChannelId, "Linh");
@@ -44,16 +49,16 @@ public sealed class SoulMateMatchFlowTests
         await GhostAsync(fourth, 3, 2, everyone);
         await FinishedAsync(0, everyone);
         await EndToldAsync(1, [new SeatOf(host, 0), new SeatOf(second, 2), new SeatOf(third, 1), new SeatOf(fourth, 3)], everyone);
-        await AssertSoulPointUpdateAsync(host, 100);
-        await AssertSoulPointUpdateAsync(third, 100);
-        await AssertSoulPointUpdateAsync(second, 50);
-        await AssertSoulPointUpdateAsync(fourth, 50);
+        await AssertSoulPointUpdateAsync(host, winPoints);
+        await AssertSoulPointUpdateAsync(third, winPoints);
+        await AssertSoulPointUpdateAsync(second, lossPoints);
+        await AssertSoulPointUpdateAsync(fourth, lossPoints);
 
         // Extra acknowledgements for the same shot cannot award the settled pair again.
         await FinishedAsync(0, host);
         await QuietAsync(everyone);
-        await AssertPairPointsAsync(soulMates, host, third, 100);
-        await AssertPairPointsAsync(soulMates, second, fourth, 50);
+        await AssertPairPointsAsync(soulMates, host, third, winPoints);
+        await AssertPairPointsAsync(soulMates, second, fourth, lossPoints);
         await AssertPairPointsAsync(soulMates, host, second, 0);
 
         // A fresh client gets both counters when it materializes the relationship.
@@ -64,16 +69,16 @@ public sealed class SoulMateMatchFlowTests
         await fresh.Client.SendAsync(new PqUserLogin(
             [new LoginAccountInfo(account.EmailAddress, new Secret("digest"), 0, string.Empty)], new ConnectionAddress(0, 0), 0));
         var login = Assert.IsType<PrUserLoginSucceeded>(await fresh.Client.ReceiveAsync(PrUserLogin.TryRead));
-        Assert.Equal(100u, Assert.Single(Assert.Single(login.Catalogs).Characters).SoulPoints);
+        Assert.Equal(winPoints, Assert.Single(Assert.Single(login.Catalogs).Characters).SoulPoints);
         await fresh.Client.SendAsync(new PqSelectCharacter(host.CharacterIds));
         var selected = await fresh.Client.ReceiveAsync(PrSelectCharacter.TryRead);
-        Assert.Equal(100u, Assert.Single(selected.Characters).SoulPoints);
+        Assert.Equal(winPoints, Assert.Single(selected.Characters).SoulPoints);
         var returned = new Player(fresh, login.LocalPlayerId, selected.Characters, host.Appearances);
         await EnterLobbyAsync(returned);
         var mates = (await returned.ReceiveAsync(PcSoulMateAddSoulMate.TryRead)).MateInfos;
         var awarded = Assert.Single(mates, mate => mate.MateId == third.CharacterIds[0]);
-        Assert.Equal((100u, 100u), (awarded.TotalSoulPoints, awarded.WeeklySoulPoints));
-        await AssertSoulPointUpdateAsync(returned, 100);
+        Assert.Equal((winPoints, winPoints), (awarded.TotalSoulPoints, awarded.WeeklySoulPoints));
+        await AssertSoulPointUpdateAsync(returned, winPoints);
     }
 
     [Theory]
@@ -203,13 +208,13 @@ public sealed class SoulMateMatchFlowTests
         await QuietAsync(watcher);
     }
 
-    private static (SessionServices Services, ISoulMateStore SoulMates) PointsServices()
+    private static (SessionServices Services, ISoulMateStore SoulMates) PointsServices(RewardOptions? rewards = null)
     {
         var time = new ManualTime();
         var characters = new InMemoryCharacterStore();
         var soulMates = new InMemorySoulMateStore(characters, time);
         return (SessionHarness.Services(requireRegistration: false, characterStore: characters, soulMateStore: soulMates,
-            channelOptions: Channels(), time: time), soulMates);
+            channelOptions: Channels(), time: time, rewardOptions: rewards), soulMates);
     }
 
     private static async Task PairAsync(ISoulMateStore soulMates, Player requester, Player target)

@@ -62,8 +62,6 @@ public static class MatchRules
     /// <summary>The name of a result card that is no character's.</summary>
     public const string EmptyRewardName = "Empty";
 
-    private const uint MvpBonusAmount = 100;
-
     /// <summary>
     /// How long the client gives its player for a turn before it passes for it: a value of
     /// the client's own, which the server neither sends nor can change.
@@ -215,23 +213,27 @@ public static class MatchRules
             GoldReward: earned.Gold);
     }
 
-    internal static IReadOnlyList<SoulMateAward> SoulMateAwardsOf(IReadOnlyList<MatchPayment> payments)
+    internal static IReadOnlyList<SoulMateAward> SoulMateAwardsOf(IReadOnlyList<MatchPayment> payments, RewardOptions rewards)
     {
-        const uint winPoints = 100;
-        const uint lossPoints = 50;
         var finished = payments.Where(payment => payment.Ending == MatchEnding.Played)
             .OrderBy(payment => payment.CharacterId).ToArray();
         var awards = new List<SoulMateAward>();
         for (var left = 0; left < finished.Length; left++)
         {
             var first = finished[left];
+            var points = first.Won ? rewards.SoulMateWinPoints : rewards.SoulMateLossPoints;
+            if (points == 0)
+            {
+                continue;
+            }
+
             var team = Seating.TeamOf(first.Slot);
             for (var right = left + 1; right < finished.Length; right++)
             {
                 var second = finished[right];
                 if (Seating.TeamOf(second.Slot) == team)
                 {
-                    awards.Add(new SoulMateAward(first.CharacterId, second.CharacterId, first.Won ? winPoints : lossPoints));
+                    awards.Add(new SoulMateAward(first.CharacterId, second.CharacterId, points));
                 }
             }
         }
@@ -240,7 +242,7 @@ public static class MatchRules
     }
 
     // Only a unique leader with a contribution earns MVP. Damage comes first, then kills, then assists.
-    internal static void AwardMvp(MatchPayment[] payments, IReadOnlyList<MatchStatistics> stats)
+    internal static void AwardMvp(MatchPayment[] payments, IReadOnlyList<MatchStatistics> stats, RewardOptions rewards)
     {
         var leaders = Enumerable.Range(0, payments.Length)
             .Where(index => payments[index].Ending == MatchEnding.Played)
@@ -260,7 +262,15 @@ public static class MatchRules
 
         var index = leaders[0].Index;
         var payment = payments[index];
-        var bonus = new ResultBonus(ResultBonus.MedalType, MvpBonusAmount, Math.Min(MvpBonusAmount, uint.MaxValue - payment.Gold));
+        var bonus = new ResultBonus(
+            ResultBonus.MedalType,
+            Math.Min(rewards.MvpBonusExperience, LevelTable.MostExperience - payment.Experience),
+            Math.Min(rewards.MvpBonusGold, uint.MaxValue - payment.Gold));
+        if (bonus.Experience == 0 && bonus.Gold == 0)
+        {
+            return;
+        }
+
         payments[index] = payment with
         {
             Experience = payment.Experience + bonus.Experience,
@@ -270,10 +280,10 @@ public static class MatchRules
     }
 
     // The client adds the award to its own total. Skip an award when that total is full.
-    internal static MedalAwards MedalsOf(MatchStatistics stats, CharacterProgress before) => new(
-        Force: stats.Damage >= 3000 && before.ForceMedals < uint.MaxValue ? (byte)1 : (byte)0,
-        Kill: stats.Kills >= 3 && before.KillMedals < uint.MaxValue ? (byte)1 : (byte)0,
-        Support: stats.Support >= 500 && before.SupportMedals < uint.MaxValue ? (byte)1 : (byte)0);
+    internal static MedalAwards MedalsOf(MatchStatistics stats, CharacterProgress before, RewardOptions rewards) => new(
+        Force: stats.Damage >= rewards.ForceMedalDamageThreshold && before.ForceMedals < uint.MaxValue ? (byte)1 : (byte)0,
+        Kill: stats.Kills >= rewards.KillMedalKillsThreshold && before.KillMedals < uint.MaxValue ? (byte)1 : (byte)0,
+        Support: stats.Support >= rewards.SupportMedalPointsThreshold && before.SupportMedals < uint.MaxValue ? (byte)1 : (byte)0);
 
     // A step of the experience bar: the level, the experience, and the level's bar.
     private static ExpResult StepAt(ushort level, uint experience)

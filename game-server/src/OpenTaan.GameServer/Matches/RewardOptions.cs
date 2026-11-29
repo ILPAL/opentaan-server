@@ -34,11 +34,50 @@ public sealed class RewardOptions
     /// <summary>The participation gold a match between teams pays before adding pay for kills and damage.</summary>
     public uint TeamMatchGold { get; set; }
 
+    /// <summary>The experience a match between teams pays for each kill.</summary>
+    public uint TeamMatchExperiencePerKill { get; set; }
+
+    /// <summary>The gold a match between teams pays for each kill.</summary>
+    public uint TeamMatchGoldPerKill { get; set; }
+
+    /// <summary>The experience a match between teams pays per thousand damage, prorated and rounded down.</summary>
+    public uint TeamMatchExperiencePerThousandDamage { get; set; }
+
+    /// <summary>The gold a match between teams pays per thousand damage, prorated and rounded down.</summary>
+    public uint TeamMatchGoldPerThousandDamage { get; set; }
+
     /// <summary>The most base gold one match between teams can pay a character, including the win multiplier.</summary>
-    public uint TeamMatchGoldCap { get; set; } = 1000;
+    public uint TeamMatchGoldCap { get; set; }
 
     /// <summary>What a win multiplies a match between teams' experience and gold by.</summary>
     public double WinMultiplier { get; set; }
+
+    /// <summary>The damage required to earn a Force medal.</summary>
+    public uint ForceMedalDamageThreshold { get; set; }
+
+    /// <summary>The kills required to earn a Kill medal.</summary>
+    public uint KillMedalKillsThreshold { get; set; }
+
+    /// <summary>The support points required to earn a Support medal.</summary>
+    public uint SupportMedalPointsThreshold { get; set; }
+
+    /// <summary>The support points each assist earns toward a Support medal.</summary>
+    public uint AssistSupportPoints { get; set; }
+
+    /// <summary>The support points each eligible item gift earns toward a Support medal.</summary>
+    public uint ItemGiftSupportPoints { get; set; }
+
+    /// <summary>The bonus experience the MVP earns in a match between teams.</summary>
+    public uint MvpBonusExperience { get; set; }
+
+    /// <summary>The bonus gold the MVP earns in a match between teams.</summary>
+    public uint MvpBonusGold { get; set; }
+
+    /// <summary>The Soul Points a soulmate pair earns for finishing a match on the winning team.</summary>
+    public uint SoulMateWinPoints { get; set; }
+
+    /// <summary>The Soul Points a soulmate pair earns for finishing a match on the losing team.</summary>
+    public uint SoulMateLossPoints { get; set; }
 
     /// <summary>
     /// For each mission the client lists, the experience clearing it pays at each
@@ -81,8 +120,11 @@ public sealed class RewardOptions
     /// <param name="stats">Its match statistics. Kills and damage earn experience and gold.</param>
     public Earning BetweenTeams(bool won, MatchStatistics stats = default)
     {
-        var experience = (ulong)TeamMatchExperience + (25u * stats.Kills) + ((10UL * stats.Damage) / 1000);
-        var gold = (ulong)TeamMatchGold + (60u * stats.Kills) + ((25UL * stats.Damage) / 1000);
+        const uint damagePerThousand = 1_000;
+        var experience = TeamMatchExperience + ((ulong)TeamMatchExperiencePerKill * stats.Kills)
+            + ((ulong)TeamMatchExperiencePerThousandDamage * stats.Damage / damagePerThousand);
+        var gold = TeamMatchGold + ((ulong)TeamMatchGoldPerKill * stats.Kills)
+            + ((ulong)TeamMatchGoldPerThousandDamage * stats.Damage / damagePerThousand);
         var multiplier = won ? WinMultiplier : 1;
         return Capped(Scaled(experience, multiplier), Math.Min(Scaled(gold, multiplier), TeamMatchGoldCap));
     }
