@@ -1,4 +1,5 @@
 using OpenTaan.GameServer.Channels;
+using OpenTaan.GameServer.Friends;
 using OpenTaan.GameServer.Lobby;
 using OpenTaan.GameServer.Rooms;
 using OpenTaan.Transport;
@@ -20,6 +21,7 @@ public delegate HandshakeKeys HandshakeKeySource();
 /// <param name="Channels">The channels, and which one each connection is in.</param>
 /// <param name="Lobbies">Who is in each channel's lobby.</param>
 /// <param name="Rooms">Every room, and who is in each.</param>
+/// <param name="Friends">The online characters and the friend lists open on their clients.</param>
 /// <param name="Logger">The sessions' logger.</param>
 public sealed record SessionServices(
     PacketDispatcher Dispatcher,
@@ -30,4 +32,5 @@ public sealed record SessionServices(
     ChannelDirectory Channels,
     LobbyRoster Lobbies,
     RoomDirectory Rooms,
+    FriendSystem Friends,
     ILogger<ClientSession> Logger);

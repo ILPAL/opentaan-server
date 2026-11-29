@@ -3,6 +3,7 @@ using OpenTaan.GameServer;
 using OpenTaan.GameServer.Rooms;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.Protocol.Channels;
+using OpenTaan.Protocol.Friends;
 using OpenTaan.Protocol.Lobby;
 using OpenTaan.Protocol.Rooms;
 using static OpenTaan.Tests.GameServer.Playing;
@@ -72,6 +73,8 @@ public sealed class RoomRaceTests
             await watcher.ReceiveAsync<PrLobbyEnter>(PrLobbyEnter.TryRead);
             var listed = (await watcher.ReceiveAsync<PcLobbyInitRoomList>(PcLobbyInitRoomList.TryRead)).Rooms.Count;
             await watcher.ReceiveAsync<PcLobbyInitUserList>(PcLobbyInitUserList.TryRead);
+            await watcher.ReceiveAsync<PcFriendFirst>(PcFriendFirst.TryRead);
+            Assert.Empty((await watcher.ReceiveAsync<PcFriendList>(PcFriendList.TryRead)).Friends);
 
             // The host is in a room by now, and every change it made has been sent.
             foreach (var body in await UntilQuietAsync(watcher))

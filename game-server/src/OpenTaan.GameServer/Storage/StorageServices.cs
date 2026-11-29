@@ -1,5 +1,6 @@
 using OpenTaan.GameServer.Accounts;
 using OpenTaan.GameServer.Characters;
+using OpenTaan.GameServer.Friends;
 
 namespace OpenTaan.GameServer.Storage;
 
@@ -7,7 +8,7 @@ namespace OpenTaan.GameServer.Storage;
 public static class StorageServices
 {
     /// <summary>
-    /// Keeps accounts and characters in the PostgreSQL database <c>ConnectionStrings:Game</c>
+    /// Keeps accounts, characters and friendships in the PostgreSQL database <c>ConnectionStrings:Game</c>
     /// names, and adds the check that stops the server on a schema too old for it. Call it
     /// before the listener is added, so the check runs first.
     /// </summary>
@@ -18,6 +19,7 @@ public static class StorageServices
         services.AddSingleton(provider => GameDatabase.Open(provider.GetRequiredService<IConfiguration>()));
         services.AddSingleton<IAccountStore, PostgresAccountStore>();
         services.AddSingleton<ICharacterStore, PostgresCharacterStore>();
+        services.AddSingleton<IFriendStore, PostgresFriendStore>();
         services.AddHostedService<SchemaCheck>();
         return services;
     }

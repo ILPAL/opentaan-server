@@ -1,4 +1,5 @@
 using OpenTaan.GameServer.Characters;
+using OpenTaan.GameServer.Friends;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.Protocol.Characters;
@@ -508,6 +509,7 @@ public sealed partial class RoomDirectory
         }
 
         SendToRoomLocked(room, new PcGameSessionStartGame(match.MapId, room.PlayData(), Wind: 0, Field24: 0, match.CaptainSlots, match.Seed));
+        UpdateFriendLocationLocked(room, FriendLocation.Game);
         lobbies.Tell(room.ChannelId, new PcLobbyUpdateRoomList([room.Listing()]));
     }
 
@@ -560,6 +562,7 @@ public sealed partial class RoomDirectory
 
         SendToRoomLocked(room, CardRewards.PacketOf(characters, cards));
         SendToRoomLocked(room, new PcGameSessionEndGame(ResultOf(room, winningTeam, payments, stats), EndGameMode: 0));
+        UpdateFriendLocationLocked(room, FriendLocation.Result);
 
         var record = new MatchRecord(
             match.Id,
@@ -688,6 +691,7 @@ public sealed partial class RoomDirectory
         }
 
         room.EndMatch();
+        UpdateFriendLocationLocked(room, FriendLocation.Room);
         lobbies.Tell(room.ChannelId, new PcLobbyUpdateRoomList([room.Listing()]));
         LogWaitingAgain(logger, room.Number);
     }

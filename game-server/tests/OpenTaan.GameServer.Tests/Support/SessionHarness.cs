@@ -7,6 +7,7 @@ using OpenTaan.GameServer;
 using OpenTaan.GameServer.Accounts;
 using OpenTaan.GameServer.Channels;
 using OpenTaan.GameServer.Characters;
+using OpenTaan.GameServer.Friends;
 using OpenTaan.GameServer.Lobby;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.PlayTime;
@@ -140,9 +141,13 @@ internal static class SessionHarness
         PasswordHasher? passwords = null,
         ItemDrops? itemDrops = null,
         RewardOptions? rewardOptions = null,
-        MatchPayouts? payouts = null)
+        MatchPayouts? payouts = null,
+        IFriendStore? friendStore = null)
     {
-        characterStore ??= new InMemoryCharacterStore();
+        var memoryCharacters = characterStore as InMemoryCharacterStore ?? new InMemoryCharacterStore();
+        characterStore ??= memoryCharacters;
+        friendStore ??= new InMemoryFriendStore(memoryCharacters);
+        var friends = new FriendSystem();
         var rewards = Options.Create(rewardOptions ?? ShippedRewardOptions());
         var accounts = new AccountHandlers(
             store ?? new InMemoryAccountStore(),
@@ -175,6 +180,7 @@ internal static class SessionHarness
             itemDrops ?? TestItemDrops,
             rewards,
             payouts ?? new MatchPayouts(characterStore, rewards, time ?? TimeProvider.System, NullLogger<MatchPayouts>.Instance),
+            friends,
             NullLogger<RoomDirectory>.Instance);
 
         var names = new PacketNames();
@@ -185,6 +191,7 @@ internal static class SessionHarness
                 channels,
                 lobbies,
                 rooms,
+                friends,
                 new PlayTimeGrant(Options.Create(playTimeOptions ?? new PlayTimeOptions()), time ?? TimeProvider.System),
                 NullLogger<ChannelHandlers>.Instance),
             new LobbyHandlers(
@@ -192,6 +199,7 @@ internal static class SessionHarness
                 lobbies,
                 rooms,
                 characterStore,
+                friendStore,
                 Options.Create(portraitOptions ?? new PortraitOptions()),
                 NullLogger<LobbyHandlers>.Instance),
             new RoomHandlers(rooms, channels, characterStore, roomSettings, NullLogger<RoomHandlers>.Instance),
@@ -209,6 +217,7 @@ internal static class SessionHarness
             channels,
             lobbies,
             rooms,
+            friends,
             NullLogger<ClientSession>.Instance);
     }
 

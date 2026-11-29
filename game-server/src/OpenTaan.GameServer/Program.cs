@@ -5,6 +5,7 @@ using OpenTaan.GameServer;
 using OpenTaan.GameServer.Accounts;
 using OpenTaan.GameServer.Channels;
 using OpenTaan.GameServer.Characters;
+using OpenTaan.GameServer.Friends;
 using OpenTaan.GameServer.Lobby;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.PlayTime;
@@ -134,6 +135,7 @@ builder.Services.AddPostgresStorage();
 builder.Services.AddSingleton<PasswordHasher>();
 builder.Services.AddSingleton<AccountHandlers>();
 builder.Services.AddSingleton<CharacterHandlers>();
+builder.Services.AddSingleton<FriendSystem>();
 builder.Services.AddSingleton<ChannelHandlers>();
 builder.Services.AddSingleton<LobbyHandlers>();
 builder.Services.AddSingleton<LobbyRoster>();
@@ -189,6 +191,7 @@ builder.Services.AddSingleton(provider => new SessionServices(
     provider.GetRequiredService<ChannelDirectory>(),
     provider.GetRequiredService<LobbyRoster>(),
     provider.GetRequiredService<RoomDirectory>(),
+    provider.GetRequiredService<FriendSystem>(),
     provider.GetRequiredService<ILogger<ClientSession>>()));
 
 builder.Services.AddHostedService<GameListener>();

@@ -100,7 +100,12 @@ public sealed partial class ClientSession
             throw new ArgumentException("A connection plays one character per account it logged in with.", nameof(characterIds));
         }
 
-        SelectedCharacterIds = characterIds;
+        if (!SelectedCharacterIds.SequenceEqual(characterIds))
+        {
+            var previous = SelectedCharacterIds;
+            SelectedCharacterIds = characterIds;
+            _services.Friends.Leave(this, previous);
+        }
     }
 
     /// <summary>Forgets every selection, once one of the selected characters is deleted.</summary>
@@ -108,7 +113,9 @@ public sealed partial class ClientSession
     {
         if (SelectedCharacterIds.Contains(deletedCharacterId))
         {
+            var previous = SelectedCharacterIds;
             SelectedCharacterIds = [];
+            _services.Friends.Leave(this, previous);
         }
     }
 
@@ -217,6 +224,7 @@ public sealed partial class ClientSession
             _services.Rooms.Leave(this);
             _services.Lobbies.Leave(this);
             _services.Channels.Leave(this);
+            _services.Friends.Leave(this, SelectedCharacterIds);
             _services.LoggedIn.Release(this, Accounts);
 
             await writing.ConfigureAwait(false);

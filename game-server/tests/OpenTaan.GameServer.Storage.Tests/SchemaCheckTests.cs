@@ -67,6 +67,7 @@ public sealed class SchemaCheckTests(PostgresServer server)
         Assert.Equal(new CharacterProgress(1, 40, 60, 1, 0, ForceMedals: 1), kept[created.Character.CharacterId]);
         Assert.Equal(new CharacterProgress(1, 40, 110, 1, 0, ForceMedals: 1),
             await characters.KeepCardAsync(match.MatchId, created.Character.CharacterId, 3, Cancel));
+        Assert.Empty(await new PostgresFriendStore(source).ListAsync(created.Character.CharacterId, Cancel));
         Assert.True(await characters.DeleteAsync(account.AccountId, created.Character.CharacterId, Cancel));
     }
 

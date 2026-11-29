@@ -19,6 +19,25 @@ public sealed class InMemoryCharacterStore : ICharacterStore
     private readonly Lock _lock = new();
     private uint _nextId = FirstCharacterId;
 
+    // Social rows and the character lookups they depend on share one lock in memory.
+    internal Lock SyncRoot => _lock;
+
+    internal Character? FindById(uint characterId)
+    {
+        lock (_lock)
+        {
+            return _characters.GetValueOrDefault(characterId);
+        }
+    }
+
+    internal Character? FindByName(string name)
+    {
+        lock (_lock)
+        {
+            return _names.TryGetValue(name, out var characterId) ? _characters[characterId] : null;
+        }
+    }
+
     /// <inheritdoc/>
     public ValueTask<IReadOnlyList<Character>> FindByAccountAsync(uint accountId, CancellationToken cancellationToken)
     {

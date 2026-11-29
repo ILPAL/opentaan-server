@@ -115,6 +115,9 @@ internal static class DeclaredLayout
         ["PcGamePlay_EatBonusItem"] = ItemCatch,
         ["GameRewardExp"] = ExperienceReward,
         ["GameRewardGold"] = GoldReward,
+        ["PcFriendList"] = list => list.CountedEach("Friends", FriendRow),
+        ["PcFriendState"] = FriendState,
+        ["PrAddFriend"] = FriendAddReply,
     };
 
     /// <summary>Whether the class of this wire name is read by a layout written from the client's own reader.</summary>
@@ -578,6 +581,33 @@ internal static class DeclaredLayout
         reward.Number("u32", "CharacterId");
     }
 
+    private static void FriendState(Walk state)
+    {
+        state.Number("u32", "CharacterId");
+        state.InvertedFlag("IsOnline");
+        state.Text("Location");
+    }
+
+    private static void FriendAddReply(Walk reply)
+    {
+        reply.Number("u8", "Result");
+        reply.Into("Friend", FriendRow);
+    }
+
+    private static void FriendRow(Walk friend)
+    {
+        friend.Number("u32", "FriendRecordId");
+        friend.Number("u32", "CharacterId");
+        friend.Text("CharacterName");
+        friend.Text("GuildName");
+        friend.InvertedFlag("IsOnline");
+        friend.Number("u8", "Status");
+        friend.Number("u32", "GroupId");
+        friend.Text("Location");
+        friend.Number("u8", "IsBlocked");
+        friend.Number("u32", "Level");
+    }
+
     // The constructor's parameters, in order, with the values of the properties they set.
     private static List<(string Name, object? Value)> Positional(object decoded)
     {
@@ -647,6 +677,10 @@ internal static class DeclaredLayout
 
         // Reads a number the decoded object keeps no property for, such as a mask or a flag.
         public ulong Unpaired(string type) => cursor.Number(type);
+
+        // A flag with zero for true and one for false.
+        public void InvertedFlag(string property) =>
+            Expect($"{path}.{property}", cursor.Number("u8"), Property(property) is true ? 0ul : 1ul, failures);
 
         public void Text(string property) => Expect($"{path}.{property}", cursor.Utf16String(), Property(property) as string, failures);
 

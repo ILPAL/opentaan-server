@@ -46,3 +46,4 @@ same transaction as the match's base payment. The match and character key in
 | `V5__characters_kept_by_the_game_server.sql` | Characters as the game server keeps them: what it changes about each as a column of its own, the parts it wears, when it finished the tutorial, one per account, and the JSON copies of what the client was sent dropped |
 | `V6__match_payments.sql` | Matches and the base payment for every character that started one, with each payment kept once alongside its effect on the character |
 | `V7__match_cards.sql` | The card offer each character saw and its chosen card, with a picked card credited at most once |
+| `V8__character_friends.sql` | Friend lists and pending friend requests with stable record ids |

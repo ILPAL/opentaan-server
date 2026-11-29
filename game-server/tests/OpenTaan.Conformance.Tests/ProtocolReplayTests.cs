@@ -7,6 +7,7 @@ using OpenTaan.Protocol.Accounts;
 using OpenTaan.Protocol.Channels;
 using OpenTaan.Protocol.Characters;
 using OpenTaan.Protocol.Connection;
+using OpenTaan.Protocol.Friends;
 using OpenTaan.Protocol.GamePlay;
 using OpenTaan.Protocol.Handshake;
 using OpenTaan.Protocol.Lobby;
@@ -68,6 +69,17 @@ public sealed class ProtocolReplayTests
         [PrLobbyLeave.RegistryId] = body => Replay.Of(PrLobbyLeave.TryRead(body), packet => packet.Write),
         [PcUploadWebImage.RegistryId] = body => Replay.Of(PcUploadWebImage.TryRead(body), packet => packet.Write),
         [PcLobbyUpdateUserList.RegistryId] = body => Replay.Of(PcLobbyUpdateUserList.TryRead(body), packet => packet.Write),
+        [PcFriendFirst.RegistryId] = body => Replay.Of(PcFriendFirst.TryRead(body), packet => packet.Write),
+        [PcFriendList.RegistryId] = body => Replay.Of(PcFriendList.TryRead(body), packet => packet.Write),
+        [PcFriendState.RegistryId] = body => Replay.Of(PcFriendState.TryRead(body), packet => packet.Write),
+        [PqAddFriend.RegistryId] = body => Replay.Of(PqAddFriend.TryRead(body), packet => packet.Write),
+        [PrAddFriend.RegistryId] = body => Replay.Of(PrAddFriend.TryRead(body), packet => packet.Write),
+        [PqAdmitAddFriend.RegistryId] = body => Replay.Of(PqAdmitAddFriend.TryRead(body), packet => packet.Write),
+        [PrAdmitAddFriend.RegistryId] = body => Replay.Of(PrAdmitAddFriend.TryRead(body), packet => packet.Write),
+        [PqDelFriend.RegistryId] = body => Replay.Of(PqDelFriend.TryRead(body), packet => packet.Write),
+        [PrDelFriend.RegistryId] = body => Replay.Of(PrDelFriend.TryRead(body), packet => packet.Write),
+        [PqBlockFriend.RegistryId] = body => Replay.Of(PqBlockFriend.TryRead(body), packet => packet.Write),
+        [PrBlockFriend.RegistryId] = body => Replay.Of(PrBlockFriend.TryRead(body), packet => packet.Write),
         [PcTutorialFinished.RegistryId] = body => Replay.Of(PcTutorialFinished.TryRead(body), packet => packet.Write),
         [PcGamePlayNotifyEatItem.RegistryId] = body => Replay.Of(PcGamePlayNotifyEatItem.TryRead(body), packet => packet.Write),
         [PcGamePlaySetGhostPos.RegistryId] = body => Replay.Of(PcGamePlaySetGhostPos.TryRead(body), packet => packet.Write),
@@ -158,6 +170,7 @@ public sealed class ProtocolReplayTests
         [PrFirstPacket.RegistryId] = Written(new PrFirstPacket(0x11, 0x44332211, 0x01)),
         [PcUploadWebImage.RegistryId] = Written(new PcUploadWebImage(0x44332211, [0x55, 0x66, 0x77])),
         [PcLobbyUpdateUserList.RegistryId] = Written(PcLobbyUpdateUserList.Removing([0x44332211, 0x88776655])),
+        [PqAdmitAddFriend.RegistryId] = Written(new PqAdmitAddFriend(0x44332211, "Rồng")),
         [PrGameSessionCreateFail.RegistryId] = Written(new PrGameSessionCreateFail(CreateRefusal.Refused)),
         [PrGameSessionEnterFail.RegistryId] = Written(new PrGameSessionEnterFail(EnterRefusal.WrongPassword)),
         [PrGameSessionQuickJoinFail.RegistryId] = Written(new PrGameSessionQuickJoinFail()),
@@ -176,6 +189,11 @@ public sealed class ProtocolReplayTests
     private static readonly byte[][] UnrecordedShapes =
     [
         Written(new PcLobbyInitRoomList([GameSessionInfoPack.Listing(InventedRoom), GameSessionInfoPack.Listing(InventedRoom with { RoomNumber = 0x1112, Password = null })])),
+        Written(new PcFriendList(
+        [
+            new FriendInfo(0x01020304, 0x05060708, "Rồng", "Orchid", true, FriendStatus.Normal, 0x090A0B0C, "Lobby", false, 0x0D),
+            new FriendInfo(0x11121314, 0x15161718, "Kimi", string.Empty, false, FriendStatus.Blocked, 0x191A1B1C, string.Empty, true, 0x1D),
+        ])),
         Written(new PqGameSessionCreate(InventedRoom, InventedIntegrity)),
         Written(new PqGameSessionEnter(0x0A0B, "mk", InventedIntegrity)),
         Written(new PqGameSessionQuickJoin(PqGameSessionQuickJoin.AnyRoom, InventedIntegrity)),
@@ -460,6 +478,17 @@ public sealed class ProtocolReplayTests
         [PrLobbyEnter.RegistryId] = body => PrLobbyEnter.TryRead(body).Packet,
         [PcLobbyInitRoomList.RegistryId] = body => PcLobbyInitRoomList.TryRead(body).Packet,
         [PcLobbyInitUserList.RegistryId] = body => PcLobbyInitUserList.TryRead(body).Packet,
+        [PcFriendFirst.RegistryId] = body => PcFriendFirst.TryRead(body).Packet,
+        [PcFriendList.RegistryId] = body => PcFriendList.TryRead(body).Packet,
+        [PcFriendState.RegistryId] = body => PcFriendState.TryRead(body).Packet,
+        [PqAddFriend.RegistryId] = body => PqAddFriend.TryRead(body).Packet,
+        [PrAddFriend.RegistryId] = body => PrAddFriend.TryRead(body).Packet,
+        [PqAdmitAddFriend.RegistryId] = body => PqAdmitAddFriend.TryRead(body).Packet,
+        [PrAdmitAddFriend.RegistryId] = body => PrAdmitAddFriend.TryRead(body).Packet,
+        [PqDelFriend.RegistryId] = body => PqDelFriend.TryRead(body).Packet,
+        [PrDelFriend.RegistryId] = body => PrDelFriend.TryRead(body).Packet,
+        [PqBlockFriend.RegistryId] = body => PqBlockFriend.TryRead(body).Packet,
+        [PrBlockFriend.RegistryId] = body => PrBlockFriend.TryRead(body).Packet,
         [PrLobbyLeave.RegistryId] = body => PrLobbyLeave.TryRead(body).Packet,
         [PqGameSessionCreate.RegistryId] = body => PqGameSessionCreate.TryRead(body).Packet,
         [PqGameSessionEnter.RegistryId] = body => PqGameSessionEnter.TryRead(body).Packet,
