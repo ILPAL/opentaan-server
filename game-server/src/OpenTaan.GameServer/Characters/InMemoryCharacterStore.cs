@@ -18,9 +18,24 @@ public sealed class InMemoryCharacterStore : ICharacterStore
     private readonly Dictionary<(Guid MatchId, uint CharacterId), CardState> _cards = [];
     private readonly Lock _lock = new();
     private uint _nextId = FirstCharacterId;
+    private Func<uint, bool>? _hasSoulMate;
 
     // Social rows and the character lookups they depend on share one lock in memory.
     internal Lock SyncRoot => _lock;
+
+    internal void AttachSoulMateGuard(Func<uint, bool> hasSoulMate)
+    {
+        ArgumentNullException.ThrowIfNull(hasSoulMate);
+        lock (_lock)
+        {
+            if (_hasSoulMate is not null)
+            {
+                throw new InvalidOperationException("The character catalog already has a soul mate store.");
+            }
+
+            _hasSoulMate = hasSoulMate;
+        }
+    }
 
     internal Character? FindById(uint characterId)
     {
@@ -96,19 +111,28 @@ public sealed class InMemoryCharacterStore : ICharacterStore
     }
 
     /// <inheritdoc/>
-    public ValueTask<bool> DeleteAsync(uint accountId, uint characterId, CancellationToken cancellationToken)
+    public async ValueTask<bool> DeleteAsync(uint accountId, uint characterId, CancellationToken cancellationToken) =>
+        await DeleteWithStatusAsync(accountId, characterId, cancellationToken).ConfigureAwait(false) == CharacterDeletion.Deleted;
+
+    /// <inheritdoc/>
+    public ValueTask<CharacterDeletion> DeleteWithStatusAsync(uint accountId, uint characterId, CancellationToken cancellationToken)
     {
         lock (_lock)
         {
             if (!_characters.TryGetValue(characterId, out var character) || character.AccountId != accountId)
             {
-                return ValueTask.FromResult(false);
+                return ValueTask.FromResult(CharacterDeletion.NotOwned);
+            }
+
+            if (_hasSoulMate?.Invoke(characterId) == true)
+            {
+                return ValueTask.FromResult(CharacterDeletion.HasSoulMate);
             }
 
             _characters.Remove(characterId);
             _names.Remove(character.Name);
             _accounts.Remove(accountId);
-            return ValueTask.FromResult(true);
+            return ValueTask.FromResult(CharacterDeletion.Deleted);
         }
     }
 

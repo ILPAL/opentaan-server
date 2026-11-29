@@ -6,6 +6,7 @@ using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Lobby;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Rooms;
+using OpenTaan.GameServer.SoulMates;
 using OpenTaan.Protocol;
 using OpenTaan.Protocol.Accounts;
 using OpenTaan.Protocol.Channels;
@@ -16,6 +17,7 @@ using OpenTaan.Protocol.Lobby;
 using OpenTaan.Protocol.Matches;
 using OpenTaan.Protocol.Results;
 using OpenTaan.Protocol.Rooms;
+using OpenTaan.Protocol.SoulMates;
 
 namespace OpenTaan.GameServer.Sessions;
 
@@ -70,6 +72,7 @@ public sealed partial class PacketDispatcher
         LobbyHandlers lobby,
         RoomHandlers rooms,
         MatchHandlers matches,
+        SoulMateSystem soulMates,
         PacketNames names,
         IOptions<GameServerOptions> options,
         ILogger<PacketDispatcher> logger)
@@ -80,6 +83,7 @@ public sealed partial class PacketDispatcher
         ArgumentNullException.ThrowIfNull(lobby);
         ArgumentNullException.ThrowIfNull(rooms);
         ArgumentNullException.ThrowIfNull(matches);
+        ArgumentNullException.ThrowIfNull(soulMates);
         ArgumentNullException.ThrowIfNull(options);
 
         _names = names;
@@ -99,6 +103,8 @@ public sealed partial class PacketDispatcher
             [PqSelectCharacter.RegistryId] = Route.To<PqSelectCharacter>(PqSelectCharacter.TryRead, characters.SelectCharacterAsync),
             [PqDelCharacter.RegistryId] = Route.To<PqDelCharacter>(PqDelCharacter.TryRead, characters.DelCharacterAsync),
             [PcUpdateCash.RegistryId] = Route.To<PcUpdateCash>(PcUpdateCash.TryRead, accounts.UpdateCashAsync),
+            [PcSoulMateUpdateBonusSetting.RegistryId] = Route.To<PcSoulMateUpdateBonusSetting>(
+                PcSoulMateUpdateBonusSetting.TryRead, soulMates.UpdateBonusAsync),
             [PqGetChannelList.RegistryId] = Route.To<PqGetChannelList>(PqGetChannelList.TryRead, channels.GetChannelListAsync),
             [PqChannelMoveTo.RegistryId] = Route.To<PqChannelMoveTo>(PqChannelMoveTo.TryRead, channels.MoveToAsync),
             [PqLobbyEnter.RegistryId] = Route.To<PqLobbyEnter>(PqLobbyEnter.TryRead, lobby.EnterAsync),

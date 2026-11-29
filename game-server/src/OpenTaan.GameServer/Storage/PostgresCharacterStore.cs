@@ -234,10 +234,23 @@ public sealed class PostgresCharacterStore(NpgsqlDataSource database) : ICharact
     }
 
     /// <inheritdoc/>
-    public async ValueTask<bool> DeleteAsync(uint accountId, uint characterId, CancellationToken cancellationToken)
+    public async ValueTask<bool> DeleteAsync(uint accountId, uint characterId, CancellationToken cancellationToken) =>
+        await DeleteWithStatusAsync(accountId, characterId, cancellationToken).ConfigureAwait(false) == CharacterDeletion.Deleted;
+
+    /// <inheritdoc/>
+    public async ValueTask<CharacterDeletion> DeleteWithStatusAsync(uint accountId, uint characterId, CancellationToken cancellationToken)
     {
         await using var command = database.CreateCommand(DeleteSql).With((long)characterId).With((long)accountId);
-        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 1;
+        try
+        {
+            return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 1
+                ? CharacterDeletion.Deleted : CharacterDeletion.NotOwned;
+        }
+        catch (PostgresException exception) when ((exception.SqlState is PostgresErrorCodes.RestrictViolation or PostgresErrorCodes.ForeignKeyViolation)
+            && exception.ConstraintName is "soul_mate_first_character" or "soul_mate_second_character")
+        {
+            return CharacterDeletion.HasSoulMate;
+        }
     }
 
     /// <inheritdoc/>

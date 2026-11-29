@@ -4,10 +4,12 @@ using System.Net;
 using System.Threading.Channels;
 using OpenTaan.GameServer.Friends;
 using OpenTaan.GameServer.Sessions;
+using OpenTaan.GameServer.SoulMates;
 using OpenTaan.Protocol;
 using OpenTaan.Protocol.Agents;
 using OpenTaan.Protocol.Connection;
 using OpenTaan.Protocol.Friends;
+using OpenTaan.Protocol.SoulMates;
 using OpenTaan.Transport;
 
 namespace OpenTaan.GameServer.Messenger;
@@ -17,7 +19,8 @@ internal sealed class MessengerConnection(
     Stream stream,
     GameServerOptions options,
     MessengerRoutes routes,
-    FriendHandlers handlers) : IDisposable
+    FriendHandlers handlers,
+    SoulMateSystem soulMates) : IDisposable
 {
     private static readonly TimeSpan Lookahead = TimeSpan.FromMilliseconds(750);
     private static readonly TimeSpan LoginTimeout = TimeSpan.FromSeconds(3);
@@ -51,7 +54,8 @@ internal sealed class MessengerConnection(
 
         if (received != 0)
         {
-            using var messenger = new MessengerConnection(stream, services.Options, services.Messenger, services.FriendActions);
+            using var messenger = new MessengerConnection(stream, services.Options, services.Messenger,
+                services.FriendActions, services.SoulMates);
             await messenger.RunAsync(header, received, peer, stopping).ConfigureAwait(false);
         }
 
@@ -163,6 +167,12 @@ internal sealed class MessengerConnection(
                 handlers.DeleteAsync(primary, characterId, Read(PqDelFriend.TryRead(body)), Reply, cancellationToken),
             var id when id == PqBlockFriend.RegistryId =>
                 handlers.BlockAsync(primary, characterId, Read(PqBlockFriend.TryRead(body)), Reply, cancellationToken),
+            var id when id == PqSoulMateAddSoulMate.RegistryId =>
+                soulMates.InviteAsync(primary, characterId, Read(PqSoulMateAddSoulMate.TryRead(body)), Reply, cancellationToken),
+            var id when id == PrSoulMateRequestedAddSoulMate.RegistryId =>
+                soulMates.AnswerAsync(primary, characterId, Read(PrSoulMateRequestedAddSoulMate.TryRead(body)), Reply, cancellationToken),
+            var id when id == PqSoulMateDelSoulMate.RegistryId =>
+                soulMates.DeleteAsync(primary, characterId, Read(PqSoulMateDelSoulMate.TryRead(body)), Reply, cancellationToken),
             // The client also sends its keepalive and copies of game broadcasts here.
             _ => ValueTask.CompletedTask,
         };

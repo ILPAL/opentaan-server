@@ -14,6 +14,7 @@ using OpenTaan.GameServer.Messenger;
 using OpenTaan.GameServer.PlayTime;
 using OpenTaan.GameServer.Rooms;
 using OpenTaan.GameServer.Sessions;
+using OpenTaan.GameServer.SoulMates;
 using OpenTaan.Transport;
 
 namespace OpenTaan.Tests.GameServer;
@@ -143,7 +144,8 @@ internal static class SessionHarness
         ItemDrops? itemDrops = null,
         RewardOptions? rewardOptions = null,
         MatchPayouts? payouts = null,
-        IFriendStore? friendStore = null)
+        IFriendStore? friendStore = null,
+        ISoulMateStore? soulMateStore = null)
     {
         var memoryCharacters = characterStore as InMemoryCharacterStore ?? new InMemoryCharacterStore();
         characterStore ??= memoryCharacters;
@@ -151,6 +153,7 @@ internal static class SessionHarness
         var friends = new FriendSystem();
         var friendActions = new FriendHandlers(friendStore, friends);
         var messenger = new MessengerRoutes();
+        var soulMates = new SoulMateSystem(soulMateStore ?? new InMemorySoulMateStore(memoryCharacters, time), friends);
         var rewards = Options.Create(rewardOptions ?? ShippedRewardOptions());
         var accounts = new AccountHandlers(
             store ?? new InMemoryAccountStore(),
@@ -184,6 +187,7 @@ internal static class SessionHarness
             rewards,
             payouts ?? new MatchPayouts(characterStore, rewards, time ?? TimeProvider.System, NullLogger<MatchPayouts>.Instance),
             friends,
+            soulMates,
             NullLogger<RoomDirectory>.Instance);
 
         var names = new PacketNames();
@@ -204,10 +208,12 @@ internal static class SessionHarness
                 characterStore,
                 friendActions,
                 messenger,
+                soulMates,
                 Options.Create(portraitOptions ?? new PortraitOptions()),
                 NullLogger<LobbyHandlers>.Instance),
             new RoomHandlers(rooms, channels, characterStore, roomSettings, NullLogger<RoomHandlers>.Instance),
             new MatchHandlers(rooms, channels, roomSettings, NullLogger<MatchHandlers>.Instance),
+            soulMates,
             names,
             Options.Create(options),
             NullLogger<PacketDispatcher>.Instance);
@@ -224,6 +230,7 @@ internal static class SessionHarness
             friends,
             friendActions,
             messenger,
+            soulMates,
             NullLogger<ClientSession>.Instance);
     }
 

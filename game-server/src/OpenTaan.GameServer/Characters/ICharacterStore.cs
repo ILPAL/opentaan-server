@@ -36,6 +36,11 @@ public interface ICharacterStore
     /// </summary>
     ValueTask<bool> DeleteAsync(uint accountId, uint characterId, CancellationToken cancellationToken);
 
+    /// <summary>Attempts deletion and distinguishes a character kept by an existing soul mate relationship.</summary>
+    async ValueTask<CharacterDeletion> DeleteWithStatusAsync(uint accountId, uint characterId, CancellationToken cancellationToken) =>
+        await DeleteAsync(accountId, characterId, cancellationToken).ConfigureAwait(false)
+            ? CharacterDeletion.Deleted : CharacterDeletion.NotOwned;
+
     /// <summary>
     /// Records that a character finished the tutorial. Returns whether that is news:
     /// false when it was already recorded, or there is no such character.
@@ -70,6 +75,14 @@ public interface ICharacterStore
         uint characterId,
         byte cardIndex,
         CancellationToken cancellationToken);
+}
+
+/// <summary>How a character deletion ended.</summary>
+public enum CharacterDeletion
+{
+    Deleted,
+    NotOwned,
+    HasSoulMate,
 }
 
 /// <summary>How a creation ended.</summary>

@@ -22,6 +22,16 @@ public sealed class FriendSystem
     private readonly Dictionary<uint, HashSet<ClientSession>> _observers = [];
     private readonly Dictionary<uint, (ClientSession Primary, Func<IPacket, bool> Send)> _messengers = [];
 
+    internal event Action<uint>? PresenceChanged;
+
+    internal (ClientSession Session, FriendLocation Location)? PresenceOf(uint characterId)
+    {
+        lock (_lock)
+        {
+            return _online.TryGetValue(characterId, out var presence) && !presence.Session.IsClosing ? presence : null;
+        }
+    }
+
     /// <summary>Sends the first selected character's list as its client enters the lobby.</summary>
     internal void Sync(ClientSession session, IReadOnlyList<FriendRecord> records)
     {
@@ -174,6 +184,7 @@ public sealed class FriendSystem
 
     internal void Move(ClientSession session, FriendLocation location)
     {
+        var changed = new List<uint>();
         lock (_lock)
         {
             foreach (var characterId in session.SelectedCharacterIds)
@@ -185,12 +196,19 @@ public sealed class FriendSystem
 
                 _online[characterId] = (session, location);
                 TellLocked(characterId, location);
+                changed.Add(characterId);
             }
+        }
+
+        foreach (var characterId in changed)
+        {
+            PresenceChanged?.Invoke(characterId);
         }
     }
 
     internal void Leave(ClientSession session, IReadOnlyList<uint> characterIds)
     {
+        var changed = new List<uint>();
         lock (_lock)
         {
             ClearRosterLocked(session);
@@ -205,8 +223,14 @@ public sealed class FriendSystem
                 {
                     _online.Remove(characterId);
                     TellLocked(characterId, null);
+                    changed.Add(characterId);
                 }
             }
+        }
+
+        foreach (var characterId in changed)
+        {
+            PresenceChanged?.Invoke(characterId);
         }
     }
 

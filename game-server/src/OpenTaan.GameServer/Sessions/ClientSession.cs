@@ -108,6 +108,7 @@ public sealed partial class ClientSession
             _services.Messenger.Withdraw(this);
             var previous = SelectedCharacterIds;
             SelectedCharacterIds = characterIds;
+            _services.SoulMates.Leave(this);
             _services.Friends.Leave(this, previous);
         }
     }
@@ -120,6 +121,7 @@ public sealed partial class ClientSession
             _services.Messenger.Withdraw(this);
             var previous = SelectedCharacterIds;
             SelectedCharacterIds = [];
+            _services.SoulMates.Leave(this);
             _services.Friends.Leave(this, previous);
         }
     }
@@ -231,6 +233,7 @@ public sealed partial class ClientSession
             _services.Rooms.Leave(this);
             _services.Lobbies.Leave(this);
             _services.Channels.Leave(this);
+            _services.SoulMates.Leave(this);
             _services.Friends.Leave(this, SelectedCharacterIds);
             _services.LoggedIn.Release(this, Accounts);
 

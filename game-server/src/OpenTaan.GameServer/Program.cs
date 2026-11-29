@@ -12,6 +12,7 @@ using OpenTaan.GameServer.Messenger;
 using OpenTaan.GameServer.PlayTime;
 using OpenTaan.GameServer.Rooms;
 using OpenTaan.GameServer.Sessions;
+using OpenTaan.GameServer.SoulMates;
 using OpenTaan.GameServer.Storage;
 using OpenTaan.Protocol.Characters;
 using OpenTaan.Transport;
@@ -139,6 +140,7 @@ builder.Services.AddSingleton<CharacterHandlers>();
 builder.Services.AddSingleton<FriendSystem>();
 builder.Services.AddSingleton<FriendHandlers>();
 builder.Services.AddSingleton<MessengerRoutes>();
+builder.Services.AddSingleton<SoulMateSystem>();
 builder.Services.AddSingleton<ChannelHandlers>();
 builder.Services.AddSingleton<LobbyHandlers>();
 builder.Services.AddSingleton<LobbyRoster>();
@@ -197,6 +199,7 @@ builder.Services.AddSingleton(provider => new SessionServices(
     provider.GetRequiredService<FriendSystem>(),
     provider.GetRequiredService<FriendHandlers>(),
     provider.GetRequiredService<MessengerRoutes>(),
+    provider.GetRequiredService<SoulMateSystem>(),
     provider.GetRequiredService<ILogger<ClientSession>>()));
 
 builder.Services.AddHostedService<GameListener>();

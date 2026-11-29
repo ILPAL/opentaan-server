@@ -7,6 +7,7 @@ using OpenTaan.GameServer.Friends;
 using OpenTaan.GameServer.Lobby;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Sessions;
+using OpenTaan.GameServer.SoulMates;
 using OpenTaan.Protocol;
 using OpenTaan.Protocol.Lobby;
 using OpenTaan.Protocol.Rooms;
@@ -54,6 +55,7 @@ public enum RoomCreation
 /// <param name="rewards">What a match pays each character.</param>
 /// <param name="payouts">Keeps what each match paid, away from this lock.</param>
 /// <param name="friends">Keeps the location shown to online friends.</param>
+/// <param name="soulMates">Reports committed level changes to soulmates.</param>
 /// <param name="logger">The log.</param>
 public sealed partial class RoomDirectory(
     LobbyRoster lobbies,
@@ -65,6 +67,7 @@ public sealed partial class RoomDirectory(
     IOptions<RewardOptions> rewards,
     MatchPayouts payouts,
     FriendSystem friends,
+    SoulMateSystem soulMates,
     ILogger<RoomDirectory> logger)
 {
     // Why a request to act in a room is dropped when the connection is in none that waits.

@@ -157,6 +157,12 @@ the game connection closes its messenger. Friend requests, accept or decline,
 delete, block, and unblock go through the messenger. The game connection carries
 the initial friend roster and subsequent presence updates.
 
+Soulmate invitations, replies and removal also use `messenger`. Each character
+can have two soulmates. Invitations expire after two minutes and both sides of
+an accepted relationship are stored together. The lobby restores saved soulmates,
+their presence, and persisted soul-point balances and bonus preferences. The game
+connection accepts changes to the EXP and gold bonus preferences.
+
 ## Characters
 
 An account has one character, as in the client, which offers to create one only

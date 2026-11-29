@@ -47,3 +47,4 @@ same transaction as the match's base payment. The match and character key in
 | `V6__match_payments.sql` | Matches and the base payment for every character that started one, with each payment kept once alongside its effect on the character |
 | `V7__match_cards.sql` | The card offer each character saw and its chosen card, with a picked card credited at most once |
 | `V8__character_friends.sql` | Friend lists and pending friend requests with stable record ids |
+| `V9__character_soul_mates.sql` | Soulmate relationships, expiring invitations, and EXP and gold bonus preferences |

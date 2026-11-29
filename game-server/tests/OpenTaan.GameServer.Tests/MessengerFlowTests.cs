@@ -87,15 +87,15 @@ public sealed partial class GameListenerTests
         Assert.Equal(AddFriendResult.Rejected, (await requester.ReceiveAsync(PrAddFriend.TryRead)).Result);
     }
 
-    private static async Task<PqLoginAgent> EnterMessengerLobbyAsync(LoopbackClient client, string name)
+    private static async Task<PqLoginAgent> EnterMessengerLobbyAsync(LoopbackClient client, string name, bool createCharacter = true)
     {
         await client.SendAsync(new PqUserLogin(
             [new LoginAccountInfo($"{name}@example.test", new Secret("digest"), 0, string.Empty)],
             new ConnectionAddress(0, 0), 0));
         var login = Assert.IsType<PrUserLoginSucceeded>(await client.ReceiveAsync(PrUserLogin.TryRead));
-        await client.SendAsync(new PqNewCharacter(0, name, new AppearanceSlot[AppearanceSlot.Count]));
-        var created = await client.ReceiveAsync(PrNewCharacter.TryRead);
-        var character = Assert.Single(created.Catalog!.Characters);
+        var character = createCharacter
+            ? await CreateMessengerCharacterAsync(client, name)
+            : Assert.Single(Assert.Single(login.Catalogs).Characters);
         await client.SendAsync(new PqSelectCharacter([character.CharacterId]));
         await client.ReceiveAsync(PrSelectCharacter.TryRead);
 
@@ -113,4 +113,9 @@ public sealed partial class GameListenerTests
         return new PqLoginAgent(Assert.Single(login.Accounts).AccountId, character.CharacterId, login.LocalPlayerId, entry.ServerAddress with { Port = 0 });
     }
 
+    private static async Task<CharacterInfo> CreateMessengerCharacterAsync(LoopbackClient client, string name)
+    {
+        await client.SendAsync(new PqNewCharacter(0, name, new AppearanceSlot[AppearanceSlot.Count]));
+        return Assert.Single((await client.ReceiveAsync(PrNewCharacter.TryRead)).Catalog!.Characters);
+    }
 }

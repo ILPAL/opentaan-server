@@ -401,10 +401,7 @@ public sealed partial class RoomDirectory
                 return;
             }
 
-            if (_roomOf.TryGetValue(player, out var currentRoom) && currentRoom.SlotOf(offer.CharacterId) is { } currentSlot)
-            {
-                currentRoom.Refresh(currentRoom.CharacterAt(currentSlot)!.WithProgress(progress));
-            }
+            RefreshCharacterProgressLocked(player, offer.CharacterId, progress);
 
             if (offer.Kind == CardRewardKind.Experience)
             {
@@ -668,10 +665,7 @@ public sealed partial class RoomDirectory
                     continue;
                 }
 
-                if (_roomOf.TryGetValue(player, out var room) && room.SlotOf(payment.CharacterId) is { } slot)
-                {
-                    room.Refresh(room.CharacterAt(slot)!.WithProgress(progress));
-                }
+                RefreshCharacterProgressLocked(player, payment.CharacterId, progress);
 
                 if (payment.Ending == MatchEnding.Played)
                 {
@@ -680,6 +674,21 @@ public sealed partial class RoomDirectory
                     player.Send(PcUpdateMoney.GoldOf((byte)accountSlot, progress.Gold));
                 }
             }
+        }
+    }
+
+    private void RefreshCharacterProgressLocked(ClientSession player, uint characterId, CharacterProgress progress)
+    {
+        if (!_roomOf.TryGetValue(player, out var room) || room.SlotOf(characterId) is not { } slot)
+        {
+            return;
+        }
+
+        var character = room.CharacterAt(slot)!;
+        room.Refresh(character.WithProgress(progress));
+        if (progress.Level > character.Info.Level)
+        {
+            soulMates.LevelChanged(characterId, progress.Level);
         }
     }
 

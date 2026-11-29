@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using OpenTaan.GameServer.Accounts;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Matches;
+using OpenTaan.GameServer.SoulMates;
 using OpenTaan.GameServer.Storage;
 using OpenTaan.Protocol;
 using OpenTaan.Protocol.Accounts;
@@ -68,6 +69,9 @@ public sealed class SchemaCheckTests(PostgresServer server)
         Assert.Equal(new CharacterProgress(1, 40, 110, 1, 0, ForceMedals: 1),
             await characters.KeepCardAsync(match.MatchId, created.Character.CharacterId, 3, Cancel));
         Assert.Empty(await new PostgresFriendStore(source).ListAsync(created.Character.CharacterId, Cancel));
+        var soulMates = new PostgresSoulMateStore(source, characters);
+        Assert.Empty(await soulMates.ListAsync(created.Character.CharacterId, Cancel));
+        Assert.True(await soulMates.SetBonusAsync(created.Character.CharacterId, 0, new SoulMateBonus(true, false), Cancel));
         Assert.True(await characters.DeleteAsync(account.AccountId, created.Character.CharacterId, Cancel));
     }
 

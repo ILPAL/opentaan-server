@@ -16,6 +16,7 @@ using OpenTaan.Protocol.Matches;
 using OpenTaan.Protocol.PlayTime;
 using OpenTaan.Protocol.Results;
 using OpenTaan.Protocol.Rooms;
+using OpenTaan.Protocol.SoulMates;
 using OpenTaan.Transport;
 
 namespace OpenTaan.Tests.Conformance;
@@ -84,6 +85,18 @@ public sealed class ProtocolReplayTests
         [PcGameAgentList.RegistryId] = body => Replay.Of(PcGameAgentList.TryRead(body), packet => packet.Write),
         [PqLoginAgent.RegistryId] = body => Replay.Of(PqLoginAgent.TryRead(body), packet => packet.Write),
         [PrLoginAgent.RegistryId] = body => Replay.Of(PrLoginAgent.TryRead(body), packet => packet.Write),
+        [PqSoulMateAddSoulMate.RegistryId] = body => Replay.Of(PqSoulMateAddSoulMate.TryRead(body), packet => packet.Write),
+        [PrSoulMateAddSoulMate.RegistryId] = body => Replay.Of(PrSoulMateAddSoulMate.TryRead(body), packet => packet.Write),
+        [PcSoulMateRequestedAddSoulMate.RegistryId] = body => Replay.Of(PcSoulMateRequestedAddSoulMate.TryRead(body), packet => packet.Write),
+        [PrSoulMateRequestedAddSoulMate.RegistryId] = body => Replay.Of(PrSoulMateRequestedAddSoulMate.TryRead(body), packet => packet.Write),
+        [PcSoulMateResultAddSoulMate.RegistryId] = body => Replay.Of(PcSoulMateResultAddSoulMate.TryRead(body), packet => packet.Write),
+        [PcSoulMateAddSoulMate.RegistryId] = body => Replay.Of(PcSoulMateAddSoulMate.TryRead(body), packet => packet.Write),
+        [PqSoulMateDelSoulMate.RegistryId] = body => Replay.Of(PqSoulMateDelSoulMate.TryRead(body), packet => packet.Write),
+        [PcSoulMateDelSoulMate.RegistryId] = body => Replay.Of(PcSoulMateDelSoulMate.TryRead(body), packet => packet.Write),
+        [PcSoulMateTellLogInOut.RegistryId] = body => Replay.Of(PcSoulMateTellLogInOut.TryRead(body), packet => packet.Write),
+        [PcSoulMateUpdateMateInfo.RegistryId] = body => Replay.Of(PcSoulMateUpdateMateInfo.TryRead(body), packet => packet.Write),
+        [PcSoulMateUpdateBonusSetting.RegistryId] = body => Replay.Of(PcSoulMateUpdateBonusSetting.TryRead(body), packet => packet.Write),
+        [PcSoulMateUpdateSoulPoint.RegistryId] = body => Replay.Of(PcSoulMateUpdateSoulPoint.TryRead(body), packet => packet.Write),
         [PcTutorialFinished.RegistryId] = body => Replay.Of(PcTutorialFinished.TryRead(body), packet => packet.Write),
         [PcGamePlayNotifyEatItem.RegistryId] = body => Replay.Of(PcGamePlayNotifyEatItem.TryRead(body), packet => packet.Write),
         [PcGamePlaySetGhostPos.RegistryId] = body => Replay.Of(PcGamePlaySetGhostPos.TryRead(body), packet => packet.Write),
@@ -175,6 +188,11 @@ public sealed class ProtocolReplayTests
         [PcUploadWebImage.RegistryId] = Written(new PcUploadWebImage(0x44332211, [0x55, 0x66, 0x77])),
         [PcLobbyUpdateUserList.RegistryId] = Written(PcLobbyUpdateUserList.Removing([0x44332211, 0x88776655])),
         [PqAdmitAddFriend.RegistryId] = Written(new PqAdmitAddFriend(0x44332211, "Rồng")),
+        [PcSoulMateRequestedAddSoulMate.RegistryId] = Written(new PcSoulMateRequestedAddSoulMate(0x44332211, "Rồng")),
+        [PcSoulMateTellLogInOut.RegistryId] = Written(new PcSoulMateTellLogInOut(0x44332211, "Lobby", "Aux", true)),
+        [PcSoulMateUpdateMateInfo.RegistryId] = Written(new PcSoulMateUpdateMateInfo(
+            new SoulMateInfo(0x01020304, 0x0506, "Kimi", 0x0708090A, 0x11121314, 0x15161718, "Stage"), "Lobby", 2)),
+        [PcSoulMateUpdateSoulPoint.RegistryId] = Written(new PcSoulMateUpdateSoulPoint(0x44332211, 0x88776655)),
         [PrGameSessionCreateFail.RegistryId] = Written(new PrGameSessionCreateFail(CreateRefusal.Refused)),
         [PrGameSessionEnterFail.RegistryId] = Written(new PrGameSessionEnterFail(EnterRefusal.WrongPassword)),
         [PrGameSessionQuickJoinFail.RegistryId] = Written(new PrGameSessionQuickJoinFail()),
@@ -497,6 +515,18 @@ public sealed class ProtocolReplayTests
         [PcGameAgentList.RegistryId] = body => PcGameAgentList.TryRead(body).Packet,
         [PqLoginAgent.RegistryId] = body => PqLoginAgent.TryRead(body).Packet,
         [PrLoginAgent.RegistryId] = body => PrLoginAgent.TryRead(body).Packet,
+        [PqSoulMateAddSoulMate.RegistryId] = body => PqSoulMateAddSoulMate.TryRead(body).Packet,
+        [PrSoulMateAddSoulMate.RegistryId] = body => PrSoulMateAddSoulMate.TryRead(body).Packet,
+        [PcSoulMateRequestedAddSoulMate.RegistryId] = body => PcSoulMateRequestedAddSoulMate.TryRead(body).Packet,
+        [PrSoulMateRequestedAddSoulMate.RegistryId] = body => PrSoulMateRequestedAddSoulMate.TryRead(body).Packet,
+        [PcSoulMateResultAddSoulMate.RegistryId] = body => PcSoulMateResultAddSoulMate.TryRead(body).Packet,
+        [PcSoulMateAddSoulMate.RegistryId] = body => PcSoulMateAddSoulMate.TryRead(body).Packet,
+        [PqSoulMateDelSoulMate.RegistryId] = body => PqSoulMateDelSoulMate.TryRead(body).Packet,
+        [PcSoulMateDelSoulMate.RegistryId] = body => PcSoulMateDelSoulMate.TryRead(body).Packet,
+        [PcSoulMateTellLogInOut.RegistryId] = body => PcSoulMateTellLogInOut.TryRead(body).Packet,
+        [PcSoulMateUpdateMateInfo.RegistryId] = body => PcSoulMateUpdateMateInfo.TryRead(body).Packet,
+        [PcSoulMateUpdateBonusSetting.RegistryId] = body => PcSoulMateUpdateBonusSetting.TryRead(body).Packet,
+        [PcSoulMateUpdateSoulPoint.RegistryId] = body => PcSoulMateUpdateSoulPoint.TryRead(body).Packet,
         [PrLobbyLeave.RegistryId] = body => PrLobbyLeave.TryRead(body).Packet,
         [PqGameSessionCreate.RegistryId] = body => PqGameSessionCreate.TryRead(body).Packet,
         [PqGameSessionEnter.RegistryId] = body => PqGameSessionEnter.TryRead(body).Packet,

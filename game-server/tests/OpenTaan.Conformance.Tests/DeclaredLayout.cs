@@ -120,6 +120,10 @@ internal static class DeclaredLayout
         ["PrAddFriend"] = FriendAddReply,
         ["PcGameAgentList"] = list => list.CountedEach("Entries", AgentEntry),
         ["PqLoginAgent"] = AgentLogin,
+        ["PcSoulMate_AddSoulMate"] = SoulMateList,
+        ["PcSoulMate_TellLogInOut"] = SoulMatePresence,
+        ["PcSoulMate_UpdateMateInfo"] = SoulMateUpdate,
+        ["PcSoulMate_UpdateBonusSetting"] = SoulMateBonusSetting,
     };
 
     /// <summary>Whether the class of this wire name is read by a layout written from the client's own reader.</summary>
@@ -631,6 +635,50 @@ internal static class DeclaredLayout
         address.Number("u16", "Port");
     }
 
+    private static void SoulMateList(Walk list)
+    {
+        list.CountedEach("MateInfos", SoulMateRow);
+        list.Objects("Appearances");
+        list.CountedNumbers("u32", "OnlineMateIds");
+        list.CountedTexts("OnlineStatusTexts");
+        list.CountedTexts("OnlineStatusTexts");
+    }
+
+    private static void SoulMateRow(Walk mate)
+    {
+        mate.Number("u32", "MateId");
+        mate.Number("u16", "MateLevel");
+        mate.Text("MateName");
+        mate.Number("u32", "RelationshipStartDate");
+        mate.Number("u32", "TotalSoulPoints");
+        mate.Number("u32", "WeeklySoulPoints");
+        mate.Text("PreviewStageType");
+    }
+
+    private static void SoulMatePresence(Walk presence)
+    {
+        presence.Number("u32", "MateId");
+        presence.Text("StatusText");
+        presence.Text("AuxText");
+        presence.Number("u8", "IsOnline");
+    }
+
+    private static void SoulMateUpdate(Walk update)
+    {
+        update.Into("MateInfo", SoulMateRow);
+        update.Text("StatusText");
+        update.Number("u8", "UpdateKind");
+    }
+
+    private static void SoulMateBonusSetting(Walk setting)
+    {
+        setting.Number("u8", "Slot");
+        setting.Number("u8", "Exp");
+        setting.Number("u8", "Gold");
+        setting.Number("u32", "TargetCharacterId");
+        setting.Number("u8", "Notice");
+    }
+
     // The constructor's parameters, in order, with the values of the properties they set.
     private static List<(string Name, object? Value)> Positional(object decoded)
     {
@@ -750,6 +798,16 @@ internal static class DeclaredLayout
 
         // Numbers behind a 32-bit count, each paired with the property's elements in order.
         public void CountedNumbers(string type, string property) => Numbers(type, property, (int)cursor.UInt32());
+
+        public void CountedTexts(string property)
+        {
+            var count = (int)cursor.UInt32();
+            var read = Enumerable.Range(0, count).Select(_ => cursor.Utf16String()).ToArray();
+            if (!read.SequenceEqual(Elements(Property(property)).Cast<string>(), StringComparer.Ordinal))
+            {
+                failures.Add($"{path}.{property} is not what the layout puts there");
+            }
+        }
 
         // Elements with no id of their own behind a 32-bit count, each paired with the property's elements in order.
         public void CountedEach(string property, Action<Walk> parts) => Each(property, (int)cursor.UInt32(), parts);
