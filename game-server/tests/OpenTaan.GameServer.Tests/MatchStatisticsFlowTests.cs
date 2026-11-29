@@ -71,7 +71,7 @@ public sealed class MatchStatisticsFlowTests
 
         var (_, result) = await ResultToldAsync(first, second);
         Assert.Equal(1, result.WinningTeam);
-        Assert.Equal(((byte)0, 525u, 0.5f, 100u), StatsOf(result.Slots[0]));
+        Assert.Equal(((byte)0, 525u, 0.5f, 1u), StatsOf(result.Slots[0]));
         Assert.Equal(((byte)1, 900u, 1f, 0u), StatsOf(result.Slots[1]));
         Assert.Equal(((byte)0, 400u, 1f, 0u), StatsOf(result.Slots[2]));
         Assert.Equal(((byte)0, 0u, 0f, 0u), StatsOf(result.Slots[3]));
@@ -88,7 +88,7 @@ public sealed class MatchStatisticsFlowTests
     }
 
     [Fact]
-    public async Task ACreditedAssistBreaksTheMvpTieAfterEqualDamageAndKills()
+    public async Task AssistsForEachEnemyBreakTheMvpTieAfterEqualDamageAndKills()
     {
         var services = Services(time: new ManualTime());
         await using var first = await ArriveAsync(services, ChannelId, "Kimi", "Linh");
@@ -99,7 +99,7 @@ public sealed class MatchStatisticsFlowTests
         await second.SendAsync(Loading(2, 3));
         await TeamTurnToldAsync(0, first, second);
 
-        await FireAsync(first, ShotWith(0, Damage(2, 100)), second);
+        await FireAsync(first, ShotWith(0, Damage(2, 50), Damage(3, 50)), second);
         await FinishedAsync(0, first, second);
         await TeamTurnPassedAsync(0, 2, first, second);
         await FireAsync(second, ShotWith(2, Damage(0, 100)), first);
@@ -112,7 +112,7 @@ public sealed class MatchStatisticsFlowTests
         await FinishedAsync(1, first, second);
 
         var (_, result) = await ResultToldAsync(first, second);
-        Assert.Equal(((byte)0, 100u, 1f, 100u), StatsOf(result.Slots[0]));
+        Assert.Equal(((byte)0, 100u, 1f, 2u), StatsOf(result.Slots[0]));
         Assert.Equal(((byte)0, 100u, 1f, 0u), StatsOf(result.Slots[2]));
         Assert.Equal(new ResultBonus(4, 100, 100), Assert.Single(result.Slots[0].Bonuses));
         Assert.All(result.Slots.Skip(1), row => Assert.Empty(row.Bonuses));
@@ -177,8 +177,10 @@ public sealed class MatchStatisticsFlowTests
         await QuietAsync(everyone);
     }
 
-    [Fact]
-    public async Task ARealCaptainOrGhostGiftAddsSupportOnceForEachItemSlotInThatTurn()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CaptainAndGhostGiftsCountOncePerItemSlotTowardTheSupportMedal(bool sendFinalGift)
     {
         var services = Services(time: new ManualTime(), random: new ScriptedChance(0));
         await using var host = await ArriveAsync(services, ChannelId, "Kimi");
@@ -213,7 +215,7 @@ public sealed class MatchStatisticsFlowTests
         await FinishedAsync(2, everyone);
         await TeamTurnPassedAsync(2, 0, everyone);
 
-        // Three items on each of the next two turns and one on the last bring the total to 500.
+        // Three items on each of the next two turns bring the total to 450.
         for (var turn = 0; turn < 2; turn++)
         {
             await ItemRelayedAsync(ally, captainGift, everyone); // The giver is now a ghost.
@@ -228,7 +230,11 @@ public sealed class MatchStatisticsFlowTests
             await TeamPassedAsync(enemy, 2, 0, everyone);
         }
 
-        await ItemRelayedAsync(ally, ghostGift, everyone);
+        if (sendFinalGift)
+        {
+            await ItemRelayedAsync(ally, ghostGift, everyone);
+        }
+
         await FireAsync(host, ShotWith(0), enemy, ally);
         await ItemRelayedAsync(ally, ghostGift with { ItemSlot = 1 }, everyone); // The captain has already fired.
         await FinishedAsync(0, everyone);
@@ -237,8 +243,9 @@ public sealed class MatchStatisticsFlowTests
 
         var (_, result) = await ResultToldAsync(everyone);
         var helper = result.Slots[1];
-        Assert.Equal(((byte)0, 0u, 0f, 500u), StatsOf(helper));
-        Assert.Equal(((byte)0, (byte)0, (byte)1), (helper.ForceMedalAward, helper.KillMedalAward, helper.SupportMedalAward));
+        Assert.Equal(((byte)0, 0u, 0f, 0u), StatsOf(helper));
+        Assert.Equal(((byte)0, (byte)0, (byte)(sendFinalGift ? 1 : 0)),
+            (helper.ForceMedalAward, helper.KillMedalAward, helper.SupportMedalAward));
         Assert.Equal((60u, 180u), (helper.ExpReward, helper.GoldEarned));
         Assert.All(result.Slots, row => Assert.Empty(row.Bonuses));
         await PayToldAsync(host, 0, 60, 180);
@@ -339,7 +346,7 @@ public sealed class MatchStatisticsFlowTests
         return (offers, end.Result);
     }
 
-    private static (byte Kills, uint Damage, float HitRate, uint Support) StatsOf(GameResultSlot row) =>
+    private static (byte Kills, uint Damage, float HitRate, uint Assists) StatsOf(GameResultSlot row) =>
         (row.KillStat, row.ForceStat, row.HitRate, row.SupportStat);
 
     private static async Task PayToldAsync(Player player, byte accountSlot, uint experience, uint gold)
