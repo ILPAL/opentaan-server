@@ -49,3 +49,4 @@ same transaction as the match's base payment. The match and character key in
 | `V8__character_friends.sql` | Friend lists and pending friend requests with stable record ids |
 | `V9__character_soul_mates.sql` | Soulmate relationships, expiring invitations, and EXP and gold bonus preferences |
 | `V10__soul_mate_award_weeks.sql` | The UTC week of each pair's weekly battle points |
+| `V11__match_soul_points.sql` | The Soul Points each character earned from a match, saved with the payment for safe retries |

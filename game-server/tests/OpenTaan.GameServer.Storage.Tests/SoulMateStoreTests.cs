@@ -4,6 +4,7 @@ using OpenTaan.GameServer.SoulMates;
 using OpenTaan.GameServer.Storage;
 using OpenTaan.Protocol.Accounts;
 using OpenTaan.Protocol.Characters;
+using OpenTaan.Protocol.Results;
 
 namespace OpenTaan.Tests.Storage;
 
@@ -171,15 +172,19 @@ public abstract class SoulMateStoreTests
         var payments = Enumerable.Range(0, 2).Select(async _ =>
         {
             await start.Task;
-            await characters.KeepMatchAsync(win, Cancel);
+            return await characters.KeepMatchAsync(win, Cancel);
         }).ToArray();
         start.SetResult();
-        await Task.WhenAll(payments);
+        foreach (var kept in await Task.WhenAll(payments))
+        {
+            Assert.Equal(100u, kept[alice.CharacterId].SoulPoints);
+            Assert.Equal(100u, kept[rory.CharacterId].SoulPoints);
+        }
 
         mates = Reopen(mates);
         Assert.Equal((100u, 100u), await PointsAsync(mates, alice));
         Assert.Equal((100u, 100u), await PointsAsync(mates, rory));
-        Assert.Equal(0u, Assert.Single(await characters.FindByAccountAsync(alice.AccountId, Cancel)).Info.SoulPoints);
+        Assert.Equal(100u, Assert.Single(await characters.FindByAccountAsync(alice.AccountId, Cancel)).Info.SoulPoints);
 
         Clock.Advance(TimeSpan.FromMinutes(1));
         Assert.Equal((100u, 0u), await PointsAsync(mates, alice));
@@ -187,6 +192,14 @@ public abstract class SoulMateStoreTests
         await characters.KeepMatchAsync(Battle(alice, rory, sunday, 100), Cancel);
         Assert.Equal((250u, 50u), await PointsAsync(mates, alice));
         Assert.Equal((250u, 50u), await PointsAsync(mates, rory));
+        Assert.Equal(250u, Assert.Single(await characters.FindByAccountAsync(alice.AccountId, Cancel)).Info.SoulPoints);
+
+        // The original credit is still identifiable after dissolution, and its retry
+        // returns the current balance, including points from the intervening matches.
+        Assert.Equal(SoulMateOutcome.Deleted, (await mates.DeleteAsync(alice.CharacterId, rory.CharacterId, Cancel)).Outcome);
+        var replayed = await characters.KeepMatchAsync(win with { SoulMateAwards = [] }, Cancel);
+        Assert.Equal(250u, replayed[alice.CharacterId].SoulPoints);
+        Assert.Equal(250u, replayed[rory.CharacterId].SoulPoints);
     }
 
     [Fact]
@@ -197,12 +210,12 @@ public abstract class SoulMateStoreTests
         var alice = await CreateAsync(characters, 1001, "Alice");
         var rory = await CreateAsync(characters, 1002, "Rory");
         var beforeMeeting = Battle(alice, rory, Clock.GetUtcNow(), 100);
-        await characters.KeepMatchAsync(beforeMeeting, Cancel);
+        Assert.Null((await characters.KeepMatchAsync(beforeMeeting, Cancel))[alice.CharacterId].SoulPoints);
 
         Clock.Advance(TimeSpan.FromMinutes(1));
         Assert.Equal(SoulMateOutcome.Invited, await InviteAsync(mates, alice, rory.Name));
         Assert.Equal(SoulMateOutcome.Accepted, await AnswerAsync(mates, rory, alice));
-        await characters.KeepMatchAsync(beforeMeeting, Cancel);
+        Assert.Null((await characters.KeepMatchAsync(beforeMeeting, Cancel))[alice.CharacterId].SoulPoints);
         Assert.Equal((0u, 0u), await PointsAsync(mates, alice));
 
         var delayed = Battle(alice, rory, Clock.GetUtcNow(), 100);
@@ -210,7 +223,7 @@ public abstract class SoulMateStoreTests
         Clock.Advance(TimeSpan.FromMinutes(1));
         Assert.Equal(SoulMateOutcome.Invited, await InviteAsync(mates, alice, rory.Name));
         Assert.Equal(SoulMateOutcome.Accepted, await AnswerAsync(mates, rory, alice));
-        await characters.KeepMatchAsync(delayed, Cancel);
+        Assert.Null((await characters.KeepMatchAsync(delayed, Cancel))[alice.CharacterId].SoulPoints);
         Assert.Equal((0u, 0u), await PointsAsync(mates, alice));
     }
 
@@ -224,8 +237,44 @@ public abstract class SoulMateStoreTests
         Assert.Equal(SoulMateOutcome.Invited, await InviteAsync(mates, alice, rory.Name));
         Assert.Equal(SoulMateOutcome.Accepted, await AnswerAsync(mates, rory, alice));
         await characters.KeepMatchAsync(Battle(alice, rory, Clock.GetUtcNow(), uint.MaxValue - 25), Cancel);
-        await characters.KeepMatchAsync(Battle(alice, rory, Clock.GetUtcNow(), 100), Cancel);
+        var capped = await characters.KeepMatchAsync(Battle(alice, rory, Clock.GetUtcNow(), 100), Cancel);
         Assert.Equal((uint.MaxValue, uint.MaxValue), await PointsAsync(mates, alice));
+        Assert.Equal(uint.MaxValue, capped[alice.CharacterId].SoulPoints);
+        Assert.Equal(uint.MaxValue, Assert.Single(await characters.FindByAccountAsync(alice.AccountId, Cancel)).Info.SoulPoints);
+    }
+
+    [Fact]
+    public async Task BothQualifyingPartnersCreditOneCharacterAndCardsKeepItsPoints()
+    {
+        var (characters, mates) = await NewStoresAsync();
+        await GivenAccountsAsync(1001, 1002, 1003, 1004);
+        var alice = await CreateAsync(characters, 1001, "Alice");
+        var rory = await CreateAsync(characters, 1002, "Rory");
+        var jane = await CreateAsync(characters, 1003, "Jane");
+        var bill = await CreateAsync(characters, 1004, "Bill");
+        Assert.Equal(SoulMateOutcome.Invited, await InviteAsync(mates, alice, rory.Name));
+        Assert.Equal(SoulMateOutcome.Accepted, await AnswerAsync(mates, rory, alice));
+        Assert.Equal(SoulMateOutcome.Invited, await InviteAsync(mates, alice, jane.Name));
+        Assert.Equal(SoulMateOutcome.Accepted, await AnswerAsync(mates, jane, alice));
+
+        var battle = Battle(alice, rory, Clock.GetUtcNow(), 100);
+        battle = battle with
+        {
+            Payments = [.. battle.Payments, new MatchPayment(jane.CharacterId, 4, MatchEnding.Played, true, 10, 20),
+                new MatchPayment(bill.CharacterId, 5, MatchEnding.Played, true, 10, 20)],
+            SoulMateAwards = [.. battle.SoulMateAwards, new SoulMateAward(alice.CharacterId, jane.CharacterId, 100),
+                new SoulMateAward(alice.CharacterId, bill.CharacterId, 100)],
+            Cards = [new MatchCardOffer(alice.CharacterId, 0, CardRewardKind.Gold, 50)],
+        };
+        var paid = await characters.KeepMatchAsync(battle, Cancel);
+        Assert.Equal(200u, paid[alice.CharacterId].SoulPoints);
+        Assert.Equal(100u, paid[rory.CharacterId].SoulPoints);
+        Assert.Equal(100u, paid[jane.CharacterId].SoulPoints);
+        Assert.Null(paid[bill.CharacterId].SoulPoints);
+
+        var card = await characters.KeepCardAsync(battle.MatchId, alice.CharacterId, 1, Cancel);
+        Assert.Null(card!.Value.SoulPoints);
+        Assert.Equal(200u, Assert.Single(await characters.FindByAccountAsync(alice.AccountId, Cancel)).Info.SoulPoints);
     }
 
     private static async Task<Character> CreateAsync(ICharacterStore characters, uint accountId, string name)

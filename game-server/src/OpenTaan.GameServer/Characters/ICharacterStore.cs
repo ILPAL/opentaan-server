@@ -51,7 +51,7 @@ public interface ICharacterStore
     /// Keeps a match that has ended, and pays each character that started it what the
     /// record says: its experience, gold and medals added, and the match counted as won or lost.
     /// Keeps each result-card offer with that payment, without crediting the card yet.
-    /// Credits eligible soulmate pairs in the same transaction as the first payment of the match.
+    /// Credits eligible soulmate pairs and their characters in the same transaction as the first match payment.
     /// </summary>
     /// <remarks>
     /// Each character is paid for a match once, however many times the match is kept and

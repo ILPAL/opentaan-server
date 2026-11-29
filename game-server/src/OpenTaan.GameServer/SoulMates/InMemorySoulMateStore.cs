@@ -147,12 +147,12 @@ public sealed class InMemorySoulMateStore : ISoulMateStore
     // The character store calls these under SyncRoot as part of deletion and match payment.
     internal bool HasRelationship(uint id) => _relationships.Keys.Any(pair => pair.First == id || pair.Second == id);
 
-    internal void Credit(SoulMateAward award, DateTimeOffset ended)
+    internal bool Credit(SoulMateAward award, DateTimeOffset ended)
     {
         var pair = (award.FirstCharacterId, award.SecondCharacterId);
         if (!_relationships.TryGetValue(pair, out var relationship) || relationship.StartedAt > ended)
         {
-            return;
+            return false;
         }
 
         var week = SoulMatePointWeek.StartingAt(ended);
@@ -167,6 +167,7 @@ public sealed class InMemorySoulMateStore : ISoulMateStore
         }
 
         _relationships[pair] = updated;
+        return true;
     }
 
     private static uint Plus(uint existing, uint points) => (uint)Math.Min((ulong)existing + points, uint.MaxValue);

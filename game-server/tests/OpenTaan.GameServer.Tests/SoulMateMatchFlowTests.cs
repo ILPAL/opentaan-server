@@ -44,6 +44,10 @@ public sealed class SoulMateMatchFlowTests
         await GhostAsync(fourth, 3, 2, everyone);
         await FinishedAsync(0, everyone);
         await EndToldAsync(1, [new SeatOf(host, 0), new SeatOf(second, 2), new SeatOf(third, 1), new SeatOf(fourth, 3)], everyone);
+        await AssertSoulPointUpdateAsync(host, 100);
+        await AssertSoulPointUpdateAsync(third, 100);
+        await AssertSoulPointUpdateAsync(second, 50);
+        await AssertSoulPointUpdateAsync(fourth, 50);
 
         // Extra acknowledgements for the same shot cannot award the settled pair again.
         await FinishedAsync(0, host);
@@ -60,13 +64,16 @@ public sealed class SoulMateMatchFlowTests
         await fresh.Client.SendAsync(new PqUserLogin(
             [new LoginAccountInfo(account.EmailAddress, new Secret("digest"), 0, string.Empty)], new ConnectionAddress(0, 0), 0));
         var login = Assert.IsType<PrUserLoginSucceeded>(await fresh.Client.ReceiveAsync(PrUserLogin.TryRead));
+        Assert.Equal(100u, Assert.Single(Assert.Single(login.Catalogs).Characters).SoulPoints);
         await fresh.Client.SendAsync(new PqSelectCharacter(host.CharacterIds));
         var selected = await fresh.Client.ReceiveAsync(PrSelectCharacter.TryRead);
+        Assert.Equal(100u, Assert.Single(selected.Characters).SoulPoints);
         var returned = new Player(fresh, login.LocalPlayerId, selected.Characters, host.Appearances);
         await EnterLobbyAsync(returned);
         var mates = (await returned.ReceiveAsync(PcSoulMateAddSoulMate.TryRead)).MateInfos;
         var awarded = Assert.Single(mates, mate => mate.MateId == third.CharacterIds[0]);
         Assert.Equal((100u, 100u), (awarded.TotalSoulPoints, awarded.WeeklySoulPoints));
+        await AssertSoulPointUpdateAsync(returned, 100);
     }
 
     [Theory]
@@ -108,6 +115,7 @@ public sealed class SoulMateMatchFlowTests
                 [new SeatOf(host, 0), new SeatOf(opponent, 2, GaveUp: true), new SeatOf(mate, 1, GaveUp: true)], host, opponent, mate);
         }
 
+        await QuietAsync(host, opponent, mate);
         await AssertPairPointsAsync(soulMates, host, mate, 0);
     }
 
@@ -131,6 +139,9 @@ public sealed class SoulMateMatchFlowTests
         await EndMissionToldAsync(MatchRules.MissionsTeam,
             [new SeatOf(host, 0, Damage: 0x0506, HitRate: 1f), new SeatOf(mate, 1)], everyone);
 
+        await AssertSoulPointUpdateAsync(host, 50);
+        await AssertSoulPointUpdateAsync(mate, 50);
+        await QuietAsync(everyone);
         await AssertPairPointsAsync(soulMates, host, mate, 50);
     }
 
@@ -226,4 +237,7 @@ public sealed class SoulMateMatchFlowTests
         Assert.Equal((expected, expected), (secondRecord.TotalPoints, secondRecord.WeeklyPoints));
     }
 
+    private static async Task AssertSoulPointUpdateAsync(Player player, uint balance) =>
+        Assert.Equal(new PcSoulMateUpdateSoulPoint(Assert.Single(player.CharacterIds), balance),
+            await player.ReceiveAsync(PcSoulMateUpdateSoulPoint.TryRead));
 }

@@ -119,6 +119,22 @@ public sealed class PostgresCharacterStore(NpgsqlDataSource database) : ICharact
         WHERE first_character_id = $1 AND second_character_id = $2 AND started_at <= $5
         """;
 
+    private const string CreditSoulPointsSql = """
+        WITH credited AS (
+            UPDATE characters SET soul_points = LEAST(4294967295, soul_points + $3)
+            WHERE character_id = $2 RETURNING soul_points
+        )
+        UPDATE match_payments SET soul_points_earned = $3 FROM credited
+        WHERE match_id = $1 AND character_id = $2
+        RETURNING credited.soul_points
+        """;
+
+    private const string ReadSoulPointBalancesSql = """
+        SELECT p.character_id, c.soul_points
+        FROM match_payments p JOIN characters c USING (character_id)
+        WHERE p.match_id = $1 AND p.soul_points_earned IS NOT NULL
+        """;
+
     /// <inheritdoc/>
     public async ValueTask<IReadOnlyList<Character>> FindByAccountAsync(uint accountId, CancellationToken cancellationToken)
     {
@@ -318,21 +334,68 @@ public sealed class PostgresCharacterStore(NpgsqlDataSource database) : ICharact
 
         if (newMatch && match.SoulMateAwards.Count > 0)
         {
-            var week = SoulMatePointWeek.StartingAt(match.Ended);
-            foreach (var award in match.SoulMateAwards.DistinctBy(award => (award.FirstCharacterId, award.SecondCharacterId)))
-            {
-                if (kept.ContainsKey(award.FirstCharacterId) && kept.ContainsKey(award.SecondCharacterId))
-                {
-                    await ExecuteAsync(connection, transaction, AwardSoulMateSql, cancellationToken,
-                        (long)award.FirstCharacterId, (long)award.SecondCharacterId, (long)award.Points,
-                        week, match.Ended.ToUniversalTime()).ConfigureAwait(false);
-                }
-            }
+            await KeepSoulPointAwardsAsync(connection, transaction, match, kept, cancellationToken).ConfigureAwait(false);
+        }
+        else if (!newMatch && kept.Count > 0)
+        {
+            await ReadSoulPointBalancesAsync(connection, transaction, match.MatchId, kept, cancellationToken).ConfigureAwait(false);
         }
 
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return kept;
     }
+
+    private static async Task KeepSoulPointAwardsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        MatchRecord match, Dictionary<uint, CharacterProgress> kept, CancellationToken cancellationToken)
+    {
+        var week = SoulMatePointWeek.StartingAt(match.Ended);
+        var ended = match.Ended.ToUniversalTime();
+        var played = match.Payments.Where(payment => payment.Ending == MatchEnding.Played)
+            .Select(payment => payment.CharacterId).ToHashSet();
+        var earned = new Dictionary<uint, uint>();
+        foreach (var award in match.SoulMateAwards.DistinctBy(award => (award.FirstCharacterId, award.SecondCharacterId)))
+        {
+            var first = award.FirstCharacterId;
+            var second = award.SecondCharacterId;
+            if (award.Points == 0 || !played.Contains(first) || !played.Contains(second)
+                || !kept.ContainsKey(first) || !kept.ContainsKey(second))
+            {
+                continue;
+            }
+
+            var credited = await ExecuteAsync(connection, transaction, AwardSoulMateSql, cancellationToken,
+                (long)first, (long)second, (long)award.Points, week, ended).ConfigureAwait(false) == 1;
+            if (credited)
+            {
+                earned[first] = AddPoints(earned.GetValueOrDefault(first), award.Points);
+                earned[second] = AddPoints(earned.GetValueOrDefault(second), award.Points);
+            }
+        }
+
+        foreach (var (id, points) in earned)
+        {
+            var balance = (long)(await ScalarAsync(connection, transaction, CreditSoulPointsSql, cancellationToken,
+                match.MatchId, (long)id, (long)points).ConfigureAwait(false))!;
+            kept[id] = kept[id] with { SoulPoints = checked((uint)balance) };
+        }
+    }
+
+    private static async Task ReadSoulPointBalancesAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        Guid matchId, Dictionary<uint, CharacterProgress> kept, CancellationToken cancellationToken)
+    {
+        await using var command = Command(connection, transaction, ReadSoulPointBalancesSql, [matchId]);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            var id = reader.Unsigned(0);
+            if (kept.TryGetValue(id, out var progress))
+            {
+                kept[id] = progress with { SoulPoints = reader.Unsigned(1) };
+            }
+        }
+    }
+
+    private static uint AddPoints(uint points, uint more) => (uint)Math.Min((ulong)points + more, uint.MaxValue);
 
     /// <inheritdoc/>
     public async ValueTask<CharacterProgress?> KeepCardAsync(

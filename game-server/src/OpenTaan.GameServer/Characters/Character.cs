@@ -56,6 +56,7 @@ public sealed record Character(uint AccountId, CharacterInfo Info, CharacterAppe
                 ExperienceFloor = bar.Floor,
                 ExperienceCeiling = bar.Ceiling,
                 Gold = progress.Gold,
+                SoulPoints = progress.SoulPoints ?? Info.SoulPoints,
                 Wins = progress.Wins,
                 Losses = progress.Losses,
                 ForceMedals = progress.ForceMedals,

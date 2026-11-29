@@ -8,6 +8,7 @@ using OpenTaan.Protocol.Lobby;
 using OpenTaan.Protocol.Matches;
 using OpenTaan.Protocol.Results;
 using OpenTaan.Protocol.Rooms;
+using OpenTaan.Protocol.SoulMates;
 
 namespace OpenTaan.GameServer.Rooms;
 
@@ -649,8 +650,8 @@ public sealed partial class RoomDirectory
 
     // What a match paid is kept: each of its characters a connection still plays is put
     // back in the room it is in as it is kept now, so that a player entering later is shown
-    // its level, and a character that played the match to its end is told its experience
-    // and gold, in place of its client's own. The client keeps those only from these
+    // its level, and a character that played the match to its end is told its experience,
+    // gold and any change to its Soul Points. The client keeps those only from these
     // packets; it counts the match won or lost and adds the medals from the result itself.
     private void Paid(MatchRecord record, IReadOnlyDictionary<uint, ClientSession> players, IReadOnlyDictionary<uint, CharacterProgress> kept)
     {
@@ -673,6 +674,10 @@ public sealed partial class RoomDirectory
                     var bar = LevelTable.BarAt(progress.Level)!.Value;
                     player.Send(new PcUpdateExp((byte)accountSlot, progress.Level, progress.Experience, bar.Floor, bar.Ceiling));
                     player.Send(PcUpdateMoney.GoldOf((byte)accountSlot, progress.Gold));
+                    if (progress.SoulPoints is { } soulPoints)
+                    {
+                        player.Send(new PcSoulMateUpdateSoulPoint(payment.CharacterId, soulPoints));
+                    }
                 }
             }
         }

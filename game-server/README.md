@@ -164,10 +164,12 @@ their presence, and persisted soul-point balances and bonus preferences. The gam
 connection accepts changes to the EXP and gold bonus preferences.
 
 When both soulmates finish on the same team, their shared total and weekly
-counters gain 100 points for a win or 50 for a loss. A pair is credited once per
-match, as part of its settlement. A week starts on Monday at 00:00 UTC. The
-stock client shows the saved counters when it starts a fresh process and loads
-its soulmate list.
+counters gain 100 points for a win or 50 for a loss. Both characters receive the
+same amount in their personal Soul Point balance for each qualifying soulmate.
+The pair and both characters are credited together once per match. The client
+gets its new personal balance as soon as the payment is kept. A week starts on
+Monday at 00:00 UTC. The stock client shows the shared counters when it starts a
+fresh process and loads its soulmate list.
 
 ## Characters
 
