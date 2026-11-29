@@ -91,9 +91,10 @@ builder.Services
     .ValidateOnStart();
 builder.Services.AddSingleton<IValidateOptions<RoomOptions>, RoomMapsValidation>();
 
+var matchSettings = builder.Configuration.GetSection(MatchOptions.Section);
 builder.Services
     .AddOptions<MatchOptions>()
-    .Bind(builder.Configuration.GetSection(MatchOptions.Section))
+    .Bind(matchSettings)
     .ValidateOnStart();
 builder.Services.AddSingleton<IValidateOptions<MatchOptions>, MatchOptionsValidation>();
 
@@ -103,11 +104,8 @@ builder.Services
     .ValidateOnStart();
 builder.Services.AddSingleton<IValidateOptions<RewardOptions>, RewardOptionsValidation>();
 
-// The items boxes and bonuses give are the client's data, kept beside the server and never
-// in the repository. Without them no match between teams could give one, so the server
-// does not start, and says why in one line.
-var itemDrops = ItemDrops.Load(
-    builder.Configuration[$"{MatchOptions.Section}:{nameof(MatchOptions.ItemDropsFile)}"],
+var itemDrops = ItemDrops.LoadConfigured(
+    matchSettings,
     builder.Environment.ContentRootPath,
     out var itemDropsFound,
     out var itemDropsProblem);
@@ -120,7 +118,8 @@ if (itemDrops is null)
 builder.Services.AddSingleton(provider =>
 {
     provider.GetRequiredService<ILogger<ItemDrops>>().LogInformation(
-        "Item boxes and bonuses give {Count} items, from {Path}", itemDrops.Items.Count, itemDropsFound);
+        "Item boxes and bonuses give {Count} items, from {Source}",
+        itemDrops.Items.Count, itemDropsFound ?? $"{MatchOptions.Section}:{nameof(MatchOptions.ItemBoxItemIds)}");
     return itemDrops;
 });
 

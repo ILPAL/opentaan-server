@@ -19,12 +19,10 @@ public readonly record struct MatchStatistics(byte Kills, uint Damage, uint Supp
 /// Records one match's statistics under the room lock from accepted shots, death reports
 /// and item gifts. The shots are the clients' work, including the damage they report.
 /// </summary>
-internal sealed class MatchStats
+internal sealed class MatchStats(uint assistSupportPoints, uint itemGiftSupportPoints)
 {
     private const byte FirstEnemySlot = 100;
     private const byte ItemSlots = 3;
-    private const uint AssistPoints = 100;
-    private const uint ItemGiftPoints = 50;
 
     private readonly Totals[] _slots = new Totals[GameSlotInfo.SlotCount];
     private readonly Dictionary<byte, HashSet<byte>> _contributors = [];
@@ -122,7 +120,7 @@ internal sealed class MatchStats
         // A gift uses an item from the giver's bar. Score one report per slot per turn.
         if ((ghostGift || captainGift) && _gifts.Add((giver, use.ItemSlot)))
         {
-            AddSupport(giver, ItemGiftPoints);
+            AddSupport(giver, itemGiftSupportPoints);
         }
     }
 
@@ -156,7 +154,7 @@ internal sealed class MatchStats
                     && match.EndingOf(assistant) == MatchEnding.Played)
                 {
                     _slots[assistant].Assists++;
-                    AddSupport(assistant, AssistPoints);
+                    AddSupport(assistant, assistSupportPoints);
                 }
             }
         }

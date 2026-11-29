@@ -94,7 +94,7 @@ internal static class SessionHarness
         MostItemBoxes = 28,
         ItemBoxLowest = 100,
         ItemBoxHighest = 300,
-        ItemDropsFile = "client-data/item-drops.json",
+        ItemBoxItemIds = [1, 2, 3, 1005, 1010, 1015, 1020, 1025, 1030, 1035, 1040, 1045, 1050, 5, 4, 7],
     };
 
     /// <summary>The rewards the server ships with, as <c>appsettings.json</c> sets them.</summary>
@@ -102,7 +102,21 @@ internal static class SessionHarness
     {
         TeamMatchExperience = 40,
         TeamMatchGold = 120,
+        TeamMatchExperiencePerKill = 25,
+        TeamMatchGoldPerKill = 60,
+        TeamMatchExperiencePerThousandDamage = 10,
+        TeamMatchGoldPerThousandDamage = 25,
+        TeamMatchGoldCap = 1000,
         WinMultiplier = 1.5,
+        ForceMedalDamageThreshold = 3000,
+        KillMedalKillsThreshold = 3,
+        SupportMedalPointsThreshold = 500,
+        AssistSupportPoints = 100,
+        ItemGiftSupportPoints = 50,
+        MvpBonusExperience = 100,
+        MvpBonusGold = 100,
+        SoulMateWinPoints = 100,
+        SoulMateLossPoints = 50,
         MissionExperience = new Dictionary<ushort, IReadOnlyList<uint>> { [0] = [40, 50, 60] },
         MissionLostShare = 0.25,
         MissionGoldPerExperience = 1.5,

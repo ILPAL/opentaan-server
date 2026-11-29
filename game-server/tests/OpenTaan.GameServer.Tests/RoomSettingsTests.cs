@@ -228,17 +228,20 @@ public sealed class RoomSettingsTests
     }
 
     [Fact]
-    public void TheShippedMatchSettingsPlaceThreeBoxesATurnAtMostTwentyEightOnTheFieldOneHundredToThreeHundredUpFromTheLocalTable()
+    public void TheShippedMatchSettingsPlaceThreeBoxesAtATimeWithAnInlineItemPool()
     {
         var shipped = Shipped().GetSection(MatchOptions.Section).Get<MatchOptions>()!;
 
         Assert.Equal(
-            ((byte)3, (byte)28, 100, 300, "client-data/item-drops.json"),
-            (shipped.PlacedItemBoxesPerTurn, shipped.MostItemBoxes, shipped.ItemBoxLowest, shipped.ItemBoxHighest, shipped.ItemDropsFile));
+            ((byte)3, (byte)28, 100, 300),
+            (shipped.PlacedItemBoxesPerTurn, shipped.MostItemBoxes, shipped.ItemBoxLowest, shipped.ItemBoxHighest));
+        Assert.Equal([1, 2, 3, 1005, 1010, 1015, 1020, 1025, 1030, 1035, 1040, 1045, 1050, 5, 4, 7], shipped.ItemBoxItemIds);
+        Assert.Null(shipped.ItemDropsFile);
         var harness = SessionHarness.ShippedMatchOptions();
         Assert.Equal(
-            (shipped.PlacedItemBoxesPerTurn, shipped.MostItemBoxes, shipped.ItemBoxLowest, shipped.ItemBoxHighest, shipped.ItemDropsFile),
-            (harness.PlacedItemBoxesPerTurn, harness.MostItemBoxes, harness.ItemBoxLowest, harness.ItemBoxHighest, harness.ItemDropsFile));
+            (shipped.PlacedItemBoxesPerTurn, shipped.MostItemBoxes, shipped.ItemBoxLowest, shipped.ItemBoxHighest),
+            (harness.PlacedItemBoxesPerTurn, harness.MostItemBoxes, harness.ItemBoxLowest, harness.ItemBoxHighest));
+        Assert.Equal(shipped.ItemBoxItemIds, harness.ItemBoxItemIds);
     }
 
     [Theory]

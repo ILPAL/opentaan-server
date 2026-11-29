@@ -1,11 +1,12 @@
+using System.Text;
+using Microsoft.Extensions.Configuration;
 using OpenTaan.GameServer.Matches;
 
 namespace OpenTaan.Tests.GameServer;
 
 /// <summary>
-/// The drop table the server draws the items of boxes and bonuses from: its items, the even
-/// draw among them, and reading it from its file, which the server cannot start without.
-/// Every item and file is invented.
+/// The item pool for boxes and bonuses, the even draw among its IDs, and reading it from
+/// inline settings or a table file. Every item and file is invented.
 /// </summary>
 public sealed class ItemDropsTests : IDisposable
 {
@@ -54,18 +55,46 @@ public sealed class ItemDropsTests : IDisposable
     }
 
     [Fact]
-    public void ATableIsReadFromItsFileFoundInAFolderAboveTheContentRoot()
+    public void ASuppliedTableFileTakesPriorityAndCanBeInAFolderAboveTheContentRoot()
     {
         // As when the server is started from its build output rather than its project.
         var contentRoot = _root.CreateSubdirectory(Path.Combine("src", "bin", "Debug"));
         var data = _root.CreateSubdirectory("client-data");
         File.WriteAllText(Path.Combine(data.FullName, "item-drops.json"), ValidFile);
+        var matches = MatchesWith("""{ "Matches": { "ItemBoxItemIds": [5], "ItemDropsFile": "client-data/item-drops.json" } }""");
 
-        var drops = ItemDrops.Load(Path.Combine("client-data", "item-drops.json"), contentRoot.FullName, out var found, out var problem);
+        var drops = ItemDrops.LoadConfigured(matches, contentRoot.FullName, out var found, out var problem);
 
         Assert.Null(problem);
         Assert.Equal(Path.Combine(data.FullName, "item-drops.json"), found);
         Assert.Equal([2561, 2562], drops!.Items);
+    }
+
+    [Fact]
+    public void InlineIdsSupplyThePoolInOrderWithOneEntryPerId()
+    {
+        var matches = MatchesWith("""{ "Matches": { "ItemBoxItemIds": [2562, 2561, 2562, 2563] } }""");
+        var chance = new ScriptedChance(seed: 0);
+        chance.Draws.Enqueue(1);
+
+        var drops = ItemDrops.LoadConfigured(matches, _root.FullName, out var found, out var problem);
+
+        Assert.Null(problem);
+        Assert.Null(found);
+        Assert.Equal([2562, 2561, 2563], drops!.Items);
+        Assert.Equal((ushort)2561, drops.Draw(chance));
+        Assert.Equal(3, Assert.Single(chance.DrawnAmong));
+    }
+
+    [Theory]
+    [InlineData("""{ "Matches": { "ItemBoxItemIds": [] } }""")]
+    [InlineData("""{ "Matches": { "ItemBoxItemIds": [2561, 0] } }""")]
+    [InlineData("""{ "Matches": { "ItemBoxItemIds": [2561, 65536] } }""")]
+    [InlineData("""{ "Matches": { "ItemBoxItemIds": [2561, "invalid"] } }""")]
+    public void InvalidInlineIdsAreRefusedNamingTheSetting(string json)
+    {
+        Assert.Null(ItemDrops.LoadConfigured(MatchesWith(json), _root.FullName, out _, out var problem));
+        Assert.Contains("Matches:ItemBoxItemIds", problem, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -103,6 +132,12 @@ public sealed class ItemDropsTests : IDisposable
     }
 
     public void Dispose() => _root.Delete(recursive: true);
+
+    private static IConfigurationSection MatchesWith(string json)
+    {
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(json));
+        return new ConfigurationBuilder().AddJsonStream(stream).Build().GetSection(MatchOptions.Section);
+    }
 
     private static ItemDropRow Row(ushort item, int weight = 1) => new(item, MinQuality: 0, MaxQuality: 100, weight, weight);
 }

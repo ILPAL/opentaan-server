@@ -19,7 +19,15 @@ public sealed class RewardSettingsTests
             .Get<RewardOptions>()!;
 
         Assert.Equal((40u, 120u, 1.5), (shipped.TeamMatchExperience, shipped.TeamMatchGold, shipped.WinMultiplier));
+        Assert.Equal((25u, 60u, 10u, 25u),
+            (shipped.TeamMatchExperiencePerKill, shipped.TeamMatchGoldPerKill,
+                shipped.TeamMatchExperiencePerThousandDamage, shipped.TeamMatchGoldPerThousandDamage));
         Assert.Equal(1000u, shipped.TeamMatchGoldCap);
+        Assert.Equal((3000u, 3u, 500u),
+            (shipped.ForceMedalDamageThreshold, shipped.KillMedalKillsThreshold, shipped.SupportMedalPointsThreshold));
+        Assert.Equal((100u, 50u), (shipped.AssistSupportPoints, shipped.ItemGiftSupportPoints));
+        Assert.Equal((100u, 100u), (shipped.MvpBonusExperience, shipped.MvpBonusGold));
+        Assert.Equal((100u, 50u), (shipped.SoulMateWinPoints, shipped.SoulMateLossPoints));
         Assert.Equal([(ushort)0], shipped.MissionExperience.Keys);
         Assert.Equal([40u, 50u, 60u], shipped.MissionExperience[0]);
         Assert.Equal((0.25, 1.5), (shipped.MissionLostShare, shipped.MissionGoldPerExperience));
@@ -33,7 +41,18 @@ public sealed class RewardSettingsTests
         Assert.Equal(
             (shipped.TeamMatchExperience, shipped.TeamMatchGold, shipped.WinMultiplier, shipped.MissionLostShare, shipped.MissionGoldPerExperience),
             (harness.TeamMatchExperience, harness.TeamMatchGold, harness.WinMultiplier, harness.MissionLostShare, harness.MissionGoldPerExperience));
+        Assert.Equal(
+            (shipped.TeamMatchExperiencePerKill, shipped.TeamMatchGoldPerKill,
+                shipped.TeamMatchExperiencePerThousandDamage, shipped.TeamMatchGoldPerThousandDamage),
+            (harness.TeamMatchExperiencePerKill, harness.TeamMatchGoldPerKill,
+                harness.TeamMatchExperiencePerThousandDamage, harness.TeamMatchGoldPerThousandDamage));
         Assert.Equal(shipped.TeamMatchGoldCap, harness.TeamMatchGoldCap);
+        Assert.Equal(
+            (shipped.ForceMedalDamageThreshold, shipped.KillMedalKillsThreshold, shipped.SupportMedalPointsThreshold),
+            (harness.ForceMedalDamageThreshold, harness.KillMedalKillsThreshold, harness.SupportMedalPointsThreshold));
+        Assert.Equal((shipped.AssistSupportPoints, shipped.ItemGiftSupportPoints), (harness.AssistSupportPoints, harness.ItemGiftSupportPoints));
+        Assert.Equal((shipped.MvpBonusExperience, shipped.MvpBonusGold), (harness.MvpBonusExperience, harness.MvpBonusGold));
+        Assert.Equal((shipped.SoulMateWinPoints, shipped.SoulMateLossPoints), (harness.SoulMateWinPoints, harness.SoulMateLossPoints));
         Assert.Equal(shipped.MissionExperience[0], harness.MissionExperience[0]);
         Assert.Equal(
             (shipped.CardGoldWeight, shipped.CardExperienceWeight, shipped.CardMinimumPercent,
@@ -74,14 +93,16 @@ public sealed class RewardSettingsTests
     [InlineData((byte)6, 6000u, 1000u, (byte)1, (byte)1, (byte)1)]
     public void EachMedalHasItsOwnInclusiveThresholdAndOnlyAwardsOne(
         byte kills, uint damage, uint support, byte forceMedal, byte killMedal, byte supportMedal) =>
-        Assert.Equal(new MedalAwards(forceMedal, killMedal, supportMedal), MatchRules.MedalsOf(new MatchStatistics(kills, damage, support, 1), default));
+        Assert.Equal(new MedalAwards(forceMedal, killMedal, supportMedal),
+            MatchRules.MedalsOf(new MatchStatistics(kills, damage, support, 1), default, SessionHarness.ShippedRewardOptions()));
 
     [Fact]
     public void AFullLifetimeMedalCounterDoesNotReceiveAnAward()
     {
         var progress = new CharacterProgress(1, 0, 0, 0, 0) { ForceMedals = uint.MaxValue };
 
-        Assert.Equal(new MedalAwards(0, 1, 1), MatchRules.MedalsOf(new MatchStatistics(3, 3000, 500, 1), progress));
+        Assert.Equal(new MedalAwards(0, 1, 1),
+            MatchRules.MedalsOf(new MatchStatistics(3, 3000, 500, 1), progress, SessionHarness.ShippedRewardOptions()));
     }
 
     [Theory]

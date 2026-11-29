@@ -16,17 +16,9 @@ public sealed record ItemDropRow(ushort ItemId, int MinQuality, int MaxQuality, 
 
 /// <summary>The items a box or a bonus gives in a match between teams, and the server's draw of one.</summary>
 /// <remarks>
-/// <para>
-/// They are the items of the client's own drop table, which is the client's data and so is
-/// never part of this repository: whoever runs the server keeps the table's rows in a JSON
-/// file, which <see cref="MatchOptions.ItemDropsFile"/> names, and the server refuses to
-/// start without it.
-/// </para>
-/// <para>
-/// The client draws from the rows by their weights, at the drop quality the start of the
-/// turn tells it. The server draws every item the table has as likely as any other,
-/// whatever the quality, so the weights only make the file a faithful copy of the table.
-/// </para>
+/// The server draws uniformly from <see cref="MatchOptions.ItemBoxItemIds"/> or from the
+/// IDs in a drop table named by <see cref="MatchOptions.ItemDropsFile"/>. The client uses
+/// its own drop table, where each item's weight depends on the turn's drop quality.
 /// </remarks>
 public sealed class ItemDrops
 {
@@ -44,19 +36,22 @@ public sealed class ItemDrops
     /// <summary>The items of <paramref name="rows"/>, each once, in the order the rows have them.</summary>
     /// <exception cref="ArgumentException">There are no rows, or a row names no item.</exception>
     public ItemDrops(IReadOnlyList<ItemDropRow> rows)
+        : this((rows ?? throw new ArgumentNullException(nameof(rows))).Select(row => row.ItemId), nameof(rows))
     {
-        ArgumentNullException.ThrowIfNull(rows);
-        if (rows.Count == 0)
+    }
+
+    private ItemDrops(IEnumerable<ushort> itemIds, string parameterName)
+    {
+        Items = [.. itemIds.Distinct()];
+        if (Items.Count == 0)
         {
-            throw new ArgumentException("A drop table has at least one row.", nameof(rows));
+            throw new ArgumentException("An item drop pool must contain at least one item ID.", parameterName);
         }
 
-        if (rows.Any(row => row.ItemId == NoItem))
+        if (Items.Contains(NoItem))
         {
-            throw new ArgumentException($"A drop table's rows name an item, never {NoItem}, which the client gives for no item.", nameof(rows));
+            throw new ArgumentException($"The client uses item ID {NoItem} for no item.", parameterName);
         }
-
-        Items = [.. rows.Select(row => row.ItemId).Distinct()];
     }
 
     /// <summary>The items a box or a bonus can give, each once.</summary>
@@ -70,6 +65,32 @@ public sealed class ItemDrops
     {
         ArgumentNullException.ThrowIfNull(random);
         return Items[random.Next(Items.Count)];
+    }
+
+    /// <summary>Loads the configured item pool. A named drop table overrides the inline IDs.</summary>
+    public static ItemDrops? LoadConfigured(IConfigurationSection matches, string contentRoot, out string? found, out string? problem)
+    {
+        ArgumentNullException.ThrowIfNull(matches);
+        var file = matches[nameof(MatchOptions.ItemDropsFile)];
+        if (!string.IsNullOrEmpty(file))
+        {
+            return Load(file, contentRoot, out found, out problem);
+        }
+
+        var pool = matches.GetSection(nameof(MatchOptions.ItemBoxItemIds));
+        found = null;
+        try
+        {
+            var itemIds = pool.Get<ushort[]>(binder => binder.ErrorOnUnknownConfiguration = true) ?? [];
+            var drops = new ItemDrops(itemIds, nameof(MatchOptions.ItemBoxItemIds));
+            problem = null;
+            return drops;
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
+        {
+            problem = $"{pool.Path} cannot be used: {exception.Message}";
+            return null;
+        }
     }
 
     /// <summary>

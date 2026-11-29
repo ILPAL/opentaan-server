@@ -1,3 +1,4 @@
+using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.Protocol.Results;
 using OpenTaan.Protocol.Rooms;
@@ -20,7 +21,7 @@ public sealed class MvpBonusTests
         stats[other.Slot] = new MatchStatistics(otherKills, otherDamage, 500, 1f) { Assists = otherAssists };
         stats[leader.Slot] = new MatchStatistics(leaderKills, leaderDamage, 200, 0.5f) { Assists = leaderAssists };
 
-        MatchRules.AwardMvp(payments, stats);
+        MatchRules.AwardMvp(payments, stats, SessionHarness.ShippedRewardOptions());
 
         Assert.Equal(other, payments[0]);
         Assert.Equal(leader with { Experience = 140, Gold = 220, MvpBonus = new ResultBonus(4, 100, 100) }, payments[1]);
@@ -40,7 +41,7 @@ public sealed class MvpBonusTests
         stats[1] = new MatchStatistics(1, 299, 100, 1f) { Assists = 1 };
         stats[2] = new MatchStatistics(1, 300, 200, 0.5f) { Assists = 1 };
 
-        MatchRules.AwardMvp(payments, stats);
+        MatchRules.AwardMvp(payments, stats, SessionHarness.ShippedRewardOptions());
 
         Assert.All(payments, payment => Assert.Null(payment.MvpBonus));
     }
@@ -57,7 +58,7 @@ public sealed class MvpBonusTests
         stats[1] = new MatchStatistics(2, 2000, 0, 1f);
         stats[2] = new MatchStatistics(0, 100, 0, 1f);
 
-        MatchRules.AwardMvp(payments, stats);
+        MatchRules.AwardMvp(payments, stats, SessionHarness.ShippedRewardOptions());
 
         Assert.Equal(left, payments[0]);
         Assert.Equal(gaveUp, payments[1]);
@@ -72,7 +73,7 @@ public sealed class MvpBonusTests
         var stats = new MatchStatistics[GameSlotInfo.SlotCount];
         stats[0] = new MatchStatistics(0, 0, 50, 0f);
 
-        MatchRules.AwardMvp(payments, stats);
+        MatchRules.AwardMvp(payments, stats, SessionHarness.ShippedRewardOptions());
 
         Assert.Equal(player, payments[0]);
     }
@@ -87,9 +88,30 @@ public sealed class MvpBonusTests
         var stats = new MatchStatistics[GameSlotInfo.SlotCount];
         stats[0] = new MatchStatistics(1, 300, 0, 1f);
 
-        MatchRules.AwardMvp(payments, stats);
+        MatchRules.AwardMvp(payments, stats, SessionHarness.ShippedRewardOptions());
 
         Assert.Equal(player with { Experience = 400, Gold = uint.MaxValue, MvpBonus = new ResultBonus(ResultBonus.MedalType, 100, bonusGold) },
             payments[0]);
+    }
+
+    [Fact]
+    public void TheConfiguredBonusExperienceStopsAtTheMaximumCharacterExperience()
+    {
+        const uint baseExperience = 300;
+        var player = new MatchPayment(21, 0, MatchEnding.Played, Won: true, baseExperience, 180);
+        MatchPayment[] payments = [player];
+        var stats = new MatchStatistics[GameSlotInfo.SlotCount];
+        stats[0] = new MatchStatistics(1, 300, 0, 1f);
+        var rewards = SessionHarness.ShippedRewardOptions();
+        rewards.MvpBonusExperience = uint.MaxValue;
+        rewards.MvpBonusGold = 0;
+
+        MatchRules.AwardMvp(payments, stats, rewards);
+
+        Assert.Equal(player with
+        {
+            Experience = LevelTable.MostExperience,
+            MvpBonus = new ResultBonus(ResultBonus.MedalType, LevelTable.MostExperience - baseExperience, 0),
+        }, payments[0]);
     }
 }

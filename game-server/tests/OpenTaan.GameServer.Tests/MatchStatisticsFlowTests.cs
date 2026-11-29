@@ -90,7 +90,9 @@ public sealed class MatchStatisticsFlowTests
     [Fact]
     public async Task AssistsForEachEnemyBreakTheMvpTieAfterEqualDamageAndKills()
     {
-        var services = Services(time: new ManualTime());
+        var rewards = SessionHarness.ShippedRewardOptions();
+        rewards.AssistSupportPoints = 250;
+        var services = Services(time: new ManualTime(), rewards: rewards);
         await using var first = await ArriveAsync(services, ChannelId, "Kimi", "Linh");
         await using var second = await ArriveAsync(services, ChannelId, "Rồng", "Hoang");
         await TeamRoomAsync(first, second);
@@ -113,6 +115,7 @@ public sealed class MatchStatisticsFlowTests
 
         var (_, result) = await ResultToldAsync(first, second);
         Assert.Equal(((byte)0, 100u, 1f, 2u), StatsOf(result.Slots[0]));
+        Assert.Equal(1, result.Slots[0].SupportMedalAward);
         Assert.Equal(((byte)0, 100u, 1f, 0u), StatsOf(result.Slots[2]));
         Assert.Equal(new ResultBonus(4, 100, 100), Assert.Single(result.Slots[0].Bonuses));
         Assert.All(result.Slots.Skip(1), row => Assert.Empty(row.Bonuses));
@@ -123,10 +126,25 @@ public sealed class MatchStatisticsFlowTests
         await QuietAsync(first, second);
     }
 
-    [Fact]
-    public async Task AShotEarningForceAndKillMedalsAlsoRaisesTheCharactersCardOfferAndKeptPay()
+    [Theory]
+    [InlineData(false, 317u, 662u, 224u, 100u, 100u, (byte)1)]
+    [InlineData(true, 324u, 617u, 228u, 75u, 46u, (byte)0)]
+    public async Task TeamMatchSettingsDetermineMedalsCardOffersAndKeptPay(
+        bool customRewards, uint experience, uint gold, uint cardGold, uint bonusExperience, uint bonusGold, byte medalAward)
     {
         var rewards = SessionHarness.ShippedRewardOptions();
+        if (customRewards)
+        {
+            rewards.TeamMatchExperiencePerKill = 30;
+            rewards.TeamMatchGoldPerKill = 54;
+            rewards.TeamMatchExperiencePerThousandDamage = 12;
+            rewards.TeamMatchGoldPerThousandDamage = 33;
+            rewards.ForceMedalDamageThreshold = 3001;
+            rewards.KillMedalKillsThreshold = 4;
+            rewards.MvpBonusExperience = 75;
+            rewards.MvpBonusGold = 46;
+        }
+
         rewards.CardGoldWeight = 1;
         rewards.CardExperienceWeight = 0;
         rewards.CardMinimumPercent = 40;
@@ -155,13 +173,13 @@ public sealed class MatchStatisticsFlowTests
         var (offers, result) = await ResultToldAsync(everyone);
         var hero = result.Slots[0];
         Assert.Equal(((byte)3, 3000u, 1f, 0u), StatsOf(hero));
-        Assert.Equal(((byte)1, (byte)1, (byte)0), (hero.ForceMedalAward, hero.KillMedalAward, hero.SupportMedalAward));
-        Assert.Equal(new ResultBonus(4, 100, 100), Assert.Single(hero.Bonuses));
-        Assert.Equal((317u, 662u, 662u), (hero.ExpReward, hero.GoldEarned, hero.GoldReward));
-        Assert.Equal(new ExpResult(2, 317, 300, 791), hero.Levels[^1]);
-        Assert.Equal(new GameRewardGold("Gold", host.CharacterIds[0], 224, false, 0), offers.Rewards[0]);
-        Assert.Equal(new PcUpdateExp(0, 2, 317, 300, 791), await host.ReceiveAsync<PcUpdateExp>(PcUpdateExp.TryRead));
-        Assert.Equal(PcUpdateMoney.GoldOf(0, 662), await host.ReceiveAsync<PcUpdateMoney>(PcUpdateMoney.TryRead));
+        Assert.Equal((medalAward, medalAward, (byte)0), (hero.ForceMedalAward, hero.KillMedalAward, hero.SupportMedalAward));
+        Assert.Equal(new ResultBonus(ResultBonus.MedalType, bonusExperience, bonusGold), Assert.Single(hero.Bonuses));
+        Assert.Equal((experience, gold, gold), (hero.ExpReward, hero.GoldEarned, hero.GoldReward));
+        Assert.Equal(new ExpResult(2, experience, 300, 791), hero.Levels[^1]);
+        Assert.Equal(new GameRewardGold("Gold", host.CharacterIds[0], cardGold, false, 0), offers.Rewards[0]);
+        Assert.Equal(new PcUpdateExp(0, 2, experience, 300, 791), await host.ReceiveAsync<PcUpdateExp>(PcUpdateExp.TryRead));
+        Assert.Equal(PcUpdateMoney.GoldOf(0, gold), await host.ReceiveAsync<PcUpdateMoney>(PcUpdateMoney.TryRead));
         await PayToldAsync(enemies, 0, 40, 120);
         await PayToldAsync(enemies, 1, 40, 120);
         await PayToldAsync(allies, 0, 60, 180);
@@ -170,19 +188,24 @@ public sealed class MatchStatisticsFlowTests
 
         await host.SendAsync(new PqResultSelectCard(7, 0));
         await EveryoneToldAsync(new PrResultSelectCard(7, 0), PrResultSelectCard.TryRead, everyone);
-        Assert.Equal(PcUpdateMoney.GoldOf(0, 886), await host.ReceiveAsync<PcUpdateMoney>(PcUpdateMoney.TryRead));
+        Assert.Equal(PcUpdateMoney.GoldOf(0, gold + cardGold), await host.ReceiveAsync<PcUpdateMoney>(PcUpdateMoney.TryRead));
         var saved = (await store.CharacterAsync("Kimi")).Info;
-        Assert.Equal((317u, 886u), (saved.CurrentExperience, saved.Gold));
-        Assert.Equal((1u, 1u, 0u), (saved.ForceMedals, saved.KillMedals, saved.SupportMedals));
+        Assert.Equal((experience, gold + cardGold), (saved.CurrentExperience, saved.Gold));
+        Assert.Equal(((uint)medalAward, (uint)medalAward, 0u), (saved.ForceMedals, saved.KillMedals, saved.SupportMedals));
         await QuietAsync(everyone);
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task CaptainAndGhostGiftsCountOncePerItemSlotTowardTheSupportMedal(bool sendFinalGift)
+    [InlineData(false, 50u, 500u, (byte)0)]
+    [InlineData(true, 50u, 500u, (byte)1)]
+    [InlineData(false, 54u, 480u, (byte)1)]
+    public async Task CaptainAndGhostGiftsCountOncePerItemSlotTowardTheSupportMedal(
+        bool sendFinalGift, uint pointsPerGift, uint supportThreshold, byte medalAward)
     {
-        var services = Services(time: new ManualTime(), random: new ScriptedChance(0));
+        var rewards = SessionHarness.ShippedRewardOptions();
+        rewards.ItemGiftSupportPoints = pointsPerGift;
+        rewards.SupportMedalPointsThreshold = supportThreshold;
+        var services = Services(time: new ManualTime(), random: new ScriptedChance(0), rewards: rewards);
         await using var host = await ArriveAsync(services, ChannelId, "Kimi");
         await using var enemy = await ArriveAsync(services, ChannelId, "Rồng");
         await using var ally = await ArriveAsync(services, ChannelId, "Linh");
@@ -215,7 +238,7 @@ public sealed class MatchStatisticsFlowTests
         await FinishedAsync(2, everyone);
         await TeamTurnPassedAsync(2, 0, everyone);
 
-        // Three items on each of the next two turns bring the total to 450.
+        // Three items on each of the next two turns bring the gift count to nine.
         for (var turn = 0; turn < 2; turn++)
         {
             await ItemRelayedAsync(ally, captainGift, everyone); // The giver is now a ghost.
@@ -244,7 +267,7 @@ public sealed class MatchStatisticsFlowTests
         var (_, result) = await ResultToldAsync(everyone);
         var helper = result.Slots[1];
         Assert.Equal(((byte)0, 0u, 0f, 0u), StatsOf(helper));
-        Assert.Equal(((byte)0, (byte)0, (byte)(sendFinalGift ? 1 : 0)),
+        Assert.Equal(((byte)0, (byte)0, medalAward),
             (helper.ForceMedalAward, helper.KillMedalAward, helper.SupportMedalAward));
         Assert.Equal((60u, 180u), (helper.ExpReward, helper.GoldEarned));
         Assert.All(result.Slots, row => Assert.Empty(row.Bonuses));

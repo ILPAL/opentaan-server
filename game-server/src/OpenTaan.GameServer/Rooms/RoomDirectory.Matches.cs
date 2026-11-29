@@ -465,7 +465,7 @@ public sealed partial class RoomDirectory
             return $"mission {room.MapId} is not one the client lists";
         }
 
-        BeginMatchLocked(room, Match.OfMission(room.MapId, levels, NextSeed(), room.PlayersBySlot(), room.CharacterIds(), time.GetUtcNow()));
+        BeginMatchLocked(room, Match.OfMission(room.MapId, levels, NextSeed(), room.PlayersBySlot(), room.CharacterIds(), rewards.Value, time.GetUtcNow()));
         LogMissionStarted(logger, room.Number, room.MapId, levels);
         return null;
     }
@@ -488,7 +488,7 @@ public sealed partial class RoomDirectory
         }
 
         var captains = MatchRules.HasCaptains(room.GameMode) ? DrawCaptainsLocked(room) : PcGameSessionStartGame.NoCaptains;
-        var match = Match.BetweenTeams(map, room.PlayersBySlot(), room.CharacterIds(), captains, time.GetUtcNow());
+        var match = Match.BetweenTeams(map, room.PlayersBySlot(), room.CharacterIds(), captains, rewards.Value, time.GetUtcNow());
         BeginMatchLocked(room, match);
         var (first, second) = room.TeamSizes();
         LogTeamMatchStarted(logger, room.Number, first, second, map, room.MapId);
@@ -548,14 +548,15 @@ public sealed partial class RoomDirectory
         match.End();
         match.Arm(time.CreateTimer(_ => ResultWaitElapsed(room, match), null, matchOptions.Value.ResultWait, Timeout.InfiniteTimeSpan));
         room.ClearReady();
+        var rewardSettings = rewards.Value;
         var stats = Enumerable.Range(0, GameSlotInfo.SlotCount).Select(slot => match.StatsOf((byte)slot)).ToArray();
-        var payments = PaymentsOf(room, match, winningTeam, stats);
+        var payments = PaymentsOf(room, match, winningTeam, stats, rewardSettings);
         var characters = room.CharacterIds();
         // Card offers use base match pay. The MVP bonus is part of the match payment.
-        var cards = CardRewards.Roll(characters, payments, rewards.Value, random);
+        var cards = CardRewards.Roll(characters, payments, rewardSettings, random);
         if (!match.IsMission)
         {
-            MatchRules.AwardMvp(payments, stats);
+            MatchRules.AwardMvp(payments, stats, rewardSettings);
         }
 
         SendToRoomLocked(room, CardRewards.PacketOf(characters, cards));
@@ -574,7 +575,7 @@ public sealed partial class RoomDirectory
             payments)
         {
             Cards = cards,
-            SoulMateAwards = MatchRules.SoulMateAwardsOf(payments),
+            SoulMateAwards = MatchRules.SoulMateAwardsOf(payments, rewardSettings),
         };
         var players = match.Characters().DistinctBy(started => started.CharacterId).ToDictionary(started => started.CharacterId, started => started.Player);
         var payment = payouts.Pay(record, kept => Paid(record, players, kept));
@@ -594,17 +595,17 @@ public sealed partial class RoomDirectory
     // nothing. A mission pays by its own number, its difficulty and whether it was cleared,
     // the same to every player. A match between teams pays for kills, damage and the team's
     // result, and awards medals for reaching the thresholds for damage, kills and support points.
-    private MatchPayment[] PaymentsOf(Room room, Match match, byte winningTeam, IReadOnlyList<MatchStatistics> stats) =>
+    private static MatchPayment[] PaymentsOf(Room room, Match match, byte winningTeam, IReadOnlyList<MatchStatistics> stats, RewardOptions rewards) =>
     [
         .. match.Characters().Select(started =>
         {
             var ending = match.EndingOf(started.Slot);
             var won = ending != MatchEnding.Left && Seating.TeamOf(started.Slot) == winningTeam;
             var earned = ending != MatchEnding.Played ? default
-                : match.IsMission ? rewards.Value.Mission(match.MapId, room.Difficulty, cleared: winningTeam == MatchRules.PlayersTeam)
-                : rewards.Value.BetweenTeams(won, stats[started.Slot]);
+                : match.IsMission ? rewards.Mission(match.MapId, room.Difficulty, cleared: winningTeam == MatchRules.PlayersTeam)
+                : rewards.BetweenTeams(won, stats[started.Slot]);
             var medals = ending == MatchEnding.Played && !match.IsMission && room.CharacterAt(started.Slot) is { } character
-                ? MatchRules.MedalsOf(stats[started.Slot], CharacterProgress.Of(character.Info))
+                ? MatchRules.MedalsOf(stats[started.Slot], CharacterProgress.Of(character.Info), rewards)
                 : default;
             return new MatchPayment(started.CharacterId, started.Slot, ending, won, earned.Experience, earned.Gold) { Medals = medals };
         }),
