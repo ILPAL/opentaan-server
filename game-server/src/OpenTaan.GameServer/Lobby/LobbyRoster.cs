@@ -2,7 +2,6 @@ using System.Buffers;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.Protocol;
-using OpenTaan.Protocol.Chat;
 using OpenTaan.Protocol.Lobby;
 using OpenTaan.Transport;
 
@@ -88,15 +87,18 @@ public sealed class LobbyRoster
         }
     }
 
-    /// <summary>Sends a chat line to everyone in the lobby holding the sender's character.</summary>
-    internal void TellChat(ClientSession sender, PcChatMsg packet)
+    /// <summary>
+    /// Sends a chat line to everyone in the lobby holding the sender's character
+    /// <paramref name="characterId"/>, each the copy <paramref name="lineFor"/> makes for it.
+    /// </summary>
+    internal void TellChat(ClientSession sender, uint characterId, Func<ClientSession, IPacket> lineFor)
     {
         lock (_lock)
         {
             if (_members.TryGetValue(sender, out var member)
-                && member.Characters.FirstOrDefault()?.CharacterId == packet.Message.SenderCharacterId)
+                && member.Characters.FirstOrDefault()?.CharacterId == characterId)
             {
-                SendToLobbyLocked(member.ChannelId, packet);
+                SendToLobbyLocked(member.ChannelId, lineFor);
             }
         }
     }
@@ -142,13 +144,15 @@ public sealed class LobbyRoster
         }
     }
 
+    private void SendToLobbyLocked(ushort channelId, IPacket packet) => SendToLobbyLocked(channelId, _ => packet);
+
     // A copy, so the lobby can change while it is being told: a send that finds a
     // connection's queue full closes that connection.
-    private void SendToLobbyLocked(ushort channelId, IPacket packet)
+    private void SendToLobbyLocked(ushort channelId, Func<ClientSession, IPacket> packetFor)
     {
         foreach (var (session, _) in _members.Where(entry => entry.Value.ChannelId == channelId).ToArray())
         {
-            session.Send(packet);
+            session.Send(packetFor(session));
         }
     }
 

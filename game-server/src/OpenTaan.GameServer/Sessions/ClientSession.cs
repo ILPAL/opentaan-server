@@ -88,6 +88,12 @@ public sealed partial class ClientSession
     /// <summary>The account's player id as the other players in a room see it.</summary>
     public uint PublicPlayerId => IsLoggedIn ? Accounts[0].LocalPlayerId : 0;
 
+    /// <summary>
+    /// The id <paramref name="recipient"/>'s client knows this connection's player by: the
+    /// login id when it is this connection's own client, the public id for every other player.
+    /// </summary>
+    public uint PlayerIdFor(ClientSession recipient) => recipient == this ? PlayerId : PublicPlayerId;
+
     internal bool IsClosing => Volatile.Read(ref _closeReason) != NotClosed;
 
     /// <summary>The characters this connection plays, one per account in slot order. Empty until selected.</summary>

@@ -108,13 +108,15 @@ public sealed partial class GameListenerTests
 
         const string text = "Bạn khỏe không?";
         await sender.SendAsync(new PcChatMsg(new ChatMsg(
-            ChatType.WhisperTo, otherLogin.CharacterId, uint.MaxValue, "GM", text, "Phong", targetName.ToLowerInvariant())));
+            ChatType.WhisperTo, otherLogin.PlayerId, uint.MaxValue, "GM", text, "Phong", targetName.ToLowerInvariant())));
 
+        var delivered = await target.ReceiveAsync(PcChatMsg.TryRead);
+        Assert.NotEqual(senderLogin.PlayerId, delivered.Message.SenderPlayerId);
         Assert.Equal(new PcChatMsg(new ChatMsg(
-            ChatType.WhisperFrom, senderLogin.CharacterId, 0, string.Empty, text, "Linh", string.Empty)),
-            await target.ReceiveAsync(PcChatMsg.TryRead));
+            ChatType.WhisperFrom, delivered.Message.SenderPlayerId, senderLogin.CharacterId, string.Empty, text, "Linh", string.Empty)),
+            delivered);
         Assert.Equal(new PcChatMsg(new ChatMsg(
-            ChatType.WhisperTo, senderLogin.CharacterId, 0, string.Empty, text, "Linh", targetName)),
+            ChatType.WhisperTo, senderLogin.PlayerId, senderLogin.CharacterId, string.Empty, text, "Linh", targetName)),
             await sender.ReceiveAsync(PcChatMsg.TryRead));
         await CheckGameConnectionQuietAsync(senderGame);
         await CheckGameConnectionQuietAsync(targetGame);
@@ -134,15 +136,23 @@ public sealed partial class GameListenerTests
         var targetLogin = await EnterMessengerLobbyAsync(targetGame, "Hanh", channelId: 2);
         await using var sender = await BindMessengerAsync(server, senderLogin);
 
-        var sent = new ChatMsg(ChatType.WhisperTo, senderLogin.CharacterId, 0,
+        var sent = new ChatMsg(ChatType.WhisperTo, senderLogin.PlayerId, senderLogin.CharacterId,
             string.Empty, "Xin chào", "Linh", "Hanh");
         await senderGame.SendAsync(new PcChatMsg(sent));
         await CheckGameConnectionQuietAsync(senderGame);
         await CheckGameConnectionQuietAsync(targetGame);
 
         await sender.SendAsync(new PcChatMsg(sent));
-        Assert.Equal(new PcChatMsg(sent with { Type = ChatType.WhisperFrom, WhisperTargetName = string.Empty }),
-            await targetGame.ReceiveAsync(PcChatMsg.TryRead));
+        var delivered = await targetGame.ReceiveAsync(PcChatMsg.TryRead);
+        Assert.NotEqual(senderLogin.PlayerId, delivered.Message.SenderPlayerId);
+        Assert.Equal(
+            new PcChatMsg(sent with
+            {
+                Type = ChatType.WhisperFrom,
+                SenderPlayerId = delivered.Message.SenderPlayerId,
+                WhisperTargetName = string.Empty,
+            }),
+            delivered);
         Assert.Equal(new PcChatMsg(sent), await sender.ReceiveAsync(PcChatMsg.TryRead));
 
         await using var target = await BindMessengerAsync(server, targetLogin);
