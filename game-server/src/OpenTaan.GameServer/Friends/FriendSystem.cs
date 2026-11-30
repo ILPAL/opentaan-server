@@ -1,3 +1,4 @@
+using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.Protocol;
 using OpenTaan.Protocol.Friends;
@@ -17,7 +18,8 @@ internal enum FriendLocation
 public sealed class FriendSystem
 {
     private readonly Lock _lock = new();
-    private readonly Dictionary<uint, (ClientSession Session, FriendLocation Location)> _online = [];
+    private readonly Dictionary<uint, (ClientSession Session, FriendLocation Location, string Name)> _online = [];
+    private readonly Dictionary<string, uint> _onlineByName = new(CharacterNames.Comparer);
     private readonly Dictionary<ClientSession, HashSet<uint>> _rosters = [];
     private readonly Dictionary<uint, HashSet<ClientSession>> _observers = [];
     private readonly Dictionary<uint, (ClientSession Primary, Func<IPacket, bool> Send)> _messengers = [];
@@ -28,7 +30,31 @@ public sealed class FriendSystem
     {
         lock (_lock)
         {
-            return _online.TryGetValue(characterId, out var presence) && !presence.Session.IsClosing ? presence : null;
+            return _online.TryGetValue(characterId, out var presence) && !presence.Session.IsClosing
+                ? (presence.Session, presence.Location) : null;
+        }
+    }
+
+    // Return the canonical target name only when the whisper can be shown. A whisper
+    // to either local character uses the same client, so its outgoing echo is enough.
+    internal string? DeliverWhisper(ClientSession sender, uint senderId, string targetName, IPacket packet)
+    {
+        lock (_lock)
+        {
+            if (!OwnsPanel(sender, senderId) || !_onlineByName.TryGetValue(targetName, out var targetId)
+                || !_online.TryGetValue(targetId, out var target) || target.Session.IsClosing)
+            {
+                return null;
+            }
+
+            var selected = target.Session.SelectedCharacterNames;
+            if (!selected.Any(character => character.Id == targetId))
+            {
+                return null;
+            }
+
+            return target.Session == sender || TrySendToMessengerLocked(selected[0].Id, packet) || target.Session.TrySend(packet)
+                ? target.Name : null;
         }
     }
 
@@ -187,14 +213,15 @@ public sealed class FriendSystem
         var changed = new List<uint>();
         lock (_lock)
         {
-            foreach (var characterId in session.SelectedCharacterIds)
+            foreach (var (characterId, name) in session.SelectedCharacterNames)
             {
-                if (_online.TryGetValue(characterId, out var previous) && previous == (session, location))
+                if (_online.TryGetValue(characterId, out var previous) && previous == (session, location, name))
                 {
                     continue;
                 }
 
-                _online[characterId] = (session, location);
+                _online[characterId] = (session, location, name);
+                _onlineByName[name] = characterId;
                 TellLocked(characterId, location);
                 changed.Add(characterId);
             }
@@ -222,6 +249,11 @@ public sealed class FriendSystem
                 if (_online.TryGetValue(characterId, out var presence) && presence.Session == session)
                 {
                     _online.Remove(characterId);
+                    if (_onlineByName.TryGetValue(presence.Name, out var namedCharacterId) && namedCharacterId == characterId)
+                    {
+                        _onlineByName.Remove(presence.Name);
+                    }
+
                     TellLocked(characterId, null);
                     changed.Add(characterId);
                 }
@@ -288,16 +320,14 @@ public sealed class FriendSystem
 
     private void SendLocked(uint characterId, IPacket packet, bool allowGame = true)
     {
-        if (_messengers.TryGetValue(characterId, out var messenger) && OwnsPanel(messenger.Primary, characterId) && messenger.Send(packet))
-        {
-            return;
-        }
-
-        if (allowGame)
+        if (!TrySendToMessengerLocked(characterId, packet) && allowGame)
         {
             PrimaryOfLocked(characterId)?.Send(packet);
         }
     }
+
+    private bool TrySendToMessengerLocked(uint characterId, IPacket packet) =>
+        _messengers.TryGetValue(characterId, out var messenger) && OwnsPanel(messenger.Primary, characterId) && messenger.Send(packet);
 
     private void WatchLocked(ClientSession session, uint characterId)
     {

@@ -2,11 +2,13 @@ using System.Buffers;
 using System.Buffers.Binary;
 using System.Net;
 using System.Threading.Channels;
+using OpenTaan.GameServer.Chat;
 using OpenTaan.GameServer.Friends;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.GameServer.SoulMates;
 using OpenTaan.Protocol;
 using OpenTaan.Protocol.Agents;
+using OpenTaan.Protocol.Chat;
 using OpenTaan.Protocol.Connection;
 using OpenTaan.Protocol.Friends;
 using OpenTaan.Protocol.SoulMates;
@@ -20,6 +22,7 @@ internal sealed class MessengerConnection(
     GameServerOptions options,
     MessengerRoutes routes,
     FriendHandlers handlers,
+    ChatHandlers chat,
     SoulMateSystem soulMates) : IDisposable
 {
     private static readonly TimeSpan Lookahead = TimeSpan.FromMilliseconds(750);
@@ -55,7 +58,7 @@ internal sealed class MessengerConnection(
         if (received != 0)
         {
             using var messenger = new MessengerConnection(stream, services.Options, services.Messenger,
-                services.FriendActions, services.SoulMates);
+                services.FriendActions, services.Chat, services.SoulMates);
             await messenger.RunAsync(header, received, peer, stopping).ConfigureAwait(false);
         }
 
@@ -159,6 +162,8 @@ internal sealed class MessengerConnection(
     private ValueTask DispatchAsync(ClientSession primary, uint characterId, byte[] body, CancellationToken cancellationToken) =>
         RegistryId(body) switch
         {
+            var id when id == PcChatMsg.RegistryId =>
+                chat.WhisperAsync(primary, characterId, Read(PcChatMsg.TryRead(body)), Reply),
             var id when id == PqAddFriend.RegistryId =>
                 handlers.AddAsync(primary, characterId, Read(PqAddFriend.TryRead(body)), Reply, cancellationToken),
             var id when id == PrAdmitAddFriend.RegistryId =>

@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using OpenTaan.GameServer.Accounts;
 using OpenTaan.GameServer.Channels;
 using OpenTaan.GameServer.Characters;
+using OpenTaan.GameServer.Chat;
 using OpenTaan.GameServer.Lobby;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Rooms;
@@ -11,6 +12,7 @@ using OpenTaan.Protocol;
 using OpenTaan.Protocol.Accounts;
 using OpenTaan.Protocol.Channels;
 using OpenTaan.Protocol.Characters;
+using OpenTaan.Protocol.Chat;
 using OpenTaan.Protocol.Connection;
 using OpenTaan.Protocol.GamePlay;
 using OpenTaan.Protocol.Lobby;
@@ -72,6 +74,7 @@ public sealed partial class PacketDispatcher
         LobbyHandlers lobby,
         RoomHandlers rooms,
         MatchHandlers matches,
+        ChatHandlers chat,
         SoulMateSystem soulMates,
         PacketNames names,
         IOptions<GameServerOptions> options,
@@ -83,6 +86,7 @@ public sealed partial class PacketDispatcher
         ArgumentNullException.ThrowIfNull(lobby);
         ArgumentNullException.ThrowIfNull(rooms);
         ArgumentNullException.ThrowIfNull(matches);
+        ArgumentNullException.ThrowIfNull(chat);
         ArgumentNullException.ThrowIfNull(soulMates);
         ArgumentNullException.ThrowIfNull(options);
 
@@ -109,6 +113,7 @@ public sealed partial class PacketDispatcher
             [PqChannelMoveTo.RegistryId] = Route.To<PqChannelMoveTo>(PqChannelMoveTo.TryRead, channels.MoveToAsync),
             [PqLobbyEnter.RegistryId] = Route.To<PqLobbyEnter>(PqLobbyEnter.TryRead, lobby.EnterAsync),
             [PqLobbyLeave.RegistryId] = Route.To<PqLobbyLeave>(PqLobbyLeave.TryRead, lobby.LeaveAsync),
+            [PcChatMsg.RegistryId] = Route.To<PcChatMsg>(PcChatMsg.TryRead, chat.GeneralAsync),
             [PcUploadWebImage.RegistryId] = Route.To<PcUploadWebImage>(PcUploadWebImage.TryRead, lobby.UploadPortraitAsync),
             [PqLobbyViewRoomSimpleInfo.RegistryId] = Route.To<PqLobbyViewRoomSimpleInfo>(PqLobbyViewRoomSimpleInfo.TryRead, rooms.RoomInfoAsync),
             [PqGameSessionCreate.RegistryId] = Route.To<PqGameSessionCreate>(PqGameSessionCreate.TryRead, rooms.CreateAsync),

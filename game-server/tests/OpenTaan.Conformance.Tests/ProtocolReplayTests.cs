@@ -7,6 +7,7 @@ using OpenTaan.Protocol.Accounts;
 using OpenTaan.Protocol.Agents;
 using OpenTaan.Protocol.Channels;
 using OpenTaan.Protocol.Characters;
+using OpenTaan.Protocol.Chat;
 using OpenTaan.Protocol.Connection;
 using OpenTaan.Protocol.Friends;
 using OpenTaan.Protocol.GamePlay;
@@ -71,6 +72,8 @@ public sealed class ProtocolReplayTests
         [PrLobbyLeave.RegistryId] = body => Replay.Of(PrLobbyLeave.TryRead(body), packet => packet.Write),
         [PcUploadWebImage.RegistryId] = body => Replay.Of(PcUploadWebImage.TryRead(body), packet => packet.Write),
         [PcLobbyUpdateUserList.RegistryId] = body => Replay.Of(PcLobbyUpdateUserList.TryRead(body), packet => packet.Write),
+        [PcChatMsg.RegistryId] = body => Replay.Of(PcChatMsg.TryRead(body), packet => packet.Write),
+        [PcChatError.RegistryId] = body => Replay.Of(PcChatError.TryRead(body), packet => packet.Write),
         [PcFriendFirst.RegistryId] = body => Replay.Of(PcFriendFirst.TryRead(body), packet => packet.Write),
         [PcFriendList.RegistryId] = body => Replay.Of(PcFriendList.TryRead(body), packet => packet.Write),
         [PcFriendState.RegistryId] = body => Replay.Of(PcFriendState.TryRead(body), packet => packet.Write),
@@ -187,6 +190,7 @@ public sealed class ProtocolReplayTests
         [PrFirstPacket.RegistryId] = Written(new PrFirstPacket(0x11, 0x44332211, 0x01)),
         [PcUploadWebImage.RegistryId] = Written(new PcUploadWebImage(0x44332211, [0x55, 0x66, 0x77])),
         [PcLobbyUpdateUserList.RegistryId] = Written(PcLobbyUpdateUserList.Removing([0x44332211, 0x88776655])),
+        [PcChatError.RegistryId] = Written(new PcChatError(ChatError.NoSuchUser)),
         [PqAdmitAddFriend.RegistryId] = Written(new PqAdmitAddFriend(0x44332211, "Rồng")),
         [PcSoulMateRequestedAddSoulMate.RegistryId] = Written(new PcSoulMateRequestedAddSoulMate(0x44332211, "Rồng")),
         [PcSoulMateTellLogInOut.RegistryId] = Written(new PcSoulMateTellLogInOut(0x44332211, "Lobby", "Aux", true)),
@@ -501,6 +505,8 @@ public sealed class ProtocolReplayTests
         [PrLobbyEnter.RegistryId] = body => PrLobbyEnter.TryRead(body).Packet,
         [PcLobbyInitRoomList.RegistryId] = body => PcLobbyInitRoomList.TryRead(body).Packet,
         [PcLobbyInitUserList.RegistryId] = body => PcLobbyInitUserList.TryRead(body).Packet,
+        [PcChatMsg.RegistryId] = body => PcChatMsg.TryRead(body).Packet,
+        [PcChatError.RegistryId] = body => PcChatError.TryRead(body).Packet,
         [PcFriendFirst.RegistryId] = body => PcFriendFirst.TryRead(body).Packet,
         [PcFriendList.RegistryId] = body => PcFriendList.TryRead(body).Packet,
         [PcFriendState.RegistryId] = body => PcFriendState.TryRead(body).Packet,

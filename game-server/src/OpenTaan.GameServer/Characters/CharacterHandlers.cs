@@ -145,7 +145,7 @@ public sealed partial class CharacterHandlers(
             selected.Add(character);
         }
 
-        session.SelectCharacters([.. selected.Select(character => character.CharacterId)]);
+        session.SelectCharacters(selected);
         session.Send(new PrSelectCharacter(
             Characters: [.. selected.Select(character => character.Info)],
             ItemInventories: Inventories(selected.Count, InventoryKind.Items),
