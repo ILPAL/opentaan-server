@@ -9,10 +9,9 @@ namespace OpenTaan.GameServer.Matches;
 
 /// <summary>The values a match starts with and every turn starts with, and how a result is built.</summary>
 /// <remarks>
-/// The starting and turn values are the ones the reference sessions carry, which real
-/// clients have played with, in missions and in matches between teams alike: every
-/// character starts in the same place with the same health and ammunition, and every turn
-/// has the same wind. Picking them per map, per weapon and per turn is for later.
+/// The default starting values come from the reference sessions, in missions and in
+/// matches between teams alike. Every character starts in the same place with the same
+/// health and ammunition.
 /// </remarks>
 public static class MatchRules
 {
@@ -28,23 +27,11 @@ public static class MatchRules
     /// <summary>The weapon a random pick is played as: the dragon.</summary>
     public const ushort RandomWeaponPlayedAs = 300;
 
-    /// <summary>The health every character starts a match with, which is also the most it can have.</summary>
-    public const uint StartingHp = 1000;
-
-    /// <summary>The most ammunition every character's weapon holds.</summary>
-    public const ushort MaxAmmo = 100;
-
     /// <summary>Where every character starts, across the map.</summary>
     public const int StartX = 200;
 
     /// <summary>Where every character starts, down the map.</summary>
     public const int StartY = 982;
-
-    /// <summary>The wind every turn has.</summary>
-    public const uint TurnWind = 20;
-
-    /// <summary>The ammunition every turn's character is given.</summary>
-    public const ushort TurnAmmo = 10;
 
     /// <summary>The value the end of every turn gives its character to keep, as the reference sessions carry.</summary>
     public const uint TurnSeed = 0;
@@ -106,25 +93,39 @@ public static class MatchRules
     public static bool GivesItems(GameMode gameMode) => gameMode is GameMode.Items or GameMode.CaptainItems;
 
     /// <summary>How the character in slot <paramref name="slot"/>, with weapon <paramref name="weaponId"/>, starts.</summary>
-    public static GameSlotPlayInfo StartOf(byte slot, ushort weaponId) =>
-        new(slot, StartX, StartY, IsAirborne: false, StartingHp, StartingHp, Seed: 0, WeaponPlayed(weaponId), MaxAmmo, Field3C: 0, StartingAmmo: 0);
+    public static GameSlotPlayInfo StartOf(byte slot, ushort weaponId, MatchOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return new(
+            slot,
+            StartX,
+            StartY,
+            IsAirborne: false,
+            options.StartingHp,
+            options.StartingHp,
+            Seed: 0,
+            WeaponPlayed(weaponId),
+            options.MaxAmmo,
+            Field3C: 0,
+            StartingAmmo: 0);
+    }
 
     /// <summary>
     /// The start of a turn for the character in slot <paramref name="slot"/>, at a mission
-    /// level's turn count <paramref name="turnCount"/>: its shot may drop
-    /// <paramref name="itemBoxes"/> item boxes, whatever the game mode, since in a mode
-    /// without items a box caught fills its catcher's team gauge instead; the items the
-    /// clients draw are of the quality <paramref name="options"/> set; and every ghost in
+    /// level's turn count <paramref name="turnCount"/>, with the turn's <paramref name="wind"/>.
+    /// Its shot may drop <paramref name="itemBoxes"/> item boxes in every game mode.
+    /// In a mode without items, a box caught fills its catcher's team gauge. The clients
+    /// draw items at the quality <paramref name="options"/> sets. Every ghost in
     /// <paramref name="ghostMoves"/> moves on its way.
     /// </summary>
-    public static PcGamePlayTurnStart TurnOf(byte slot, ushort turnCount, byte itemBoxes, MatchOptions options, IReadOnlyList<GhostMove> ghostMoves)
+    public static PcGamePlayTurnStart TurnOf(byte slot, ushort turnCount, byte itemBoxes, int wind, MatchOptions options, IReadOnlyList<GhostMove> ghostMoves)
     {
         ArgumentNullException.ThrowIfNull(options);
         return new(
             slot,
             Field11: 0,
-            TurnWind,
-            TurnAmmo,
+            unchecked((uint)wind),
+            options.TurnAmmo,
             itemBoxes,
             RemovedItemBoxes: [],
             ghostMoves,

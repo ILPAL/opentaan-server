@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.Protocol.GamePlay;
 using OpenTaan.Protocol.Lobby;
@@ -55,6 +56,71 @@ public sealed class TeamMatchFlowTests
                 CaptainSlots: [0xFF, 0xFF, 0xFF],
                 MissionSeed: 0),
             start);
+        await QuietAsync(host, guest);
+    }
+
+    [Fact]
+    public async Task AMatchSendsTheConfiguredHealthAndAmmoAtStartAndWindAndAmmoOnTheFirstTurn()
+    {
+        var matches = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Matches:StartingHp"] = "1400",
+                ["Matches:MaxAmmo"] = "80",
+                ["Matches:TurnAmmo"] = "6",
+                ["Matches:TurnWind"] = "12",
+                ["Matches:PlacedItemBoxesPerTurn"] = "0",
+            })
+            .Build()
+            .GetRequiredSection(MatchOptions.Section)
+            .Get<MatchOptions>()!;
+        var chance = new ScriptedChance(Seed);
+        var services = Services(time: new ManualTime(), random: chance, matches: matches);
+        await using var host = await ArriveAsync(services, ChannelId, "Kimi");
+        await using var guest = await ArriveAsync(services, ChannelId, "Rồng");
+        await TeamRoomAsync(host, guest);
+
+        var start = await StartedAsync(host, host, guest);
+
+        Assert.Equal(2, start.Players.Count);
+        Assert.All(start.Players, player => Assert.Equal((1400u, 1400u, (ushort)80), (player.Hp, player.MaxHp, player.MaxAmmo)));
+        await host.SendAsync(Loading(0));
+        await guest.SendAsync(Loading(2));
+
+        foreach (var player in new[] { host, guest })
+        {
+            var turn = await player.ReceiveAsync<PcGamePlayTurnStart>(PcGamePlayTurnStart.TryRead);
+            Assert.Equal(((byte)0, 12u, (ushort)6), (turn.TurnSlot, turn.Wind, turn.AmmoAddition));
+        }
+
+        Assert.Empty(chance.DrawnAmong);
+        await QuietAsync(host, guest);
+    }
+
+    [Fact]
+    public async Task EachTurnDrawsWindFromTheInclusiveRangeAndSendsItToEveryone()
+    {
+        var matches = new MatchOptions { PlacedItemBoxesPerTurn = 0 };
+        var chance = new ScriptedChance(Seed);
+        chance.Draws.Enqueue(0);
+        chance.Draws.Enqueue(200);
+        var services = Services(time: new ManualTime(), random: chance, matches: matches);
+        await using var host = await ArriveAsync(services, ChannelId, "Kimi");
+        await using var guest = await ArriveAsync(services, ChannelId, "Rồng");
+        await TeamRoomAsync(host, guest);
+        await StartedAsync(host, host, guest);
+
+        await host.SendAsync(Loading(0));
+        await guest.SendAsync(Loading(2));
+        await WindToldAsync(0, -100, host, guest);
+
+        var pass = new PcGamePlayPassTurn(0, 0x0102, 0x0304, 0x01, 0x05060708);
+        await host.SendAsync(pass);
+        Assert.Equal(pass, await guest.ReceiveAsync<PcGamePlayPassTurn>(PcGamePlayPassTurn.TryRead));
+        await EveryoneToldAsync(MatchRules.TurnEndOf(0), PcGamePlayTurnEnd.TryRead, host, guest);
+        await WindToldAsync(2, 100, host, guest);
+
+        Assert.Equal([201, 201], chance.DrawnAmong);
         await QuietAsync(host, guest);
     }
 
@@ -606,5 +672,14 @@ public sealed class TeamMatchFlowTests
     {
         await host.SendAsync(new PqGameSessionChangeGameOption(map, GameMode.Items, ChanceMode.Bonus, 0xFF));
         await EveryoneToldAsync(new PcGameSessionChangeGameOption(map, GameMode.Items, ChanceMode.Bonus, 0xFF), PcGameSessionChangeGameOption.TryRead, players);
+    }
+
+    private static async Task WindToldAsync(byte slot, int wind, params Player[] players)
+    {
+        foreach (var player in players)
+        {
+            var turn = await player.ReceiveAsync<PcGamePlayTurnStart>(PcGamePlayTurnStart.TryRead);
+            Assert.Equal((slot, unchecked((uint)wind)), (turn.TurnSlot, turn.Wind));
+        }
     }
 }

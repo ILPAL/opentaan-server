@@ -785,6 +785,11 @@ dotnet run --project src/OpenTaan.GameServer -- --GameServer:Port=2181 --PlayTim
 | `Matches:EnemyTurnWait` | `00:00:05` | How long a mission's enemies' turn waits, once the first client has reported it over, for every other client to report it too. |
 | `Matches:LongestEnemyTurn` | `00:00:30` | How long a mission's enemies' turn may wait in all, from the moment it is sent, in case no client reports it over. |
 | `Matches:ResultWait` | `00:00:25` | How long after a match's end its room waits for every player's result card before it waits for players again. |
+| `Matches:StartingHp` | `1000` | Each character's starting and maximum health. Must be positive. |
+| `Matches:MaxAmmo` | `100` | Maximum ammunition for each character's weapon. Must be positive. |
+| `Matches:TurnAmmo` | `10` | Ammunition granted at the start of a character's turn. Must be at most `Matches:MaxAmmo`. |
+| `Matches:TurnWindMin`, `Matches:TurnWindMax` | `-100`, `100` | Inclusive bounds for the wind drawn uniformly at the start of each player turn. Bounds must be ordered and within `-100` to `100`. The client shows the magnitude divided by ten, with an arrow for direction. |
+| `Matches:TurnWind` | none | Optional fixed wind within `-100` to `100`. Takes precedence over the range when set. |
 | `Matches:ItemBoxesPerTurn` | `1` | How many item boxes each turn's shot may drop, as the start of the turn tells every client; the shooter's client places them. The same in every mode: without items, a box caught fills the team's gauge. `0` lets none drop. Between teams, the start of a turn lets fewer drop once the field is nearly full: see `Matches:MostItemBoxes`. |
 | `Matches:PlacedItemBoxesPerTurn` | `3` | How many item boxes the server places before every start of a turn in a match between teams, as many as the field has room for. `0` places none. |
 | `Matches:MostItemBoxes` | `28` | How many item boxes, the server's and the shooters', may be on the field of a match between teams at once. Once it is full, no more are placed or dropped until boxes are caught. |

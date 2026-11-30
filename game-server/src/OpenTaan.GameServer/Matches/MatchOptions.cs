@@ -20,6 +20,10 @@ public sealed class MatchOptions
     /// <summary>The greatest height above a character an item box may be placed at: about the height of a whole map.</summary>
     public const int MaxItemBoxHeight = 1000;
 
+    // The client's last-wind panel accepts signed values in this inclusive range.
+    public const int LowestTurnWind = -100;
+    public const int HighestTurnWind = 100;
+
     /// <summary>
     /// How long a turn waits for its character to shoot or pass before the server passes it.
     /// The client passes for its player once its own turn timer, <see cref="MatchRules.ClientTurnLength"/>,
@@ -88,6 +92,24 @@ public sealed class MatchOptions
     /// </summary>
     public TimeSpan ResultWait { get; set; } = TimeSpan.FromSeconds(25);
 
+    /// <summary>The health every character starts a match with, which is also the most it can have.</summary>
+    public uint StartingHp { get; set; } = 1000;
+
+    /// <summary>The most ammunition every character's weapon holds.</summary>
+    public ushort MaxAmmo { get; set; } = 100;
+
+    /// <summary>The ammunition the character whose turn starts is given.</summary>
+    public ushort TurnAmmo { get; set; } = 10;
+
+    /// <summary>The inclusive lower bound for the wind drawn each turn.</summary>
+    public int TurnWindMin { get; set; } = LowestTurnWind;
+
+    /// <summary>The inclusive upper bound for the wind drawn each turn.</summary>
+    public int TurnWindMax { get; set; } = HighestTurnWind;
+
+    /// <summary>An optional fixed wind that overrides the range for every turn.</summary>
+    public int? TurnWind { get; set; }
+
     /// <summary>
     /// How many item boxes the shot of each turn may drop, in every game mode. The shooter's
     /// client places them along its missiles' paths; 0 lets no box drop. Between teams, the
@@ -150,6 +172,31 @@ public sealed class MatchOptions
             return string.Create(
                 CultureInfo.InvariantCulture,
                 $"{Section}:{nameof(LongestLoad)} must be longer than the client's tour of a full room's characters, {MatchRules.LongestClientTour.TotalSeconds} seconds, or every full match starts before any client has loaded it");
+        }
+
+        if (StartingHp == 0)
+        {
+            return $"{Section}:{nameof(StartingHp)} must be positive";
+        }
+
+        if (MaxAmmo == 0)
+        {
+            return $"{Section}:{nameof(MaxAmmo)} must be positive";
+        }
+
+        if (TurnAmmo > MaxAmmo)
+        {
+            return $"{Section}:{nameof(TurnAmmo)} must be at most {Section}:{nameof(MaxAmmo)}";
+        }
+
+        if (TurnWindMin < LowestTurnWind || TurnWindMax > HighestTurnWind || TurnWindMin > TurnWindMax)
+        {
+            return $"{Section}:{nameof(TurnWindMin)} and {Section}:{nameof(TurnWindMax)} must be between {LowestTurnWind} and {HighestTurnWind}, the lowest first";
+        }
+
+        if (TurnWind is < LowestTurnWind or > HighestTurnWind)
+        {
+            return $"{Section}:{nameof(TurnWind)} must be between {LowestTurnWind} and {HighestTurnWind}";
         }
 
         if (ItemDropQuality > MaxDropQuality)

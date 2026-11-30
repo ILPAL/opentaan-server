@@ -218,6 +218,57 @@ public sealed class RoomSettingsTests
     }
 
     [Fact]
+    public void TheShippedMatchSettingsPreserveStartingHealthAndAmmoAndUseTheFullWindRange()
+    {
+        var settings = Shipped().GetRequiredSection(MatchOptions.Section);
+        const uint startingHp = 1000;
+        const ushort maxAmmo = 100;
+        const ushort turnAmmo = 10;
+
+        Assert.Equal(startingHp, settings.GetValue<uint>(nameof(MatchOptions.StartingHp)));
+        Assert.Equal(maxAmmo, settings.GetValue<ushort>(nameof(MatchOptions.MaxAmmo)));
+        Assert.Equal(turnAmmo, settings.GetValue<ushort>(nameof(MatchOptions.TurnAmmo)));
+        Assert.Equal(-100, settings.GetValue<int>(nameof(MatchOptions.TurnWindMin)));
+        Assert.Equal(100, settings.GetValue<int>(nameof(MatchOptions.TurnWindMax)));
+        Assert.Null(settings.GetValue<int?>(nameof(MatchOptions.TurnWind)));
+
+        var defaults = new MatchOptions();
+        Assert.Equal((startingHp, maxAmmo, turnAmmo), (defaults.StartingHp, defaults.MaxAmmo, defaults.TurnAmmo));
+        Assert.Equal((-100, 100), (defaults.TurnWindMin, defaults.TurnWindMax));
+        Assert.Null(defaults.TurnWind);
+    }
+
+    [Theory]
+    [InlineData(-101, 100, null, nameof(MatchOptions.TurnWindMin))]
+    [InlineData(-100, 101, null, nameof(MatchOptions.TurnWindMax))]
+    [InlineData(1, 0, null, nameof(MatchOptions.TurnWindMin))]
+    [InlineData(-100, 100, -101, nameof(MatchOptions.TurnWind))]
+    [InlineData(-100, 100, 101, nameof(MatchOptions.TurnWind))]
+    public void InvalidWindSettingsAreRefusedNamingTheSetting(int min, int max, int? fixedWind, string setting)
+    {
+        var options = new MatchOptions { TurnWindMin = min, TurnWindMax = max, TurnWind = fixedWind };
+
+        var result = new MatchOptionsValidation().Validate(null, options);
+
+        Assert.True(result.Failed);
+        Assert.Contains($"Matches:{setting}", result.FailureMessage, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0u, (ushort)100, (ushort)10, nameof(MatchOptions.StartingHp))]
+    [InlineData(1000u, (ushort)0, (ushort)0, nameof(MatchOptions.MaxAmmo))]
+    [InlineData(1000u, (ushort)100, (ushort)101, nameof(MatchOptions.TurnAmmo))]
+    public void InvalidStartingHealthOrAmmoIsRefusedNamingTheSetting(uint startingHp, ushort maxAmmo, ushort turnAmmo, string setting)
+    {
+        var options = new MatchOptions { StartingHp = startingHp, MaxAmmo = maxAmmo, TurnAmmo = turnAmmo };
+
+        var result = new MatchOptionsValidation().Validate(null, options);
+
+        Assert.True(result.Failed);
+        Assert.Contains($"Matches:{setting}", result.FailureMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheShippedMatchSettingsLetOneItemBoxDropATurnOfDropQualityTwenty()
     {
         var shipped = Shipped().GetSection(MatchOptions.Section).Get<MatchOptions>()!;

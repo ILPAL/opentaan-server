@@ -157,11 +157,11 @@ internal sealed class Room
         .ToDictionary(slot => (byte)slot, slot => _seats[slot]!.Member.Session);
 
     /// <summary>How each character in the room starts a match, in the order of their slots.</summary>
-    public IReadOnlyList<GameSlotPlayInfo> PlayData() =>
+    public IReadOnlyList<GameSlotPlayInfo> PlayData(MatchOptions options) =>
     [
         .. Enumerable.Range(0, _seats.Length)
             .Where(slot => _seats[slot] is not null)
-            .Select(slot => MatchRules.StartOf((byte)slot, _seats[slot]!.WeaponId)),
+            .Select(slot => MatchRules.StartOf((byte)slot, _seats[slot]!.WeaponId, options)),
     ];
 
     /// <summary>The level of the character in each slot, null for a slot with none, by slot.</summary>
