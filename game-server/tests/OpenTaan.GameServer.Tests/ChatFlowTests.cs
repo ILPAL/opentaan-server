@@ -73,25 +73,68 @@ public sealed class ChatFlowTests
 
         await host.SendAsync(new PcChatMsg(new ChatMsg(
             ChatType.Lobby, host.PlayerId, 0, string.Empty, "Cả đội sẵn sàng?", "Linh", string.Empty)));
-        await SendRoomChatAsync("Cả đội sẵn sàng?", host, guest);
+        await SpeakAsync(ChatType.Room, "Cả đội sẵn sàng?", host, host, guest);
         await QuietAsync(host, guest, otherRoom, inLobby);
 
         await StartedAsync(host, host, guest);
         await inLobby.ReceiveAsync(PcLobbyUpdateRoomList.TryRead);
         await LevelBegunAsync(1, host, guest);
-        await SendRoomChatAsync("Bắt đầu!", host, guest);
+        await SpeakAsync(ChatType.Room, "Bắt đầu!", host, host, guest);
         await QuietAsync(host, guest, otherRoom, inLobby);
 
         await GiveUpAndEndAsync(host, guest);
-        await SendRoomChatAsync("Chơi lại nhé?", host, guest);
+        await SpeakAsync(ChatType.Room, "Chơi lại nhé?", host, host, guest);
         await QuietAsync(host, guest, otherRoom, inLobby);
     }
 
-    private static async Task SendRoomChatAsync(string text, Player host, Player guest)
+    [Fact]
+    public async Task TeamChatReachesOnlyTheSpeakersTeamOnceTheMatchStarts()
     {
-        var packet = new PcChatMsg(new ChatMsg(
-            ChatType.Room, host.PlayerId, host.CharacterIds[0], string.Empty, text, host.Characters[0].Name, string.Empty));
-        await host.SendAsync(packet);
-        await EveryoneToldAsync(packet, PcChatMsg.TryRead, host, guest);
+        var services = Services(time: new ManualTime());
+        await using var host = await ArriveAsync(services, ChannelId, "Kimi");
+        await using var second = await ArriveAsync(services, ChannelId, "Rồng");
+        await using var third = await ArriveAsync(services, ChannelId, "Linh");
+        await using var fourth = await ArriveAsync(services, ChannelId, "Hoang");
+        Player[] everyone = [host, second, third, fourth];
+        await TeamRoomAsync(host, second, third, fourth);
+
+        // The client offers team chat only in a match.
+        await host.SendAsync(Line(ChatType.Team, host, "Chưa bắt đầu mà"));
+        await QuietAsync(everyone);
+
+        await StartedAsync(host, everyone);
+        await SpeakAsync(ChatType.Team, "Bắn bên trái", host, host, third);
+        await SpeakAsync(ChatType.Team, "Nấp sau đá", second, second, fourth);
+        await QuietAsync(everyone);
     }
+
+    [Fact]
+    public async Task TeamChatInAMissionReachesEveryPlayerThroughTheResultScreen()
+    {
+        var services = Services();
+        await using var host = await ArriveAsync(services, ChannelId, "Linh");
+        await using var guest = await ArriveAsync(services, ChannelId, "Hanh");
+        await MissionRoomAsync(host, guest);
+        await StartedAsync(host, host, guest);
+        await LevelBegunAsync(1, host, guest);
+
+        await SpeakAsync(ChatType.Team, "Cùng lên!", guest, host, guest);
+        await QuietAsync(host, guest);
+
+        // A line typed just before the match ends can arrive after it.
+        await GiveUpAndEndAsync(host, guest);
+        await SpeakAsync(ChatType.Team, "Suýt nữa thì thắng", host, host, guest);
+        await QuietAsync(host, guest);
+    }
+
+    // The speaker sends a line, and each of those told reads it, the speaker's own client
+    // included: it does not show its own line until the server sends it back.
+    private static async Task SpeakAsync(ChatType type, string text, Player speaker, params Player[] told)
+    {
+        await speaker.SendAsync(Line(type, speaker, text));
+        await EveryoneToldAsync(Line(type, speaker, text), PcChatMsg.TryRead, told);
+    }
+
+    private static PcChatMsg Line(ChatType type, Player speaker, string text) => new(new ChatMsg(
+        type, speaker.PlayerId, speaker.CharacterIds[0], string.Empty, text, speaker.Characters[0].Name, string.Empty));
 }
