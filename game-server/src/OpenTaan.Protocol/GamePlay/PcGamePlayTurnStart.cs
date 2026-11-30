@@ -18,7 +18,7 @@ namespace OpenTaan.Protocol.GamePlay;
 /// </remarks>
 /// <param name="TurnSlot">The slot of the character whose turn it is, below <see cref="GameSlotInfo.SlotCount"/>.</param>
 /// <param name="Field11">A value the client keeps and never reads; the reference sessions carry 0.</param>
-/// <param name="Wind">The wind for the turn.</param>
+/// <param name="Wind">The wire bits of the signed wind for the turn, in tenths of the value shown by the client.</param>
 /// <param name="AmmoAddition">Ammunition the turn's character is given.</param>
 /// <param name="ItemBoxBudget">The most item boxes the turn's shot may drop.</param>
 /// <param name="RemovedItemBoxes">The item boxes taken off the field, by their ids.</param>

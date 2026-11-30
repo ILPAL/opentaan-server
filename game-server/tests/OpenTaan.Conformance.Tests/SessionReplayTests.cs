@@ -141,8 +141,8 @@ public sealed class SessionReplayTests
         },
     };
 
-    // The match settings the sessions were recorded with: the shipped ones, with no item
-    // box dropped by any turn's shot.
+    // The match settings the sessions were recorded with: a fixed turn wind and no item
+    // boxes dropped by a turn or its shot.
     private static readonly MatchOptions RecordedMatchOptions = RecordedMatchSettings();
 
     // Every packet this server has a codec for, by registry id.
@@ -396,6 +396,7 @@ public sealed class SessionReplayTests
         var options = SessionHarness.ShippedMatchOptions();
         options.ItemBoxesPerTurn = 0;
         options.PlacedItemBoxesPerTurn = 0;
+        options.TurnWind = 20;
         return options;
     }
 

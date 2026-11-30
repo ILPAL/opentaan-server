@@ -500,13 +500,14 @@ public sealed partial class RoomDirectory
     // before anyone hears of it.
     private void BeginMatchLocked(Room room, Match match)
     {
+        var settings = matchOptions.Value;
         room.BeginMatch(match);
         if (!match.IsMission)
         {
-            ArmLoadWaitLocked(room, match, matchOptions.Value.LongestLoad);
+            ArmLoadWaitLocked(room, match, settings.LongestLoad);
         }
 
-        SendToRoomLocked(room, new PcGameSessionStartGame(match.MapId, room.PlayData(), Wind: 0, Field24: 0, match.CaptainSlots, match.Seed));
+        SendToRoomLocked(room, new PcGameSessionStartGame(match.MapId, room.PlayData(settings), Wind: 0, Field24: 0, match.CaptainSlots, match.Seed));
         UpdateFriendLocationLocked(room, FriendLocation.Game);
         lobbies.Tell(room.ChannelId, new PcLobbyUpdateRoomList([room.Listing()]));
     }

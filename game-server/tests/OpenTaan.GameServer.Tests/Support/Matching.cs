@@ -398,7 +398,7 @@ internal static class Matching
             first = placed;
             var start = PcGamePlayTurnStart.TryRead(body);
             Assert.True(start.Succeeded, $"expected the start of a turn: {start.Error}");
-            Assert.Equal(MatchRules.TurnOf(slot, turnCount: 0, shotBoxes, SessionHarness.ShippedMatchOptions(), ghostMoves), start.Packet);
+            Assert.Equal(MatchRules.TurnOf(slot, turnCount: 0, shotBoxes, SessionHarness.FixedTurnWind, SessionHarness.ShippedMatchOptions(), ghostMoves), start.Packet);
         }
 
         return first!;
@@ -415,7 +415,7 @@ internal static class Matching
     public static PcGamePlayTurnStart TurnOf(byte slot, ushort turnCount, IReadOnlyList<GhostMove> ghostMoves)
     {
         var options = SessionHarness.ShippedMatchOptions();
-        return MatchRules.TurnOf(slot, turnCount, options.ItemBoxesPerTurn, options, ghostMoves);
+        return MatchRules.TurnOf(slot, turnCount, options.ItemBoxesPerTurn, SessionHarness.FixedTurnWind, options, ghostMoves);
     }
 
     /// <summary>

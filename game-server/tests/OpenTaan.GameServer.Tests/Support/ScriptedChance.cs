@@ -24,6 +24,8 @@ internal sealed class ScriptedChance(uint seed) : Random
     public override long NextInt64(long minValue, long maxValue) =>
         minValue == 0 && maxValue == 1L << 32 ? Seed : minValue;
 
+    public override int Next(int minValue, int maxValue) => minValue + Next(maxValue - minValue);
+
     public override int Next(int maxValue)
     {
         DrawnAmong.Add(maxValue);

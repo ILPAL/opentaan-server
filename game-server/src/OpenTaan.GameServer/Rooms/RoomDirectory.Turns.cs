@@ -354,8 +354,11 @@ public sealed partial class RoomDirectory
             shotBoxes = (byte)Math.Min(shotBoxes, Math.Max(0, options.MostItemBoxes - match.Field.Count));
         }
 
+        var windMin = options.TurnWind ?? options.TurnWindMin;
+        var windMax = options.TurnWind ?? options.TurnWindMax;
+        var wind = windMin == windMax ? windMin : random.Next(windMin, windMax + 1);
         match.ShotBoxes = shotBoxes;
-        SendToRoomLocked(room, MatchRules.TurnOf(slot, match.TurnCount, shotBoxes, options, match.GhostMoves(MatchRules.StartPosition)));
+        SendToRoomLocked(room, MatchRules.TurnOf(slot, match.TurnCount, shotBoxes, wind, options, match.GhostMoves(MatchRules.StartPosition)));
     }
 
     // Takes note of the boxes the turn's shot catches and drops, in a match between teams.

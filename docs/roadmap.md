@@ -94,11 +94,9 @@ In order. Each item is one pull request unless noted.
 
 ## Later
 
-- **Match details.** Where each character starts on each map, wind that changes
-  from turn to turn, and the card quiz the client shows only when a room's chances
-  are cards, which it never asks for itself. Every match starts its characters in
-  one place and every turn has the same wind until then, as the reference sessions
-  have them.
+- **Match details.** Where each character starts on each map and the card quiz
+  the client shows only when a room's chances are cards, which it never asks for
+  itself. Every match starts its characters in one place, as in the reference sessions.
 - **Captains checked on the server.** A captain's doubled shots counted against
   the captains the start named, and items given to a captain or by a ghost checked
   against the turn and the team; the clients decide both until then.

@@ -32,6 +32,8 @@ internal sealed record Connection(ClientSession Session, LoopbackClient Client, 
 /// <summary>Runs real sessions over loopback sockets.</summary>
 internal static class SessionHarness
 {
+    public const int FixedTurnWind = 20;
+
     private static long _nextId;
 
     /// <summary>
@@ -79,7 +81,7 @@ internal static class SessionHarness
         RandomMapExtras = [300, 500],
     };
 
-    /// <summary>The match settings the server ships with, as <c>appsettings.json</c> sets them.</summary>
+    /// <summary>The shipped match settings with a fixed wind so tests can compare whole packets.</summary>
     public static MatchOptions ShippedMatchOptions() => new()
     {
         LevelReadyWait = TimeSpan.FromSeconds(10),
@@ -89,6 +91,7 @@ internal static class SessionHarness
         ShotWait = TimeSpan.FromSeconds(5),
         LongestShot = TimeSpan.FromSeconds(60),
         ResultWait = TimeSpan.FromSeconds(25),
+        TurnWind = FixedTurnWind,
         ItemBoxesPerTurn = 1,
         ItemDropQuality = 20,
         PlacedItemBoxesPerTurn = 3,
