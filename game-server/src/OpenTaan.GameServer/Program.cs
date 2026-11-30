@@ -5,6 +5,7 @@ using OpenTaan.GameServer;
 using OpenTaan.GameServer.Accounts;
 using OpenTaan.GameServer.Channels;
 using OpenTaan.GameServer.Characters;
+using OpenTaan.GameServer.Chat;
 using OpenTaan.GameServer.Friends;
 using OpenTaan.GameServer.Lobby;
 using OpenTaan.GameServer.Matches;
@@ -151,6 +152,7 @@ builder.Services.AddSingleton<MatchPayouts>();
 builder.Services.AddHostedService(provider => provider.GetRequiredService<MatchPayouts>());
 builder.Services.AddSingleton<RoomHandlers>();
 builder.Services.AddSingleton<MatchHandlers>();
+builder.Services.AddSingleton<ChatHandlers>();
 builder.Services.AddSingleton(Random.Shared);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<PlayTimeGrant>();
@@ -198,6 +200,7 @@ builder.Services.AddSingleton(provider => new SessionServices(
     provider.GetRequiredService<FriendSystem>(),
     provider.GetRequiredService<FriendHandlers>(),
     provider.GetRequiredService<MessengerRoutes>(),
+    provider.GetRequiredService<ChatHandlers>(),
     provider.GetRequiredService<SoulMateSystem>(),
     provider.GetRequiredService<ILogger<ClientSession>>()));
 

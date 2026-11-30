@@ -2,7 +2,9 @@ using OpenTaan.GameServer;
 using OpenTaan.Protocol;
 using OpenTaan.Protocol.Accounts;
 using OpenTaan.Protocol.Agents;
+using OpenTaan.Protocol.Channels;
 using OpenTaan.Protocol.Characters;
+using OpenTaan.Protocol.Chat;
 using OpenTaan.Protocol.Friends;
 using OpenTaan.Protocol.Lobby;
 
@@ -87,17 +89,119 @@ public sealed partial class GameListenerTests
         Assert.Equal(AddFriendResult.Rejected, (await requester.ReceiveAsync(PrAddFriend.TryRead)).Result);
     }
 
-    private static async Task<PqLoginAgent> EnterMessengerLobbyAsync(LoopbackClient client, string name, bool createCharacter = true)
+    [Theory]
+    [InlineData("Hanh")]
+    [InlineData("Nhung")]
+    public async Task AWhisperToEitherSelectedCharacterCrossesChannelsWithoutBroadcasting(string targetName)
     {
+        await using var server = await RunningServer.StartAsync(new GameServerOptions(), requireRegistration: false);
+        await using var senderGame = await server.ConnectAsync();
+        await using var targetGame = await server.ConnectAsync();
+        await using var otherGame = await server.ConnectAsync();
+        var senderLogin = await EnterMessengerLobbyAsync(senderGame, "Linh");
+        var targetLogin = await EnterMessengerLobbyAsync(targetGame, "Hanh", channelId: 2, secondaryName: "Nhung");
+        var otherLogin = await EnterMessengerLobbyAsync(otherGame, "Phong", channelId: 3);
+        await using var sender = await BindMessengerAsync(server, senderLogin);
+        await using var target = await BindMessengerAsync(server, targetLogin);
+        await using var other = await BindMessengerAsync(server, otherLogin);
+        await CheckMessengerQuietAsync(target);
+
+        const string text = "Bạn khỏe không?";
+        await sender.SendAsync(new PcChatMsg(new ChatMsg(
+            ChatType.WhisperTo, otherLogin.CharacterId, uint.MaxValue, "GM", text, "Phong", targetName.ToLowerInvariant())));
+
+        Assert.Equal(new PcChatMsg(new ChatMsg(
+            ChatType.WhisperFrom, senderLogin.CharacterId, 0, string.Empty, text, "Linh", string.Empty)),
+            await target.ReceiveAsync(PcChatMsg.TryRead));
+        Assert.Equal(new PcChatMsg(new ChatMsg(
+            ChatType.WhisperTo, senderLogin.CharacterId, 0, string.Empty, text, "Linh", targetName)),
+            await sender.ReceiveAsync(PcChatMsg.TryRead));
+        await CheckGameConnectionQuietAsync(senderGame);
+        await CheckGameConnectionQuietAsync(targetGame);
+        await CheckGameConnectionQuietAsync(otherGame);
+        await CheckMessengerQuietAsync(sender);
+        await CheckMessengerQuietAsync(target);
+        await CheckMessengerQuietAsync(other);
+    }
+
+    [Fact]
+    public async Task AWhisperUsesTheGameConnectionWhenTheTargetHasNoMessengerAndReportsAnOfflineTarget()
+    {
+        await using var server = await RunningServer.StartAsync(new GameServerOptions(), requireRegistration: false);
+        await using var senderGame = await server.ConnectAsync();
+        await using var targetGame = await server.ConnectAsync();
+        var senderLogin = await EnterMessengerLobbyAsync(senderGame, "Linh");
+        var targetLogin = await EnterMessengerLobbyAsync(targetGame, "Hanh", channelId: 2);
+        await using var sender = await BindMessengerAsync(server, senderLogin);
+
+        var sent = new ChatMsg(ChatType.WhisperTo, senderLogin.CharacterId, 0,
+            string.Empty, "Xin chào", "Linh", "Hanh");
+        await senderGame.SendAsync(new PcChatMsg(sent));
+        await CheckGameConnectionQuietAsync(senderGame);
+        await CheckGameConnectionQuietAsync(targetGame);
+
+        await sender.SendAsync(new PcChatMsg(sent));
+        Assert.Equal(new PcChatMsg(sent with { Type = ChatType.WhisperFrom, WhisperTargetName = string.Empty }),
+            await targetGame.ReceiveAsync(PcChatMsg.TryRead));
+        Assert.Equal(new PcChatMsg(sent), await sender.ReceiveAsync(PcChatMsg.TryRead));
+
+        await using var target = await BindMessengerAsync(server, targetLogin);
+        await targetGame.DisposeAsync();
+        Assert.True(await target.IsClosedByServerAsync());
+        await sender.SendAsync(new PcChatMsg(sent));
+        Assert.Equal(new PcChatError(ChatError.NoSuchUser), await sender.ReceiveAsync(PcChatError.TryRead));
+
+        var self = new PcChatMsg(sent with { WhisperTargetName = "Linh" });
+        await sender.SendAsync(self);
+        Assert.Equal(self, await sender.ReceiveAsync(PcChatMsg.TryRead));
+        await CheckMessengerQuietAsync(sender);
+    }
+
+    private static async Task CheckGameConnectionQuietAsync(LoopbackClient client)
+    {
+        await client.SendAsync(new PqGetChannelList());
+        await client.ReceiveAsync(PrGetChannelList.TryRead);
+    }
+
+    private static async Task CheckMessengerQuietAsync(LoopbackClient client)
+    {
+        await client.SendAsync(new PqBlockFriend(0, 0, false));
+        await client.ReceiveAsync(PrBlockFriend.TryRead);
+    }
+
+    private static async Task<LoopbackClient> BindMessengerAsync(RunningServer server, PqLoginAgent login)
+    {
+        var client = await server.ConnectMessengerAsync();
+        await client.SendAsync(login);
+        Assert.Equal(0, (await client.ReceiveAsync(PrLoginAgent.TryRead)).StatusCode);
+        return client;
+    }
+
+    private static async Task<PqLoginAgent> EnterMessengerLobbyAsync(
+        LoopbackClient client, string name, bool createCharacter = true, ushort channelId = 0, string? secondaryName = null)
+    {
+        string[] names = secondaryName is null ? [name] : [name, secondaryName];
         await client.SendAsync(new PqUserLogin(
-            [new LoginAccountInfo($"{name}@example.test", new Secret("digest"), 0, string.Empty)],
+            [.. names.Select(characterName => new LoginAccountInfo($"{characterName}@example.test", new Secret("digest"), 0, string.Empty))],
             new ConnectionAddress(0, 0), 0));
         var login = Assert.IsType<PrUserLoginSucceeded>(await client.ReceiveAsync(PrUserLogin.TryRead));
-        var character = createCharacter
-            ? await CreateMessengerCharacterAsync(client, name)
-            : Assert.Single(Assert.Single(login.Catalogs).Characters);
-        await client.SendAsync(new PqSelectCharacter([character.CharacterId]));
+        var characterIds = new uint[names.Length];
+        for (var slot = 0; slot < names.Length; slot++)
+        {
+            var character = createCharacter
+                ? await CreateMessengerCharacterAsync(client, (byte)slot, names[slot])
+                : Assert.Single(login.Catalogs[slot].Characters);
+            characterIds[slot] = character.CharacterId;
+        }
+
+        await client.SendAsync(new PqSelectCharacter(characterIds));
         await client.ReceiveAsync(PrSelectCharacter.TryRead);
+
+        if (channelId != 0)
+        {
+            await client.SendAsync(new PqChannelMoveTo(false, channelId, 0, 0));
+            Assert.Equal(ChannelMoveResult.Entered, (await client.ReceiveMoveAnswerAsync()).Answer.Result);
+        }
 
         await client.SendAsync(new PqLobbyEnter(0, 0xFF, 0xFFFFFFFF));
         Assert.Equal(LobbyEnterResult.Entered, (await client.ReceiveAsync(PrLobbyEnter.TryRead)).Result);
@@ -110,12 +214,12 @@ public sealed partial class GameListenerTests
         await client.ReceiveAsync(PcFriendFirst.TryRead);
         await client.ReceiveAsync(PcFriendList.TryRead);
 
-        return new PqLoginAgent(Assert.Single(login.Accounts).AccountId, character.CharacterId, login.LocalPlayerId, entry.ServerAddress with { Port = 0 });
+        return new PqLoginAgent(login.Accounts[0].AccountId, characterIds[0], login.LocalPlayerId, entry.ServerAddress with { Port = 0 });
     }
 
-    private static async Task<CharacterInfo> CreateMessengerCharacterAsync(LoopbackClient client, string name)
+    private static async Task<CharacterInfo> CreateMessengerCharacterAsync(LoopbackClient client, byte slot, string name)
     {
-        await client.SendAsync(new PqNewCharacter(0, name, new AppearanceSlot[AppearanceSlot.Count]));
+        await client.SendAsync(new PqNewCharacter(slot, name, new AppearanceSlot[AppearanceSlot.Count]));
         return Assert.Single((await client.ReceiveAsync(PrNewCharacter.TryRead)).Catalog!.Characters);
     }
 }

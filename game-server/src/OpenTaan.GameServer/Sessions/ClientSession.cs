@@ -3,6 +3,7 @@ using System.Buffers.Binary;
 using System.Net;
 using System.Threading.Channels;
 using OpenTaan.GameServer.Accounts;
+using OpenTaan.GameServer.Characters;
 using OpenTaan.Protocol;
 using OpenTaan.Protocol.Handshake;
 using OpenTaan.Transport;
@@ -43,6 +44,7 @@ public sealed partial class ClientSession
     private readonly Channel<ReadOnlyMemory<byte>> _outbound;
     private readonly CancellationTokenSource _closing = new();
     private SessionSeeds _seeds = new(OpenTaanCipher.PlaintextSeed);
+    private volatile CharacterSelection _selection = new([], []);
     private int _closeReason = NotClosed;
 
     /// <summary>Wraps an accepted connection. Nothing is sent until <see cref="RunAsync"/>.</summary>
@@ -89,27 +91,26 @@ public sealed partial class ClientSession
     internal bool IsClosing => Volatile.Read(ref _closeReason) != NotClosed;
 
     /// <summary>The characters this connection plays, one per account in slot order. Empty until selected.</summary>
-    public IReadOnlyList<uint> SelectedCharacterIds { get; private set; } = [];
+    public IReadOnlyList<uint> SelectedCharacterIds => _selection.Ids;
+
+    internal IReadOnlyList<(uint Id, string Name)> SelectedCharacterNames => _selection.Names;
 
     /// <summary>
     /// Records the characters this connection plays, replacing any earlier choice, as the
     /// client may choose again on the same connection.
     /// </summary>
-    public void SelectCharacters(IReadOnlyList<uint> characterIds)
+    public void SelectCharacters(IReadOnlyList<Character> characters)
     {
-        ArgumentNullException.ThrowIfNull(characterIds);
-        if (characterIds.Count != Accounts.Count)
+        ArgumentNullException.ThrowIfNull(characters);
+        if (characters.Count != Accounts.Count)
         {
-            throw new ArgumentException("A connection plays one character per account it logged in with.", nameof(characterIds));
+            throw new ArgumentException("A connection plays one character per account it logged in with.", nameof(characters));
         }
 
+        var characterIds = characters.Select(character => character.CharacterId).ToArray();
         if (!SelectedCharacterIds.SequenceEqual(characterIds))
         {
-            _services.Messenger.Withdraw(this);
-            var previous = SelectedCharacterIds;
-            SelectedCharacterIds = characterIds;
-            _services.SoulMates.Leave(this);
-            _services.Friends.Leave(this, previous);
+            ReplaceSelection(new CharacterSelection(characterIds, [.. characters.Select(character => (character.CharacterId, character.Name))]));
         }
     }
 
@@ -118,13 +119,20 @@ public sealed partial class ClientSession
     {
         if (SelectedCharacterIds.Contains(deletedCharacterId))
         {
-            _services.Messenger.Withdraw(this);
-            var previous = SelectedCharacterIds;
-            SelectedCharacterIds = [];
-            _services.SoulMates.Leave(this);
-            _services.Friends.Leave(this, previous);
+            ReplaceSelection(new CharacterSelection([], []));
         }
     }
+
+    private void ReplaceSelection(CharacterSelection selection)
+    {
+        _services.Messenger.Withdraw(this);
+        var previous = SelectedCharacterIds;
+        _selection = selection;
+        _services.SoulMates.Leave(this);
+        _services.Friends.Leave(this, previous);
+    }
+
+    private sealed record CharacterSelection(IReadOnlyList<uint> Ids, IReadOnlyList<(uint Id, string Name)> Names);
 
     private ILogger Logger => _services.Logger;
 
@@ -152,9 +160,15 @@ public sealed partial class ClientSession
     /// Queues <paramref name="packet"/> to be sent. Never blocks: a queue that is full
     /// means the client has stopped reading, and the connection is closed.
     /// </summary>
-    public void Send(IPacket packet)
+    public void Send(IPacket packet) => TrySend(packet);
+
+    internal bool TrySend(IPacket packet)
     {
         ArgumentNullException.ThrowIfNull(packet);
+        if (IsClosing)
+        {
+            return false;
+        }
 
         var body = new ArrayBufferWriter<byte>();
         packet.Write(body);
@@ -166,13 +180,16 @@ public sealed partial class ClientSession
             // packet that did it can still be named.
             LogOversized(Logger, Id, Describe(body.WrittenSpan), body.WrittenCount, TransportLimits.MaxEncryptedBody);
             Close(CloseReason.OversizedReply);
-            return;
+            return false;
         }
 
-        if (!_outbound.Writer.TryWrite(body.WrittenMemory))
+        if (_outbound.Writer.TryWrite(body.WrittenMemory))
         {
-            Close(CloseReason.SendQueueFull);
+            return true;
         }
+
+        Close(CloseReason.SendQueueFull);
+        return false;
     }
 
     /// <summary>Ends the connection. Only the first reason is kept; later calls do nothing.</summary>

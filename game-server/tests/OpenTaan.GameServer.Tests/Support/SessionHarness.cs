@@ -7,6 +7,7 @@ using OpenTaan.GameServer;
 using OpenTaan.GameServer.Accounts;
 using OpenTaan.GameServer.Channels;
 using OpenTaan.GameServer.Characters;
+using OpenTaan.GameServer.Chat;
 using OpenTaan.GameServer.Friends;
 using OpenTaan.GameServer.Lobby;
 using OpenTaan.GameServer.Matches;
@@ -205,6 +206,7 @@ internal static class SessionHarness
             NullLogger<RoomDirectory>.Instance);
 
         var names = new PacketNames();
+        var chat = new ChatHandlers(rooms, friends);
         var dispatcher = new PacketDispatcher(
             accounts,
             characters,
@@ -227,6 +229,7 @@ internal static class SessionHarness
                 NullLogger<LobbyHandlers>.Instance),
             new RoomHandlers(rooms, channels, characterStore, roomSettings, NullLogger<RoomHandlers>.Instance),
             new MatchHandlers(rooms, channels, roomSettings, NullLogger<MatchHandlers>.Instance),
+            chat,
             soulMates,
             names,
             Options.Create(options),
@@ -244,6 +247,7 @@ internal static class SessionHarness
             friends,
             friendActions,
             messenger,
+            chat,
             soulMates,
             NullLogger<ClientSession>.Instance);
     }

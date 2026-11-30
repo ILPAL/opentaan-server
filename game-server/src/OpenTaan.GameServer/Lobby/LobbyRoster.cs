@@ -2,6 +2,7 @@ using System.Buffers;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.Protocol;
+using OpenTaan.Protocol.Chat;
 using OpenTaan.Protocol.Lobby;
 using OpenTaan.Transport;
 
@@ -84,6 +85,19 @@ public sealed class LobbyRoster
         lock (_lock)
         {
             SendToLobbyLocked(channelId, packet);
+        }
+    }
+
+    /// <summary>Sends a chat line to everyone in the lobby holding the sender's character.</summary>
+    internal void TellChat(ClientSession sender, PcChatMsg packet)
+    {
+        lock (_lock)
+        {
+            if (_members.TryGetValue(sender, out var member)
+                && member.Characters.FirstOrDefault()?.CharacterId == packet.Message.SenderCharacterId)
+            {
+                SendToLobbyLocked(member.ChannelId, packet);
+            }
         }
     }
 

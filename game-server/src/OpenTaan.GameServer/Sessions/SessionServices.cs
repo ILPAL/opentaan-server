@@ -1,4 +1,5 @@
 using OpenTaan.GameServer.Channels;
+using OpenTaan.GameServer.Chat;
 using OpenTaan.GameServer.Friends;
 using OpenTaan.GameServer.Lobby;
 using OpenTaan.GameServer.Messenger;
@@ -26,6 +27,7 @@ public delegate HandshakeKeys HandshakeKeySource();
 /// <param name="Friends">The online characters and the friend lists open on their clients.</param>
 /// <param name="FriendActions">Requests received over the messenger connection.</param>
 /// <param name="Messenger">The messenger routes offered to live game clients.</param>
+/// <param name="Chat">General chat and whispers for live characters.</param>
 /// <param name="SoulMates">The soulmate panels and actions for live characters.</param>
 /// <param name="Logger">The sessions' logger.</param>
 public sealed record SessionServices(
@@ -40,5 +42,6 @@ public sealed record SessionServices(
     FriendSystem Friends,
     FriendHandlers FriendActions,
     MessengerRoutes Messenger,
+    ChatHandlers Chat,
     SoulMateSystem SoulMates,
     ILogger<ClientSession> Logger);
