@@ -18,8 +18,8 @@ public sealed class ChatHandlers(RoomDirectory rooms, FriendSystem friends)
         if (message.Type is ChatType.Lobby or ChatType.Room && CanRelay(message.Text) && selected.Count > 0)
         {
             var (characterId, name) = selected[0];
-            var chat = new ChatMsg(message.Type, characterId, 0, string.Empty, message.Text, name, string.Empty);
-            rooms.TellChat(session, new PcChatMsg(chat));
+            var line = new ChatMsg(message.Type, session.PlayerId, 0, string.Empty, message.Text, name, string.Empty);
+            rooms.TellChat(session, characterId, line);
         }
 
         return ValueTask.CompletedTask;
@@ -35,7 +35,10 @@ public sealed class ChatHandlers(RoomDirectory rooms, FriendSystem friends)
             return ValueTask.CompletedTask;
         }
 
-        var incoming = new ChatMsg(ChatType.WhisperFrom, characterId, 0, string.Empty, message.Text, selected[0].Name, string.Empty);
+        // A whisper is only ever delivered to another player's client: one to a character on
+        // the sender's own connection is shown by the echo alone. So only the echo carries
+        // the sender's login id.
+        var incoming = new ChatMsg(ChatType.WhisperFrom, primary.PublicPlayerId, 0, string.Empty, message.Text, selected[0].Name, string.Empty);
         var targetName = friends.DeliverWhisper(primary, characterId, message.WhisperTargetName.Trim(), new PcChatMsg(incoming));
         if (targetName is null)
         {
@@ -43,7 +46,12 @@ public sealed class ChatHandlers(RoomDirectory rooms, FriendSystem friends)
         }
         else
         {
-            reply(new PcChatMsg(incoming with { Type = ChatType.WhisperTo, WhisperTargetName = targetName }));
+            reply(new PcChatMsg(incoming with
+            {
+                Type = ChatType.WhisperTo,
+                SenderPlayerId = primary.PlayerId,
+                WhisperTargetName = targetName,
+            }));
         }
 
         return ValueTask.CompletedTask;

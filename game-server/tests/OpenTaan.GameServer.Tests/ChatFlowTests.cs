@@ -21,13 +21,13 @@ public sealed class ChatFlowTests
         await EnterLobbyAsync(otherChannel);
 
         var message = new string('à', ChatMsg.MaximumTextLength - 2) + "😀";
-        var submitted = new ChatMsg(ChatType.Lobby, listener.CharacterIds[0], uint.MaxValue, "GM", message, "Hanh", "Phong");
+        var submitted = new ChatMsg(ChatType.Lobby, listener.PlayerId, uint.MaxValue, "GM", message, "Hanh", "Phong");
         await sender.SendAsync(new PcChatMsg(submitted with { Type = ChatType.Room }));
         await sender.SendAsync(new PcChatMsg(submitted with { Text = message + "!" }));
         await sender.SendAsync(new PcChatMsg(submitted));
 
         var expected = new PcChatMsg(new ChatMsg(
-            ChatType.Lobby, sender.CharacterIds[0], 0, string.Empty, message, "Linh", string.Empty));
+            ChatType.Lobby, sender.PlayerId, 0, string.Empty, message, "Linh", string.Empty));
         await EveryoneToldAsync(expected, PcChatMsg.TryRead, sender, listener);
         await QuietAsync(sender, listener, otherChannel, inRoom);
     }
@@ -50,7 +50,7 @@ public sealed class ChatFlowTests
         await EnterLobbyAsync(inLobby);
 
         await host.SendAsync(new PcChatMsg(new ChatMsg(
-            ChatType.Lobby, host.CharacterIds[0], 0, string.Empty, "Cả đội sẵn sàng?", "Linh", string.Empty)));
+            ChatType.Lobby, host.PlayerId, 0, string.Empty, "Cả đội sẵn sàng?", "Linh", string.Empty)));
         await SendRoomChatAsync("Cả đội sẵn sàng?", host, guest);
         await QuietAsync(host, guest, otherRoom, inLobby);
 
@@ -68,7 +68,7 @@ public sealed class ChatFlowTests
     private static async Task SendRoomChatAsync(string text, Player host, Player guest)
     {
         var packet = new PcChatMsg(new ChatMsg(
-            ChatType.Room, host.CharacterIds[0], 0, string.Empty, text, host.Characters[0].Name, string.Empty));
+            ChatType.Room, host.PlayerId, 0, string.Empty, text, host.Characters[0].Name, string.Empty));
         await host.SendAsync(packet);
         await EveryoneToldAsync(packet, PcChatMsg.TryRead, host, guest);
     }

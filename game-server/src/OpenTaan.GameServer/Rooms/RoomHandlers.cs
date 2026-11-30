@@ -258,7 +258,7 @@ public sealed partial class RoomHandlers(
 
         var playing = await SelectedCharacters.ReadAsync(characters, session, cancellationToken).ConfigureAwait(false);
         return playing.Count == session.SelectedCharacterIds.Count
-            ? new RoomMember(session, session.PlayerId, channelId, playing)
+            ? new RoomMember(session, channelId, playing)
             : null;
     }
 
