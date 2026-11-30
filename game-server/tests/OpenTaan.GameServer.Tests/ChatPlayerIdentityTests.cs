@@ -34,18 +34,16 @@ public sealed partial class GameListenerTests
         var guestInit = await guest.ReceiveAsync(PcGameSessionInit.TryRead);
         var guestSlot = (await host.ReceiveAsync(PcGameSessionUpdateSlot.TryRead)).Slot;
 
-        // The client finds who is speaking in a room by the player ids its slots show.
         var hostShownToGuest = guestInit.Slots[0].Occupant!.PlayerId;
-        var guestShownToHost = guestSlot.Occupant!.PlayerId;
         Assert.Equal(hostShownToGuest, hostToldInLobby);
 
         await host.SendAsync(Line(ChatType.Room, hostLogin.PlayerId, "Linh", "Sẵn sàng chưa?"));
-        Assert.Equal(hostInit.Slots[0].Occupant!.PlayerId, await SenderIdAsync(host));
-        Assert.Equal(hostShownToGuest, await SenderIdAsync(guest));
+        await SpeakerShownAsync(host, hostInit.Slots[0]);
+        await SpeakerShownAsync(guest, guestInit.Slots[0]);
 
         await guest.SendAsync(Line(ChatType.Room, guestLogin.PlayerId, "Hanh", "Rồi!"));
-        Assert.Equal(guestInit.Slots[guestSlot.SlotIndex].Occupant!.PlayerId, await SenderIdAsync(guest));
-        Assert.Equal(guestShownToHost, await SenderIdAsync(host));
+        await SpeakerShownAsync(guest, guestInit.Slots[guestSlot.SlotIndex]);
+        await SpeakerShownAsync(host, guestSlot);
 
         await hostMessenger.SendAsync(new PcChatMsg(new ChatMsg(
             ChatType.WhisperTo, hostLogin.PlayerId, 0, string.Empty, "Bí mật nhé", "Linh", "Hanh")));
@@ -58,4 +56,12 @@ public sealed partial class GameListenerTests
 
     private static async Task<uint> SenderIdAsync(LoopbackClient client) =>
         (await client.ReceiveAsync(PcChatMsg.TryRead)).Message.SenderPlayerId;
+
+    // The client shows a room line only from a player in its slots, and puts its bubble over
+    // the slot of the character the line names.
+    private static async Task SpeakerShownAsync(LoopbackClient client, GameSlotInfo slot)
+    {
+        var line = (await client.ReceiveAsync(PcChatMsg.TryRead)).Message;
+        Assert.Equal((slot.Occupant!.PlayerId, slot.Occupant.CharacterId), (line.SenderPlayerId, line.SenderCharacterId));
+    }
 }
