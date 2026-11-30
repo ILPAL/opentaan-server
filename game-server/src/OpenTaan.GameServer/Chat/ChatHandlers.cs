@@ -15,7 +15,7 @@ public sealed class ChatHandlers(RoomDirectory rooms, FriendSystem friends)
     {
         var message = packet.Message;
         var selected = session.SelectedCharacterNames;
-        if (message.Type is ChatType.Lobby or ChatType.Room && CanRelay(message.Text) && selected.Count > 0)
+        if (message.Type is ChatType.Lobby or ChatType.Room or ChatType.Team && CanRelay(message.Text) && selected.Count > 0)
         {
             var (characterId, name) = selected[0];
             var line = new ChatMsg(message.Type, session.PlayerId, characterId, string.Empty, message.Text, name, string.Empty);

@@ -122,6 +122,16 @@ internal sealed class Room
     public IReadOnlyList<RoomMember> Members() =>
         [.. _seats.OfType<TakenSlot>().Select(seat => seat.Member).DistinctBy(member => member.Session)];
 
+    /// <summary>The connections with characters on team <paramref name="team"/>, each once, in the order of the first slot each holds there.</summary>
+    public IReadOnlyList<RoomMember> MembersOn(byte team) =>
+    [
+        .. Enumerable.Range(0, _seats.Length)
+            .Where(slot => Seating.TeamOf(slot) == team)
+            .Select(slot => _seats[slot]?.Member)
+            .OfType<RoomMember>()
+            .DistinctBy(member => member.Session),
+    ];
+
     /// <summary>What each slot holds, by index.</summary>
     public IReadOnlyList<SlotUse> Uses() => [.. Enumerable.Range(0, _seats.Length).Select(UseOf)];
 
