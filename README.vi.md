@@ -51,7 +51,7 @@ flowchart LR
 
 | Đường dẫn | Nội dung |
 |---|---|
-| [`game-server/`](game-server) | Giải pháp .NET 10: tầng truyền tải, máy chủ, kiểm thử kiến trúc |
+| [`game-server/`](game-server) | Giải pháp .NET 10: tầng truyền tải, bộ mã hóa gói tin, máy chủ trò chơi cùng phần lưu trữ PostgreSQL, và các bài kiểm thử |
 | [`admin-server/`](admin-server) | Hệ thống quản trị Spring Boot 4, sinh ra từ hợp đồng OpenAPI |
 | [`contracts/`](contracts) | Những gì mọi bản cài đặt cùng tuân theo, bắt đầu từ API quản trị |
 | [`database/`](database) | Các migration Flyway; nơi duy nhất định nghĩa bảng |

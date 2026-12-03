@@ -45,7 +45,7 @@ flowchart LR
 
 | Path | What it is |
 |---|---|
-| [`game-server/`](game-server) | .NET 10 solution: transport, host, architecture tests |
+| [`game-server/`](game-server) | .NET 10 solution: transport, protocol codecs, the game server with its PostgreSQL storage, and their tests |
 | [`admin-server/`](admin-server) | Spring Boot 4 back office, generated from the OpenAPI contract |
 | [`contracts/`](contracts) | What every implementation agrees on, starting with the admin API |
 | [`database/`](database) | Flyway migrations; the only place tables are defined |
