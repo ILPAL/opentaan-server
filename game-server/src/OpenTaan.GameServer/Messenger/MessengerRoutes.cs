@@ -72,19 +72,51 @@ public sealed class MessengerRoutes
         }
     }
 
-    internal ClientSession? TryBind(PqLoginAgent login, IPAddress peer, MessengerConnection connection)
+    /// <summary>
+    /// Links a messenger's login to the live game connection it names, or says why it cannot.
+    /// </summary>
+    /// <param name="login">The first packet the messenger sent.</param>
+    /// <param name="peer">The address the messenger came from.</param>
+    /// <param name="connection">The messenger, kept as the game connection's while it is linked.</param>
+    /// <param name="primary">The game connection, when linked; otherwise null.</param>
+    internal MessengerBinding Bind(PqLoginAgent login, IPAddress peer, MessengerConnection connection, out ClientSession? primary)
     {
+        primary = null;
         lock (_lock)
         {
-            if (_endpoints is null || !_advertised.TryGetValue(login.AccountId, out var offer) || offer.Child is not null
-                || offer.Session.IsClosing || offer.CharacterId != login.CharacterId || offer.Session.PlayerId != login.PlayerId
-                || !offer.Peer.Equals(peer))
+            if (_endpoints is null)
             {
-                return null;
+                return MessengerBinding.Closed;
+            }
+
+            if (!_advertised.TryGetValue(login.AccountId, out var offer) || offer.Session.IsClosing)
+            {
+                return MessengerBinding.NoGameConnection;
+            }
+
+            if (offer.Child is not null)
+            {
+                return MessengerBinding.AlreadyAttached;
+            }
+
+            if (offer.CharacterId != login.CharacterId)
+            {
+                return MessengerBinding.OtherCharacter;
+            }
+
+            if (offer.Session.PlayerId != login.PlayerId)
+            {
+                return MessengerBinding.WrongPlayerId;
+            }
+
+            if (!offer.Peer.Equals(peer))
+            {
+                return MessengerBinding.OtherAddress;
             }
 
             offer.Child = connection;
-            return offer.Session;
+            primary = offer.Session;
+            return MessengerBinding.Bound;
         }
     }
 

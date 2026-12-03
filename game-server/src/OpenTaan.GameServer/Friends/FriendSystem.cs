@@ -148,7 +148,7 @@ public sealed class FriendSystem
                 FriendOutcome.AlreadyFriends => AddFriendResult.AlreadyFriends,
                 FriendOutcome.Self => AddFriendResult.SelfAdd,
                 FriendOutcome.Full => AddFriendResult.ListFull,
-                _ => AddFriendResult.TargetNotFound,
+                _ => AddFriendResult.Failed,
             };
             reply(new PrAddFriend(result, DescribeLocked(change.Owner)));
         }

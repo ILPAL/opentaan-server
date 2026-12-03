@@ -5,15 +5,18 @@ using OpenTaan.Protocol.Friends;
 namespace OpenTaan.GameServer.Friends;
 
 /// <summary>Applies requests from a messenger connection already bound to the game session.</summary>
-public sealed class FriendHandlers(IFriendStore store, FriendSystem friends) : IDisposable
+public sealed partial class FriendHandlers(IFriendStore store, FriendSystem friends, ILogger<FriendHandlers> logger) : IDisposable
 {
     // Keep committed changes and their notifications in order with lobby and agent snapshots.
     private readonly SemaphoreSlim _operations = new(1, 1);
 
+    // The client sends no other friend request until this one is answered, and only an
+    // answer or a restart ends that wait: so every request is answered, as failed if need be.
     internal ValueTask AddAsync(ClientSession primary, uint characterId, PqAddFriend request,
         Action<IPacket> reply, CancellationToken cancellationToken) =>
         ChangeAsync(primary, characterId, () => store.RequestAsync(characterId, request.FriendName, cancellationToken),
-            change => friends.ReportRequest(primary, characterId, change, reply), cancellationToken);
+            change => friends.ReportRequest(primary, characterId, change, reply), cancellationToken,
+            failed: () => reply(new PrAddFriend(AddFriendResult.Failed, FriendInfo.Empty)));
 
     internal ValueTask AdmitAsync(ClientSession primary, uint characterId, PrAdmitAddFriend request,
         Action<IPacket> reply, CancellationToken cancellationToken) =>
@@ -56,16 +59,34 @@ public sealed class FriendHandlers(IFriendStore store, FriendSystem friends) : I
         }
     }
 
+    // Given a failure answer, a request that cannot be carried out gets it. Without one, it
+    // goes unanswered when the connection shows another list, and a failing store closes the
+    // messenger; the client waits on no answer to these, and opens its messenger again.
     private async ValueTask ChangeAsync(ClientSession primary, uint characterId, Func<ValueTask<FriendChange>> commit,
-        Action<FriendChange> report, CancellationToken cancellationToken)
+        Action<FriendChange> report, CancellationToken cancellationToken, Action? failed = null)
     {
         await _operations.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (FriendSystem.OwnsPanel(primary, characterId))
+            if (!FriendSystem.OwnsPanel(primary, characterId))
             {
-                report(await commit().ConfigureAwait(false));
+                failed?.Invoke();
+                return;
             }
+
+            FriendChange change;
+            try
+            {
+                change = await commit().ConfigureAwait(false);
+            }
+            catch (Exception exception) when (failed is not null && !cancellationToken.IsCancellationRequested)
+            {
+                LogFailed(logger, exception, primary.Id);
+                failed();
+                return;
+            }
+
+            report(change);
         }
         finally
         {
@@ -75,4 +96,7 @@ public sealed class FriendHandlers(IFriendStore store, FriendSystem friends) : I
 
     /// <inheritdoc/>
     public void Dispose() => _operations.Dispose();
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Connection {ConnectionId}'s friend request could not be kept; it was answered as failed")]
+    private static partial void LogFailed(ILogger logger, Exception exception, long connectionId);
 }
