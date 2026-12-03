@@ -1,5 +1,7 @@
 using System.Net;
 using OpenTaan.GameServer;
+using OpenTaan.GameServer.Friends;
+using OpenTaan.GameServer.Messenger;
 using OpenTaan.Protocol;
 using OpenTaan.Protocol.Accounts;
 using OpenTaan.Protocol.Agents;
@@ -205,6 +207,92 @@ public sealed partial class GameListenerTests
         await CheckMessengerQuietAsync(sender);
     }
 
+    [Theory]
+    [InlineData(MessengerBinding.NoGameConnection)]
+    [InlineData(MessengerBinding.OtherCharacter)]
+    [InlineData(MessengerBinding.WrongPlayerId)]
+    [InlineData(MessengerBinding.OtherAddress)]
+    public async Task AMessengerLoginThatMatchesNoGameConnectionIsRefusedForItsReason(MessengerBinding reason)
+    {
+        await using var server = await RunningServer.StartAsync(new GameServerOptions(), requireRegistration: false);
+        await using var game = await server.ConnectAsync();
+        var login = await EnterMessengerLobbyAsync(game, "Linh");
+        var (sent, from) = reason switch
+        {
+            MessengerBinding.NoGameConnection => (login with { AccountId = login.AccountId + 1u }, IPAddress.Loopback),
+            MessengerBinding.OtherCharacter => (login with { CharacterId = login.CharacterId + 1u }, IPAddress.Loopback),
+            MessengerBinding.WrongPlayerId => (login with { PlayerId = login.PlayerId ^ 1u }, IPAddress.Loopback),
+            _ => (login, IPAddress.Parse("198.51.100.9")),
+        };
+        using var messenger = NewMessengerConnection(server);
+
+        Assert.Equal(reason, server.Services.Messenger.Bind(sent, from, messenger, out var refused));
+        Assert.Null(refused);
+
+        // A refusal leaves the game connection free for its own messenger.
+        Assert.Equal(MessengerBinding.Bound, server.Services.Messenger.Bind(login, IPAddress.Loopback, messenger, out var primary));
+        Assert.NotNull(primary);
+    }
+
+    [Fact]
+    public async Task ASecondMessengerAndOneAfterTheServerStopsOfferingItAreRefusedForTheirReasons()
+    {
+        await using var server = await RunningServer.StartAsync(new GameServerOptions(), requireRegistration: false);
+        await using var game = await server.ConnectAsync();
+        var login = await EnterMessengerLobbyAsync(game, "Linh");
+        using var first = NewMessengerConnection(server);
+        using var second = NewMessengerConnection(server);
+
+        Assert.Equal(MessengerBinding.Bound, server.Services.Messenger.Bind(login, IPAddress.Loopback, first, out _));
+        Assert.Equal(MessengerBinding.AlreadyAttached, server.Services.Messenger.Bind(login, IPAddress.Loopback, second, out _));
+
+        server.Services.Messenger.StopAdvertising();
+        Assert.Equal(MessengerBinding.Closed, server.Services.Messenger.Bind(login, IPAddress.Loopback, second, out _));
+    }
+
+    [Fact]
+    public async Task AFriendRequestTheStoreCannotKeepIsAnsweredAsFailedAndTheMessengerStaysOpen()
+    {
+        await using var server = await RunningServer.StartAsync(
+            new GameServerOptions(), requireRegistration: false, friendStore: new UnchangeableFriendStore());
+        await using var game = await server.ConnectAsync();
+        await using var messenger = await BindMessengerAsync(server, await EnterMessengerLobbyAsync(game, "Linh"));
+
+        // The client sends no other friend request until this one is answered.
+        await messenger.SendAsync(new PqAddFriend("Hanh"));
+        Assert.Equal(new PrAddFriend(AddFriendResult.Failed, FriendInfo.Empty), await messenger.ReceiveAsync(PrAddFriend.TryRead));
+        await messenger.SendAsync(new PqAddFriend("Hanh"));
+        Assert.Equal(AddFriendResult.Failed, (await messenger.ReceiveAsync(PrAddFriend.TryRead)).Result);
+    }
+
+    [Theory]
+    [InlineData(nameof(PrAdmitAddFriend))]
+    [InlineData(nameof(PqDelFriend))]
+    [InlineData(nameof(PqBlockFriend))]
+    public async Task AnyOtherFriendRequestTheStoreCannotKeepClosesOnlyTheMessenger(string request)
+    {
+        await using var server = await RunningServer.StartAsync(
+            new GameServerOptions(), requireRegistration: false, friendStore: new UnchangeableFriendStore());
+        await using var game = await server.ConnectAsync();
+        await using var messenger = await BindMessengerAsync(server, await EnterMessengerLobbyAsync(game, "Linh"));
+
+        // The client waits for no answer to these, and opens its messenger again within a minute.
+        await messenger.SendAsync(request switch
+        {
+            nameof(PrAdmitAddFriend) => new PrAdmitAddFriend(true, 7, "Hanh"),
+            nameof(PqDelFriend) => new PqDelFriend(7, 7),
+            _ => new PqBlockFriend(7, 7, true),
+        });
+
+        Assert.True(await messenger.IsClosedByServerAsync());
+        await CheckGameConnectionQuietAsync(game);
+    }
+
+    // Stands in for a messenger's socket, for a test that links logins through MessengerRoutes itself.
+    private static MessengerConnection NewMessengerConnection(RunningServer server) =>
+        new(Stream.Null, server.Services.Options, server.Services.Messenger, server.Services.FriendActions,
+            server.Services.Chat, server.Services.SoulMates, server.Services.Logger);
+
     private static async Task CheckGameConnectionQuietAsync(LoopbackClient client)
     {
         await client.SendAsync(new PqGetChannelList());
@@ -272,6 +360,31 @@ public sealed partial class GameListenerTests
         await client.ReceiveAsync(PcFriendList.TryRead);
 
         return new PqLoginAgent(login.Accounts[0].AccountId, characterIds[0], login.LocalPlayerId, entry.ServerAddress with { Port = 0 });
+    }
+
+    /// <summary>A friend store that lists every friend list as empty and keeps no change, as with its database down.</summary>
+    private sealed class UnchangeableFriendStore : IFriendStore
+    {
+        public ValueTask<IReadOnlyList<FriendRecord>> ListAsync(uint ownerCharacterId, CancellationToken cancellationToken) =>
+            ValueTask.FromResult<IReadOnlyList<FriendRecord>>([]);
+
+        public ValueTask<FriendChange> RequestAsync(uint ownerCharacterId, string targetName, CancellationToken cancellationToken) =>
+            Unavailable();
+
+        public ValueTask<FriendChange> AdmitAsync(
+            uint ownerCharacterId, uint requesterCharacterId, string requesterName, bool accept, CancellationToken cancellationToken) =>
+            Unavailable();
+
+        public ValueTask<FriendChange> DeleteAsync(
+            uint ownerCharacterId, uint targetCharacterId, uint recordId, CancellationToken cancellationToken) =>
+            Unavailable();
+
+        public ValueTask<FriendChange> SetBlockedAsync(
+            uint ownerCharacterId, uint targetCharacterId, uint recordId, bool blocked, CancellationToken cancellationToken) =>
+            Unavailable();
+
+        private static ValueTask<FriendChange> Unavailable() =>
+            ValueTask.FromException<FriendChange>(new InvalidOperationException("The friend store keeps no change."));
     }
 
     private static async Task<CharacterInfo> CreateMessengerCharacterAsync(LoopbackClient client, byte slot, string name)

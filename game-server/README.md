@@ -154,10 +154,14 @@ the address and port the player's own game connection arrived at, which that
 client can reach again. The stock client opens a second TCP connection there and
 sends `PqLoginAgent` in a plaintext frame. The server links it to the live game
 connection using the account, selected character, private player id from login,
-and peer address. One messenger can be attached per game connection. Closing
-the game connection closes its messenger. Friend requests, accept or decline,
-delete, block, and unblock go through the messenger. The game connection carries
-the initial friend roster and subsequent presence updates.
+and peer address. The client ignores the answer and tries again a minute later, so
+the server logs each refused login with its reason. One messenger can be attached
+per game connection. Closing the game connection closes its messenger. Friend
+requests, accept or decline, delete, block, and unblock go through the messenger.
+The client sends no other friend request until one is answered, and only an answer
+or a restart ends that wait, so every friend request is answered, as failed when
+it cannot be carried out. The game connection carries the initial friend roster
+and subsequent presence updates.
 
 Soulmate invitations, replies and removal also use `messenger`. Each character
 can have two soulmates. Invitations expire after two minutes and both sides of

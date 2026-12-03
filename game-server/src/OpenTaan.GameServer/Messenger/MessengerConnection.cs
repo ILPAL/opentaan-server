@@ -17,13 +17,14 @@ using OpenTaan.Transport;
 namespace OpenTaan.GameServer.Messenger;
 
 // Unlike the game connection, the stock messenger sends first and uses plaintext frames.
-internal sealed class MessengerConnection(
+internal sealed partial class MessengerConnection(
     Stream stream,
     GameServerOptions options,
     MessengerRoutes routes,
     FriendHandlers handlers,
     ChatHandlers chat,
-    SoulMateSystem soulMates) : IDisposable
+    SoulMateSystem soulMates,
+    ILogger logger) : IDisposable
 {
     private static readonly TimeSpan Lookahead = TimeSpan.FromMilliseconds(750);
     private static readonly TimeSpan LoginTimeout = TimeSpan.FromSeconds(3);
@@ -58,7 +59,7 @@ internal sealed class MessengerConnection(
         if (received != 0)
         {
             using var messenger = new MessengerConnection(stream, services.Options, services.Messenger,
-                services.FriendActions, services.Chat, services.SoulMates);
+                services.FriendActions, services.Chat, services.SoulMates, services.Logger);
             await messenger.RunAsync(header, received, peer, stopping).ConfigureAwait(false);
         }
 
@@ -90,18 +91,27 @@ internal sealed class MessengerConnection(
             using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
             {
                 timeout.CancelAfter(LoginTimeout);
-                login = await ReadLoginAsync(header, received, timeout.Token).ConfigureAwait(false);
+                login = await ReadLoginAsync(header, received, timeout.Token, cancellationToken).ConfigureAwait(false);
                 if (login is null)
                 {
+                    LogNoLogin(logger, peer);
                     return;
                 }
 
-                primary = routes.TryBind(login, peer, this);
+                // The client ignores the answer and tries again a minute later, so a refusal
+                // is seen nowhere but here.
+                var binding = routes.Bind(login, peer, this, out primary);
                 if (primary is null)
                 {
+                    LogRefused(logger, peer, login.AccountId, binding);
+
                     // Keep the connection charged against the listener's per-address limit
                     // for a short time to bound guesses at a live login's private id.
                     await Task.Delay(RefusalDelay, timeout.Token).ConfigureAwait(false);
+                }
+                else
+                {
+                    LogAttached(logger, primary.Id, peer);
                 }
 
                 await WriteAsync(new PrLoginAgent(primary is null ? (byte)1 : (byte)0, 0), timeout.Token).ConfigureAwait(false);
@@ -136,15 +146,28 @@ internal sealed class MessengerConnection(
         }
     }
 
-    private async ValueTask<PqLoginAgent?> ReadLoginAsync(byte[] header, int received, CancellationToken cancellationToken)
+    // Null when the connection sends something else first, closes, or sends nothing before the deadline.
+    private async ValueTask<PqLoginAgent?> ReadLoginAsync(
+        byte[] header, int received, CancellationToken deadline, CancellationToken connection)
     {
-        var body = await ReadBodyAsync(header, received, cancellationToken).ConfigureAwait(false);
-        while (RegistryId(body) == PqKeepAlive.RegistryId)
+        try
         {
-            body = await ReadBodyAsync(header, 0, cancellationToken).ConfigureAwait(false);
-        }
+            var body = await ReadBodyAsync(header, received, deadline).ConfigureAwait(false);
+            while (RegistryId(body) == PqKeepAlive.RegistryId)
+            {
+                body = await ReadBodyAsync(header, 0, deadline).ConfigureAwait(false);
+            }
 
-        return PqLoginAgent.TryRead(body).Packet;
+            return PqLoginAgent.TryRead(body).Packet;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+        catch (OperationCanceledException) when (!connection.IsCancellationRequested)
+        {
+            return null;
+        }
     }
 
     private async Task ReadLoopAsync(ClientSession primary, uint characterId, byte[] header, CancellationToken cancellationToken)
@@ -250,4 +273,13 @@ internal sealed class MessengerConnection(
         Close();
         _closing.Dispose();
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Connection {ConnectionId}'s messenger attached from {Peer}")]
+    private static partial void LogAttached(ILogger logger, long connectionId, IPAddress peer);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Refused a messenger login from {Peer} for account {AccountId}: {Binding}")]
+    private static partial void LogRefused(ILogger logger, IPAddress peer, uint accountId, MessengerBinding binding);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Closed a connection from {Peer} that sent no messenger login")]
+    private static partial void LogNoLogin(ILogger logger, IPAddress peer);
 }

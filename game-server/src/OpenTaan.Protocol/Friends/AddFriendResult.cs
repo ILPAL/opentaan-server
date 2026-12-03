@@ -9,5 +9,10 @@ public enum AddFriendResult : byte
     SelfAdd = 3,
     Rejected = 4,
     ListFull = 5,
-    TargetNotFound = 6,
+
+    /// <summary>
+    /// The client's one message that the friend could not be added: for a name no character
+    /// has, and for a request that could not be carried out.
+    /// </summary>
+    Failed = 6,
 }

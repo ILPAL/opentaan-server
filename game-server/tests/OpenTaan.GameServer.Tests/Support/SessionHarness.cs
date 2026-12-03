@@ -170,7 +170,7 @@ internal static class SessionHarness
         characterStore ??= memoryCharacters;
         friendStore ??= new InMemoryFriendStore(memoryCharacters);
         var friends = new FriendSystem();
-        var friendActions = new FriendHandlers(friendStore, friends);
+        var friendActions = new FriendHandlers(friendStore, friends, NullLogger<FriendHandlers>.Instance);
         var messenger = new MessengerRoutes();
         var soulMates = new SoulMateSystem(soulMateStore ?? new InMemorySoulMateStore(memoryCharacters, time), friends);
         var rewards = Options.Create(rewardOptions ?? ShippedRewardOptions());
