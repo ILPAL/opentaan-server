@@ -1,5 +1,7 @@
 # OpenTaan
 
+**English** | [Tiếng Việt](README.vi.md)
+
 [![game-server](https://github.com/thedoctor2001/opentaan-server/actions/workflows/game-server.yml/badge.svg)](https://github.com/thedoctor2001/opentaan-server/actions/workflows/game-server.yml)
 [![admin-server](https://github.com/thedoctor2001/opentaan-server/actions/workflows/admin-server.yml/badge.svg)](https://github.com/thedoctor2001/opentaan-server/actions/workflows/admin-server.yml)
 [![stack](https://github.com/thedoctor2001/opentaan-server/actions/workflows/stack.yml/badge.svg)](https://github.com/thedoctor2001/opentaan-server/actions/workflows/stack.yml)
@@ -8,6 +10,11 @@
 An open server for the TAAN online game client: a .NET game server that speaks
 the client's binary TCP protocol, and a Spring Boot back office that lets
 operators look after accounts and the in-game economy.
+
+> Read the [legal notice](#legal-notice) before you use or host this code. You
+> must follow the intellectual property and copyright law that applies to you, in
+> Vietnam that of the Socialist Republic of Vietnam, and you are responsible for
+> what you use.
 
 Two problems shape the design:
 
@@ -144,11 +151,41 @@ checked, with what those checks caught, is in
 
 The full plan, what is done and what comes next: [docs/roadmap.md](docs/roadmap.md).
 
-## Notice
+## Legal notice
 
-This repository contains no files from the game client: no executables, assets or
-data files. Running the game server against a client requires your own copy of
-it. OpenTaan is an independent project and is not affiliated with or endorsed by
-the game's publisher.
+OpenTaan is licensed under the [GNU General Public License v3.0](LICENSE). This
+notice adds no term to that licence: it says who is responsible for what is done
+with the code. The [Vietnamese notice](README.vi.md#thông-báo-pháp-lý) has the
+same meaning.
 
-Licensed under the [GNU General Public License v3.0](LICENSE).
+- **You are responsible for how you use it.** Anyone who uses, changes, hosts or
+  distributes this code is solely responsible for complying with every law that
+  applies to them, including copyright and other intellectual property law,
+  trademark law and the rules for providing online services. Hosting a server
+  that other people play on may need permission from whoever holds the rights to
+  the game, and in some countries a licence to provide online game services.
+- **In Vietnam,** this means the laws of the Socialist Republic of Vietnam, among
+  them:
+  - the Law on Intellectual Property, No. 50/2005/QH11, amended in 2009, 2019 and
+    2022, and most recently by Law No. 131/2025/QH15, in force since 1 April 2026;
+  - Decree No. 147/2024/ND-CP on the management, provision and use of Internet
+    services and online information, which governs online game services, with
+    any decree that amends or replaces it.
+
+  Users answer to the law for what they use and how they use it.
+- **No game client files.** This repository contains no files from the game
+  client: no executables, assets or data files, in their original form or
+  converted (see [ADR 0010](docs/adr/0010-no-game-client-files.md)). Running the
+  game server against a client requires your own, lawfully obtained copy. Do not
+  redistribute the client or any of its files.
+- **Not affiliated.** OpenTaan is an independent project. It is not affiliated
+  with, endorsed by or sponsored by the game's publisher or any other rights
+  holder. "TAAN" and related names and marks belong to their owners, and are used
+  here only to say which client the server works with.
+- **No warranty.** The code is provided "as is", without warranty of any kind,
+  and its authors are not liable for any damage or claim arising from its use,
+  as sections 15 and 16 of the licence state.
+- **Not legal advice.** Nothing here is legal advice. If you are unsure whether
+  what you plan to do is lawful, ask a lawyer.
+- **Rights holders.** If you hold rights in the game and have a concern about this
+  repository, please open an issue.
