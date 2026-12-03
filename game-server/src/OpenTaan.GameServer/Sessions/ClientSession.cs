@@ -48,13 +48,14 @@ public sealed partial class ClientSession
     private int _closeReason = NotClosed;
 
     /// <summary>Wraps an accepted connection. Nothing is sent until <see cref="RunAsync"/>.</summary>
-    public ClientSession(long id, EndPoint? remoteEndPoint, Stream stream, SessionServices services)
+    public ClientSession(long id, EndPoint? remoteEndPoint, EndPoint? localEndPoint, Stream stream, SessionServices services)
     {
         ArgumentNullException.ThrowIfNull(stream);
         ArgumentNullException.ThrowIfNull(services);
 
         Id = id;
         RemoteEndPoint = remoteEndPoint;
+        LocalEndPoint = localEndPoint;
         _stream = stream;
         _services = services;
         _outbound = Channel.CreateBounded<ReadOnlyMemory<byte>>(new BoundedChannelOptions(services.Options.SendQueueCapacity)
@@ -69,6 +70,9 @@ public sealed partial class ClientSession
 
     /// <summary>Where the connection came from.</summary>
     public EndPoint? RemoteEndPoint { get; }
+
+    /// <summary>The address and port of this server the connection arrived at: what its client dialed.</summary>
+    public EndPoint? LocalEndPoint { get; }
 
     /// <summary>The accounts this connection logged in with, one per slot. Empty before login.</summary>
     public IReadOnlyList<Account> Accounts { get; private set; } = [];

@@ -43,6 +43,29 @@ public sealed class AdvertisedAddressTests
     }
 
     [Fact]
+    public void AConnectionIsToldTheAddressAndPortItArrivedAt()
+    {
+        var reached = AdvertisedAddress.Reached(new IPEndPoint(IPAddress.Parse("198.51.100.26"), 2180));
+
+        Assert.Equal(new AdvertisedAddress(IPAddress.Parse("198.51.100.26"), 2180, AddressSource.Reached), reached);
+    }
+
+    [Fact]
+    public void AnIPv4AddressThatArrivedOnAnIPv6SocketIsToldAsIPv4()
+    {
+        var reached = AdvertisedAddress.Reached(new IPEndPoint(IPAddress.Parse("::ffff:198.51.100.26"), 2180));
+
+        Assert.Equal(new AdvertisedAddress(IPAddress.Parse("198.51.100.26"), 2180, AddressSource.Reached), reached);
+    }
+
+    [Fact]
+    public void AnIPv6AddressCannotBeToldToTheClient()
+    {
+        Assert.Null(AdvertisedAddress.Reached(new IPEndPoint(IPAddress.IPv6Loopback, 2180)));
+        Assert.Null(AdvertisedAddress.Reached(null));
+    }
+
+    [Fact]
     public void TheWorkedOutAddressIsAnIPv4AddressSomethingCanReach()
     {
         var detected = AdvertisedAddress.DetectOutbound();

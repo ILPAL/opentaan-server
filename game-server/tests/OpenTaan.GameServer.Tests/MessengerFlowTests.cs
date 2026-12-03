@@ -1,3 +1,4 @@
+using System.Net;
 using OpenTaan.GameServer;
 using OpenTaan.Protocol;
 using OpenTaan.Protocol.Accounts;
@@ -12,6 +13,43 @@ namespace OpenTaan.Tests.GameServer;
 
 public sealed partial class GameListenerTests
 {
+    // 127.0.0.1, its bytes in network order read as a little-endian value, as the client carries it.
+    private const uint Loopback = 0x0100007F;
+
+    [Fact]
+    public async Task WithNoAddressConfiguredTheMessengerIsOfferedWhereTheGameConnectionArrived()
+    {
+        // Bound to every address, the server works out one that no client here can reach
+        // (TEST-NET-2), as a host's LAN address is for a player who reached it over a VPN.
+        // The client is told the address it dialed instead, which it can reach again.
+        await using var server = await RunningServer.StartAsync(
+            new GameServerOptions(),
+            requireRegistration: false,
+            bindAddress: IPAddress.Any,
+            detectAddress: () => IPAddress.Parse("198.51.100.20"));
+        await using var game = await server.ConnectAsync();
+        var login = await EnterMessengerLobbyAsync(game, "Linh");
+
+        await using var messenger = await BindMessengerAsync(server, login);
+        await messenger.SendAsync(new PqAddFriend("Linh"));
+        Assert.Equal(AddFriendResult.SelfAdd, (await messenger.ReceiveAsync(PrAddFriend.TryRead)).Result);
+    }
+
+    [Fact]
+    public async Task AConfiguredPublicAddressIsWhereEveryClientIsToldTheMessengerIs()
+    {
+        // Behind a router or in a container the address the outside reaches is on no
+        // interface here, so a configured one stands, whatever address a connection arrived at.
+        var channels = SessionHarness.ShippedChannelOptions();
+        channels.Server.PublicAddress = "203.0.113.7";
+        channels.Server.PublicPort = 2190;
+        await using var server = await RunningServer.StartAsync(new GameServerOptions(), requireRegistration: false, channelOptions: channels);
+        await using var game = await server.ConnectAsync();
+
+        // 203 = 0xCB, 0 = 0x00, 113 = 0x71, 7 = 0x07: the first byte is the lowest.
+        await EnterMessengerLobbyAsync(game, "Linh", messengerAt: new ConnectionAddress(0x077100CB, 2190));
+    }
+
     [Fact]
     public async Task MessengerFromTheSameAddressOnlyBindsTheNamedGameLogin()
     {
@@ -187,8 +225,18 @@ public sealed partial class GameListenerTests
         return client;
     }
 
+    /// <summary>
+    /// Logs in, enters a lobby and returns the login the client's messenger sends, once the
+    /// messenger is offered at <paramref name="messengerAt"/>: by default 127.0.0.1 at the
+    /// port the game connection dialed, the address that connection reached.
+    /// </summary>
     private static async Task<PqLoginAgent> EnterMessengerLobbyAsync(
-        LoopbackClient client, string name, bool createCharacter = true, ushort channelId = 0, string? secondaryName = null)
+        LoopbackClient client,
+        string name,
+        bool createCharacter = true,
+        ushort channelId = 0,
+        string? secondaryName = null,
+        ConnectionAddress? messengerAt = null)
     {
         string[] names = secondaryName is null ? [name] : [name, secondaryName];
         await client.SendAsync(new PqUserLogin(
@@ -219,8 +267,7 @@ public sealed partial class GameListenerTests
         await client.ReceiveAsync(PcLobbyInitUserList.TryRead);
         var entry = Assert.Single((await client.ReceiveAsync(PcGameAgentList.TryRead)).Entries);
         Assert.Equal("messenger", entry.Name);
-        Assert.Equal(0x0100007Fu, entry.ServerAddress.Address);
-        Assert.NotEqual(0, entry.ServerAddress.Port);
+        Assert.Equal(messengerAt ?? new ConnectionAddress(Loopback, (ushort)client.ServerEndPoint.Port), entry.ServerAddress);
         await client.ReceiveAsync(PcFriendFirst.TryRead);
         await client.ReceiveAsync(PcFriendList.TryRead);
 

@@ -148,9 +148,11 @@ connection closes. A client that vanishes without closing, after a power cut
 say, holds its account until the idle timeout (three minutes by default) closes
 its connection.
 
-On lobby entry the server advertises `messenger` at the same public address and
-port as the game. The stock client opens a second TCP connection and sends
-`PqLoginAgent` in a plaintext frame. The server links it to the live game
+On lobby entry the server advertises `messenger`. Its address and port are
+`Channels:Server:PublicAddress` and its port when that is set. Otherwise they are
+the address and port the player's own game connection arrived at, which that
+client can reach again. The stock client opens a second TCP connection there and
+sends `PqLoginAgent` in a plaintext frame. The server links it to the live game
 connection using the account, selected character, private player id from login,
 and peer address. One messenger can be attached per game connection. Closing
 the game connection closes its messenger. Friend requests, accept or decline,
@@ -720,8 +722,27 @@ dotnet run --project src/OpenTaan.GameServer
 From the repository root, the project is `game-server/src/OpenTaan.GameServer`.
 The server is up when it logs `Listening for game clients on 0.0.0.0:2180`. Just
 before that it logs the address it gives clients for the channels, for example
-`Clients are told the channels are at 192.168.1.20:2180 (Detected)`. Point the
-client at that address. Stop the server with Ctrl+C.
+`Clients are told the channels are at 192.168.1.20:2180 (Detected)`, and where they
+are told the messenger is. Point the client at any address of this machine it can
+reach: this machine's own, the local network's, or a VPN's. Stop the server with Ctrl+C.
+
+### Hosting over a VPN
+
+Players who reach the host over a VPN, such as Radmin VPN, dial the host's
+address on that network (Radmin VPN's are `26.x.x.x`). Leave
+`Channels:Server:PublicAddress` unset. Each player is then told that the messenger
+is at the address their own game connection arrived at. Friends, whispers and
+soulmates go through the messenger. Players over the VPN, on the host's local
+network and on the host itself can all use them at the same time.
+
+Set `Channels:Server:PublicAddress`, and `PublicPort` when it differs, only when
+clients reach the server through a router's port forward, a container or a cloud
+provider's public address. The address they dial is then on no network interface
+of this machine. Every client is told the configured address instead.
+
+The client opens the messenger at the address it is told and reports no error when
+it cannot. A friend request then goes nowhere, and the client sends no other
+friend request until it is restarted.
 
 `dotnet run` picks up `Properties/launchSettings.json`, which sets
 `DOTNET_ENVIRONMENT=Development` and with it `appsettings.Development.json`.
@@ -767,7 +788,7 @@ dotnet run --project src/OpenTaan.GameServer -- --GameServer:Port=2181 --PlayTim
 | `Characters:Start` | gold and counters `0` | What a new character starts with. Every character starts at level 1 with no experience, its bar that of the table of levels. |
 | `Accounts:Start:Cash` | `0` | The cash a new account starts with. |
 | `Channels:Server:Name`, `Channels:Server:Type` | `Alpha`, `1` | The group the channels are listed under. The client uses the type only to pick the group it shows first, by level. |
-| `Channels:Server:PublicAddress`, `Channels:Server:PublicPort` | none, `GameServer:Port` | The IPv4 address and port the client is told the channels are at; see above for what is used when none is set. |
+| `Channels:Server:PublicAddress`, `Channels:Server:PublicPort` | none, `GameServer:Port` | The IPv4 address and port the client is told the channels and the messenger are at. With no address set, the channels use the one worked out at start-up and the messenger each connection's own; see above. |
 | `Channels:List` | `Channel 1` to `Channel 5`, room for 100 each | Each channel's `Id`, `Name`, `Capacity`, and optionally `Disabled` and `Mode` (`6`, ordinary; arena modes are not served yet). |
 | `PlayTime:AllowedSeconds` | none | How long a player may play, in seconds, as the client is told on entering a channel; none means no limit. Must be above 0: with no time allowed, the client quits at every lobby. |
 | `Rooms:MaxPerChannel` | `500` | Rooms one channel may hold at once; a request to create one more is refused. |

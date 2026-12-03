@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using OpenTaan.GameServer;
+using OpenTaan.GameServer.Channels;
 using OpenTaan.Protocol.Characters;
 
 namespace OpenTaan.Tests.GameServer;
@@ -62,18 +63,30 @@ public sealed partial class GameListenerTests
             _endPoint = endPoint;
         }
 
-        public static async Task<RunningServer> StartAsync(GameServerOptions options, bool requireRegistration = true)
+        public static async Task<RunningServer> StartAsync(
+            GameServerOptions options,
+            bool requireRegistration = true,
+            IPAddress? bindAddress = null,
+            ChannelOptions? channelOptions = null,
+            Func<IPAddress>? detectAddress = null)
         {
-            options.BindAddress = IPAddress.Loopback.ToString();
+            options.BindAddress = (bindAddress ?? IPAddress.Loopback).ToString();
             options.Port = 0;
 
             var listener = new GameListener(
                 Options.Create(options),
-                SessionHarness.Services(options: options, requireRegistration: requireRegistration),
+                SessionHarness.Services(
+                    options: options,
+                    requireRegistration: requireRegistration,
+                    channelOptions: channelOptions,
+                    detectAddress: detectAddress),
                 NullLogger<GameListener>.Instance);
 
             await listener.StartAsync(CancellationToken.None);
-            return new RunningServer(listener, await listener.BoundEndPoint.WaitAsync(TimeSpan.FromSeconds(10)));
+            var bound = await listener.BoundEndPoint.WaitAsync(TimeSpan.FromSeconds(10));
+
+            // Bound to the loopback address or to every address, the listener answers there.
+            return new RunningServer(listener, new IPEndPoint(IPAddress.Loopback, bound.Port));
         }
 
         public async Task<Socket> ConnectSocketAsync()

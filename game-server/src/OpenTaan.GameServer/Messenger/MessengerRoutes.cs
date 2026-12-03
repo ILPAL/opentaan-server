@@ -1,5 +1,6 @@
 using System.Net;
 using System.Security.Cryptography;
+using OpenTaan.GameServer.Channels;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.Protocol.Accounts;
 using OpenTaan.Protocol.Agents;
@@ -11,13 +12,17 @@ public sealed class MessengerRoutes
 {
     private readonly Lock _lock = new();
     private readonly Dictionary<uint, Advertisement> _advertised = [];
-    private ConnectionAddress? _endpoint;
+    private Endpoints? _endpoints;
 
-    internal void Open(ConnectionAddress endpoint)
+    /// <summary>
+    /// Starts offering the messenger: at <paramref name="configured"/> when an address is
+    /// configured, otherwise at the address each game connection arrived at.
+    /// </summary>
+    internal void Open(ConnectionAddress? configured)
     {
         lock (_lock)
         {
-            _endpoint = endpoint;
+            _endpoints = new Endpoints(configured);
         }
     }
 
@@ -25,7 +30,7 @@ public sealed class MessengerRoutes
     {
         lock (_lock)
         {
-            _endpoint = null;
+            _endpoints = null;
         }
     }
 
@@ -35,7 +40,7 @@ public sealed class MessengerRoutes
     {
         lock (_lock)
         {
-            return _endpoint is not null ? (uint)RandomNumberGenerator.GetInt32(0x40000000, int.MaxValue) : publicPlayerId;
+            return _endpoints is not null ? (uint)RandomNumberGenerator.GetInt32(0x40000000, int.MaxValue) : publicPlayerId;
         }
     }
 
@@ -43,7 +48,7 @@ public sealed class MessengerRoutes
     {
         lock (_lock)
         {
-            if (_endpoint is not { } endpoint || primary.IsClosing || primary.RemoteEndPoint is not IPEndPoint peer)
+            if (_endpoints?.For(primary) is not { } endpoint || primary.IsClosing || primary.RemoteEndPoint is not IPEndPoint peer)
             {
                 return null;
             }
@@ -63,7 +68,7 @@ public sealed class MessengerRoutes
     {
         lock (_lock)
         {
-            return _endpoint is not null && _advertised.Values.Any(offer => offer.Peer.Equals(peer));
+            return _endpoints is not null && _advertised.Values.Any(offer => offer.Peer.Equals(peer));
         }
     }
 
@@ -71,7 +76,7 @@ public sealed class MessengerRoutes
     {
         lock (_lock)
         {
-            if (_endpoint is null || !_advertised.TryGetValue(login.AccountId, out var offer) || offer.Child is not null
+            if (_endpoints is null || !_advertised.TryGetValue(login.AccountId, out var offer) || offer.Child is not null
                 || offer.Session.IsClosing || offer.CharacterId != login.CharacterId || offer.Session.PlayerId != login.PlayerId
                 || !offer.Peer.Equals(peer))
             {
@@ -113,6 +118,16 @@ public sealed class MessengerRoutes
         }
 
         child?.Close();
+    }
+
+    // The client opens its messenger wherever it is told, so it must be told an address it
+    // can reach. Only the configured one is known to be reachable from behind a router or a
+    // container. Without one, the address the client's own game connection arrived at is:
+    // over a VPN, on a local network or on this machine alike.
+    private sealed record Endpoints(ConnectionAddress? Configured)
+    {
+        public ConnectionAddress? For(ClientSession primary) =>
+            Configured ?? AdvertisedAddress.Reached(primary.LocalEndPoint)?.ToWire();
     }
 
     private sealed record Advertisement(ClientSession Session, uint CharacterId, IPAddress Peer)

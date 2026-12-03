@@ -88,5 +88,5 @@ public sealed class LoggedInAccountsTests
         Assert.All(results.Where(holder => holder is not null), holder => Assert.Same(winner, holder));
     }
 
-    private static ClientSession NewSession(long id) => new(id, null, Stream.Null, Services);
+    private static ClientSession NewSession(long id) => new(id, null, null, Stream.Null, Services);
 }

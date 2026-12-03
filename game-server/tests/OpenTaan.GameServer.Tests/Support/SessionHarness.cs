@@ -163,7 +163,8 @@ internal static class SessionHarness
         RewardOptions? rewardOptions = null,
         MatchPayouts? payouts = null,
         IFriendStore? friendStore = null,
-        ISoulMateStore? soulMateStore = null)
+        ISoulMateStore? soulMateStore = null,
+        Func<IPAddress>? detectAddress = null)
     {
         var memoryCharacters = characterStore as InMemoryCharacterStore ?? new InMemoryCharacterStore();
         characterStore ??= memoryCharacters;
@@ -191,7 +192,7 @@ internal static class SessionHarness
             channelOptions.Server.PublicAddress,
             options.BindAddress,
             (ushort)(channelOptions.Server.PublicPort ?? options.Port),
-            () => IPAddress.Loopback);
+            detectAddress ?? (() => IPAddress.Loopback));
         var channels = new ChannelDirectory(channelOptions, address);
         var lobbies = new LobbyRoster();
         var roomSettings = Options.Create(roomOptions ?? ShippedRoomOptions());
@@ -277,7 +278,8 @@ internal static class SessionHarness
         listener.Stop();
 
         Stream stream = new NetworkStream(serverSocket, ownsSocket: true);
-        var session = new ClientSession(Interlocked.Increment(ref _nextId), serverSocket.RemoteEndPoint, wrap?.Invoke(stream) ?? stream, services);
+        var session = new ClientSession(
+            Interlocked.Increment(ref _nextId), serverSocket.RemoteEndPoint, serverSocket.LocalEndPoint, wrap?.Invoke(stream) ?? stream, services);
         var closed = Task.Run(() => session.RunAsync(stopping), CancellationToken.None);
 
         var client = await LoopbackClient.AttachAsync(clientSocket);
