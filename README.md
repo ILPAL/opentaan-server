@@ -2,10 +2,10 @@
 
 **English** | [Tiếng Việt](README.vi.md)
 
-[![game-server](https://github.com/thedoctor2001/opentaan-server/actions/workflows/game-server.yml/badge.svg)](https://github.com/thedoctor2001/opentaan-server/actions/workflows/game-server.yml)
-[![admin-server](https://github.com/thedoctor2001/opentaan-server/actions/workflows/admin-server.yml/badge.svg)](https://github.com/thedoctor2001/opentaan-server/actions/workflows/admin-server.yml)
-[![stack](https://github.com/thedoctor2001/opentaan-server/actions/workflows/stack.yml/badge.svg)](https://github.com/thedoctor2001/opentaan-server/actions/workflows/stack.yml)
-[![security](https://github.com/thedoctor2001/opentaan-server/actions/workflows/security.yml/badge.svg)](https://github.com/thedoctor2001/opentaan-server/actions/workflows/security.yml)
+[![game-server](https://github.com/ILPAL/opentaan-server/actions/workflows/game-server.yml/badge.svg)](https://github.com/ILPAL/opentaan-server/actions/workflows/game-server.yml)
+[![admin-server](https://github.com/ILPAL/opentaan-server/actions/workflows/admin-server.yml/badge.svg)](https://github.com/ILPAL/opentaan-server/actions/workflows/admin-server.yml)
+[![stack](https://github.com/ILPAL/opentaan-server/actions/workflows/stack.yml/badge.svg)](https://github.com/ILPAL/opentaan-server/actions/workflows/stack.yml)
+[![security](https://github.com/ILPAL/opentaan-server/actions/workflows/security.yml/badge.svg)](https://github.com/ILPAL/opentaan-server/actions/workflows/security.yml)
 
 An open server for the TAAN online game client: a .NET game server that speaks
 the client's binary TCP protocol, and a Spring Boot back office that lets
@@ -39,13 +39,13 @@ flowchart LR
     admin -. "token signing keys" .-> keycloak
     admin --> db[("PostgreSQL 18")]
     flyway["Flyway"] -- "applies database/migrations" --> db
-    game -. "planned" .-> db
+    game --> db
     admin -. "control channel (planned)<br/>kick, mute" .-> game
 ```
 
 | Path | What it is |
 |---|---|
-| [`game-server/`](game-server) | .NET 10 solution: transport, host, architecture tests |
+| [`game-server/`](game-server) | .NET 10 solution: transport, protocol codecs, the game server with its PostgreSQL storage, and their tests |
 | [`admin-server/`](admin-server) | Spring Boot 4 back office, generated from the OpenAPI contract |
 | [`contracts/`](contracts) | What every implementation agrees on, starting with the admin API |
 | [`database/`](database) | Flyway migrations; the only place tables are defined |

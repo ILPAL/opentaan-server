@@ -2,10 +2,10 @@
 
 [English](README.md) | **Tiếng Việt**
 
-[![game-server](https://github.com/thedoctor2001/opentaan-server/actions/workflows/game-server.yml/badge.svg)](https://github.com/thedoctor2001/opentaan-server/actions/workflows/game-server.yml)
-[![admin-server](https://github.com/thedoctor2001/opentaan-server/actions/workflows/admin-server.yml/badge.svg)](https://github.com/thedoctor2001/opentaan-server/actions/workflows/admin-server.yml)
-[![stack](https://github.com/thedoctor2001/opentaan-server/actions/workflows/stack.yml/badge.svg)](https://github.com/thedoctor2001/opentaan-server/actions/workflows/stack.yml)
-[![security](https://github.com/thedoctor2001/opentaan-server/actions/workflows/security.yml/badge.svg)](https://github.com/thedoctor2001/opentaan-server/actions/workflows/security.yml)
+[![game-server](https://github.com/ILPAL/opentaan-server/actions/workflows/game-server.yml/badge.svg)](https://github.com/ILPAL/opentaan-server/actions/workflows/game-server.yml)
+[![admin-server](https://github.com/ILPAL/opentaan-server/actions/workflows/admin-server.yml/badge.svg)](https://github.com/ILPAL/opentaan-server/actions/workflows/admin-server.yml)
+[![stack](https://github.com/ILPAL/opentaan-server/actions/workflows/stack.yml/badge.svg)](https://github.com/ILPAL/opentaan-server/actions/workflows/stack.yml)
+[![security](https://github.com/ILPAL/opentaan-server/actions/workflows/security.yml/badge.svg)](https://github.com/ILPAL/opentaan-server/actions/workflows/security.yml)
 
 Máy chủ mở cho phần mềm khách (client) của trò chơi trực tuyến TAAN: một máy chủ
 trò chơi viết bằng .NET, giao tiếp bằng giao thức TCP nhị phân của phần mềm khách,
@@ -45,13 +45,13 @@ flowchart LR
     admin -. "token signing keys" .-> keycloak
     admin --> db[("PostgreSQL 18")]
     flyway["Flyway"] -- "applies database/migrations" --> db
-    game -. "planned" .-> db
+    game --> db
     admin -. "control channel (planned)<br/>kick, mute" .-> game
 ```
 
 | Đường dẫn | Nội dung |
 |---|---|
-| [`game-server/`](game-server) | Giải pháp .NET 10: tầng truyền tải, máy chủ, kiểm thử kiến trúc |
+| [`game-server/`](game-server) | Giải pháp .NET 10: tầng truyền tải, bộ mã hóa gói tin, máy chủ trò chơi cùng phần lưu trữ PostgreSQL, và các bài kiểm thử |
 | [`admin-server/`](admin-server) | Hệ thống quản trị Spring Boot 4, sinh ra từ hợp đồng OpenAPI |
 | [`contracts/`](contracts) | Những gì mọi bản cài đặt cùng tuân theo, bắt đầu từ API quản trị |
 | [`database/`](database) | Các migration Flyway; nơi duy nhất định nghĩa bảng |
