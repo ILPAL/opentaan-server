@@ -732,12 +732,12 @@ reach: this machine's own, the local network's, or a VPN's. Stop the server with
 
 ### Hosting over a VPN
 
-Players who reach the host over a VPN, such as Radmin VPN, dial the host's
-address on that network (Radmin VPN's are `26.x.x.x`). Leave
-`Channels:Server:PublicAddress` unset. Each player is then told that the messenger
-is at the address their own game connection arrived at. Friends, whispers and
-soulmates go through the messenger. Players over the VPN, on the host's local
-network and on the host itself can all use them at the same time.
+Players who reach the host over a VPN, whatever its software, dial the host's
+address on that network. Leave `Channels:Server:PublicAddress` unset. Each player
+is then told that the messenger is at the address their own game connection
+arrived at. Friends, whispers and soulmates go through the messenger. Players over
+the VPN, on the host's local network and on the host itself can all use them at
+the same time.
 
 Set `Channels:Server:PublicAddress`, and `PublicPort` when it differs, only when
 clients reach the server through a router's port forward, a container or a cloud
