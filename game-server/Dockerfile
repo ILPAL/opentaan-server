@@ -19,9 +19,10 @@ RUN dotnet publish src/OpenTaan.GameServer/OpenTaan.GameServer.csproj \
 FROM mcr.microsoft.com/dotnet/runtime:10.0 AS runtime
 
 # The base image can lag behind Ubuntu's security fixes; take the patched apt
-# rather than wait for the next upstream rebuild.
+# and glibc rather than wait for the next upstream rebuild.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends --only-upgrade apt libapt-pkg6.0t64 \
+ && apt-get install -y --no-install-recommends --only-upgrade \
+      apt libapt-pkg6.0t64 libc6 libc-bin \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
