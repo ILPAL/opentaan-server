@@ -37,6 +37,13 @@ public sealed partial class FriendHandlers(IFriendStore store, FriendSystem frie
             change => reply(new PrBlockFriend(change.Outcome == FriendOutcome.BlockChanged ? (byte)0 : (byte)1,
                 request.CharacterId, request.Block)), cancellationToken);
 
+    // Kept in memory only, so it waits on no store operation.
+    internal ValueTask ChangeStateAsync(ClientSession primary, uint characterId, PqMyStateChange request)
+    {
+        friends.ChangeState(primary, characterId, request.Hide);
+        return ValueTask.CompletedTask;
+    }
+
     internal ValueTask AttachAsync(ClientSession primary, uint characterId, Func<IPacket, bool> send,
         CancellationToken cancellationToken) =>
         WithRosterAsync(characterId, records => friends.Attach(primary, characterId, send, records), cancellationToken);

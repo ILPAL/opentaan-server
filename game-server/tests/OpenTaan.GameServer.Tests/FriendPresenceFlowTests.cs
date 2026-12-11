@@ -2,6 +2,7 @@ using OpenTaan.GameServer.Accounts;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Friends;
 using OpenTaan.GameServer.Sessions;
+using OpenTaan.Protocol.Characters;
 using OpenTaan.Protocol.Friends;
 using OpenTaan.Protocol.Lobby;
 using static OpenTaan.Tests.GameServer.Playing;
@@ -79,6 +80,89 @@ public sealed class FriendPresenceFlowTests
         await QuietAsync(owner, pending);
     }
 
+    [Fact]
+    public async Task HidingShowsEveryCharacterOfTheLoginOfflineToItsFriendsUntilItIsShownAgain()
+    {
+        var (services, friends) = ServicesWithFriends();
+        await using var owner = await ArriveAsync(services, 1, "Kimi");
+        await using var third = await ArriveAsync(services, 2, "Hoang");
+        await using var hider = await ArriveAsync(services, 3, "Rồng", "Linh");
+        var (firstId, secondId) = (hider.CharacterIds[0], hider.CharacterIds[1]);
+        await BefriendAsync(friends, owner.Characters[0], hider.Characters[0]);
+        await BefriendAsync(friends, third.Characters[0], hider.Characters[1]);
+        await EnterWithFriendsAsync(hider);
+        await EnterWithFriendsAsync(owner);
+        Assert.Equal(new PcFriendState(Assert.Single(owner.CharacterIds), true, "Lobby"), await hider.ReceiveAsync(PcFriendState.TryRead));
+        Assert.Contains(await EnterWithFriendsAsync(third), row => row.CharacterId == secondId && row.IsOnline);
+
+        services.Friends.ChangeState(hider.Connection.Session, firstId, hide: true);
+        Assert.Equal(new PrMyStateChange(true), await hider.ReceiveAsync(PrMyStateChange.TryRead));
+        Assert.Equal(new PcFriendState(firstId, false, string.Empty), await owner.ReceiveAsync(PcFriendState.TryRead));
+        Assert.Equal(new PcFriendState(secondId, false, string.Empty), await third.ReceiveAsync(PcFriendState.TryRead));
+
+        // Asked again, it is answered again, and its friends already see it offline.
+        services.Friends.ChangeState(hider.Connection.Session, firstId, hide: true);
+        Assert.Equal(new PrMyStateChange(true), await hider.ReceiveAsync(PrMyStateChange.TryRead));
+
+        await CreatedAsync(hider);
+        await hider.SendAsync(new PqLobbyLeave());
+        await hider.ReceiveAsync(PrLobbyLeave.TryRead);
+        await QuietAsync(owner, third);
+
+        services.Friends.ChangeState(hider.Connection.Session, firstId, hide: false);
+        Assert.Equal(new PrMyStateChange(false), await hider.ReceiveAsync(PrMyStateChange.TryRead));
+        Assert.Equal(new PcFriendState(firstId, true, "Room"), await owner.ReceiveAsync(PcFriendState.TryRead));
+        Assert.Equal(new PcFriendState(secondId, true, "Room"), await third.ReceiveAsync(PcFriendState.TryRead));
+        await QuietAsync(owner, third, hider);
+    }
+
+    [Fact]
+    public async Task AHiddenPlayerIsListedOfflineAndIsToldItIsStillHiddenWheneverItsOwnListStartsOver()
+    {
+        var (services, friends) = ServicesWithFriends();
+        await using var owner = await ArriveAsync(services, 1, "Kimi");
+        await using var hider = await ArriveAsync(services, 2, "Rồng");
+        await BefriendAsync(friends, owner, hider);
+        await EnterWithFriendsAsync(hider);
+
+        services.Friends.ChangeState(hider.Connection.Session, Assert.Single(hider.CharacterIds), hide: true);
+        Assert.Equal(new PrMyStateChange(true), await hider.ReceiveAsync(PrMyStateChange.TryRead));
+
+        var row = Assert.Single(await EnterWithFriendsAsync(owner));
+        Assert.False(row.IsOnline);
+        Assert.Empty(row.Location);
+        Assert.Equal(new PcFriendState(Assert.Single(owner.CharacterIds), true, "Lobby"), await hider.ReceiveAsync(PcFriendState.TryRead));
+
+        // The client shows its player as visible whenever its list starts over.
+        Assert.True(Assert.Single(await EnterWithFriendsAsync(hider, hidden: true)).IsOnline);
+        await QuietAsync(owner, hider);
+    }
+
+    [Fact]
+    public async Task AHiddenPlayerWhoLeavesTellsItsFriendsNothingMore()
+    {
+        var (services, friends) = ServicesWithFriends();
+        await using var owner = await ArriveAsync(services, 1, "Kimi");
+        await using var hider = await ArriveAsync(services, 2, "Rồng");
+        var hiderId = Assert.Single(hider.CharacterIds);
+        await BefriendAsync(friends, owner, hider);
+        await EnterWithFriendsAsync(hider);
+        await EnterWithFriendsAsync(owner);
+        await hider.ReceiveAsync(PcFriendState.TryRead);
+
+        // Only the login showing that character's list can hide it.
+        services.Friends.ChangeState(owner.Connection.Session, hiderId, hide: true);
+        await QuietAsync(owner, hider);
+
+        services.Friends.ChangeState(hider.Connection.Session, hiderId, hide: true);
+        Assert.Equal(new PrMyStateChange(true), await hider.ReceiveAsync(PrMyStateChange.TryRead));
+        Assert.Equal(new PcFriendState(hiderId, false, string.Empty), await owner.ReceiveAsync(PcFriendState.TryRead));
+
+        await hider.DisposeAsync();
+        await hider.Connection.ClosedReason();
+        await QuietAsync(owner);
+    }
+
     private static (SessionServices Services, IFriendStore Friends) ServicesWithFriends()
     {
         var characters = new InMemoryCharacterStore();
@@ -91,15 +175,16 @@ public sealed class FriendPresenceFlowTests
         return (services, friends);
     }
 
-    private static async Task BefriendAsync(IFriendStore friends, Player requester, Player recipient)
+    private static Task BefriendAsync(IFriendStore friends, Player requester, Player recipient) =>
+        BefriendAsync(friends, Assert.Single(requester.Characters), Assert.Single(recipient.Characters));
+
+    private static async Task BefriendAsync(IFriendStore friends, CharacterInfo source, CharacterInfo target)
     {
-        var source = Assert.Single(requester.Characters);
-        var target = Assert.Single(recipient.Characters);
         Assert.Equal(FriendOutcome.Requested, (await friends.RequestAsync(source.CharacterId, target.Name, Cancel)).Outcome);
         Assert.Equal(FriendOutcome.Confirmed, (await friends.AdmitAsync(target.CharacterId, source.CharacterId, source.Name, true, Cancel)).Outcome);
     }
 
-    private static async Task<IReadOnlyList<FriendInfo>> EnterWithFriendsAsync(Player player)
+    private static async Task<IReadOnlyList<FriendInfo>> EnterWithFriendsAsync(Player player, bool hidden = false)
     {
         await player.SendAsync(new PqLobbyEnter(FromChannelMove: 0, ArenaTeamMode: 0xFF, ArenaTeamKey: 0xFFFFFFFF));
         Assert.Equal(LobbyEnterResult.Entered, (await player.ReceiveAsync<PrLobbyEnter>(PrLobbyEnter.TryRead)).Result);
@@ -110,6 +195,11 @@ public sealed class FriendPresenceFlowTests
         foreach (var row in friends.Where(row => row.IsOnline && row.Status is FriendStatus.Normal or FriendStatus.Blocked))
         {
             Assert.Equal(new PcFriendState(row.CharacterId, true, row.Location), await player.ReceiveAsync<PcFriendState>(PcFriendState.TryRead));
+        }
+
+        if (hidden)
+        {
+            Assert.Equal(new PrMyStateChange(true), await player.ReceiveAsync(PrMyStateChange.TryRead));
         }
 
         return friends;

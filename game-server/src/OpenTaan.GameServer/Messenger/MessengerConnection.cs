@@ -195,6 +195,8 @@ internal sealed partial class MessengerConnection(
                 handlers.DeleteAsync(primary, characterId, Read(PqDelFriend.TryRead(body)), Reply, cancellationToken),
             var id when id == PqBlockFriend.RegistryId =>
                 handlers.BlockAsync(primary, characterId, Read(PqBlockFriend.TryRead(body)), Reply, cancellationToken),
+            var id when id == PqMyStateChange.RegistryId =>
+                handlers.ChangeStateAsync(primary, characterId, Read(PqMyStateChange.TryRead(body))),
             var id when id == PqSoulMateAddSoulMate.RegistryId =>
                 soulMates.InviteAsync(primary, characterId, Read(PqSoulMateAddSoulMate.TryRead(body)), Reply, cancellationToken),
             var id when id == PrSoulMateRequestedAddSoulMate.RegistryId =>

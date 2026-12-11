@@ -72,6 +72,22 @@ public sealed class FriendCodecTests
         Check(new PrBlockFriend(0, CharacterId, true), blocked, PrBlockFriend.TryRead);
     }
 
+    [Fact]
+    public void StateChangeAndItsReplyCarryOneByteSetWhileHidden()
+    {
+        byte[] hide = [.. Encoded.UInt32(0x2DF305CE), 1];
+        byte[] show = [.. Encoded.UInt32(0x2DF305CE), 0];
+        byte[] hidden = [.. Encoded.UInt32(0x2E0105CF), 1];
+        byte[] shown = [.. Encoded.UInt32(0x2E0105CF), 0];
+
+        Check(new PqMyStateChange(true), hide, PqMyStateChange.TryRead);
+        Check(new PqMyStateChange(false), show, PqMyStateChange.TryRead);
+        Check(new PrMyStateChange(true), hidden, PrMyStateChange.TryRead);
+        Check(new PrMyStateChange(false), shown, PrMyStateChange.TryRead);
+        Assert.Equal(PacketError.UnexpectedValue, PqMyStateChange.TryRead([.. Encoded.UInt32(0x2DF305CE), 2]).Error);
+        Assert.Equal(PacketError.TrailingBytes, PrMyStateChange.TryRead([.. hidden, 0]).Error);
+    }
+
     private static FriendInfo Friend(bool isOnline) =>
         new(RecordId, CharacterId, "Rồng", "Orchid", isOnline, FriendStatus.Blocked, GroupId, "Lobby", true, 21);
 
