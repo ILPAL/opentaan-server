@@ -2,16 +2,11 @@ using System.Buffers;
 using System.Buffers.Binary;
 using System.Net;
 using System.Threading.Channels;
-using OpenTaan.GameServer.Chat;
 using OpenTaan.GameServer.Friends;
 using OpenTaan.GameServer.Sessions;
-using OpenTaan.GameServer.SoulMates;
 using OpenTaan.Protocol;
 using OpenTaan.Protocol.Agents;
-using OpenTaan.Protocol.Chat;
 using OpenTaan.Protocol.Connection;
-using OpenTaan.Protocol.Friends;
-using OpenTaan.Protocol.SoulMates;
 using OpenTaan.Transport;
 
 namespace OpenTaan.GameServer.Messenger;
@@ -22,8 +17,7 @@ internal sealed partial class MessengerConnection(
     GameServerOptions options,
     MessengerRoutes routes,
     FriendHandlers handlers,
-    ChatHandlers chat,
-    SoulMateSystem soulMates,
+    MessengerDispatcher dispatcher,
     ILogger logger) : IDisposable
 {
     private static readonly TimeSpan Lookahead = TimeSpan.FromMilliseconds(750);
@@ -59,7 +53,7 @@ internal sealed partial class MessengerConnection(
         if (received != 0)
         {
             using var messenger = new MessengerConnection(stream, services.Options, services.Messenger,
-                services.FriendActions, services.Chat, services.SoulMates, services.Logger);
+                services.FriendActions, services.MessengerDispatcher, services.Logger);
             await messenger.RunAsync(header, received, peer, stopping).ConfigureAwait(false);
         }
 
@@ -178,34 +172,9 @@ internal sealed partial class MessengerConnection(
             idle.CancelAfter(options.IdleTimeout);
             var body = await ReadBodyAsync(header, 0, idle.Token).ConfigureAwait(false);
             idle.CancelAfter(Timeout.InfiniteTimeSpan);
-            await DispatchAsync(primary, characterId, body, cancellationToken).ConfigureAwait(false);
+            await dispatcher.DispatchAsync(primary, characterId, body, Reply, cancellationToken).ConfigureAwait(false);
         }
     }
-
-    private ValueTask DispatchAsync(ClientSession primary, uint characterId, byte[] body, CancellationToken cancellationToken) =>
-        RegistryId(body) switch
-        {
-            var id when id == PcChatMsg.RegistryId =>
-                chat.WhisperAsync(primary, characterId, Read(PcChatMsg.TryRead(body)), Reply),
-            var id when id == PqAddFriend.RegistryId =>
-                handlers.AddAsync(primary, characterId, Read(PqAddFriend.TryRead(body)), Reply, cancellationToken),
-            var id when id == PrAdmitAddFriend.RegistryId =>
-                handlers.AdmitAsync(primary, characterId, Read(PrAdmitAddFriend.TryRead(body)), Reply, cancellationToken),
-            var id when id == PqDelFriend.RegistryId =>
-                handlers.DeleteAsync(primary, characterId, Read(PqDelFriend.TryRead(body)), Reply, cancellationToken),
-            var id when id == PqBlockFriend.RegistryId =>
-                handlers.BlockAsync(primary, characterId, Read(PqBlockFriend.TryRead(body)), Reply, cancellationToken),
-            var id when id == PqMyStateChange.RegistryId =>
-                handlers.ChangeStateAsync(primary, characterId, Read(PqMyStateChange.TryRead(body))),
-            var id when id == PqSoulMateAddSoulMate.RegistryId =>
-                soulMates.InviteAsync(primary, characterId, Read(PqSoulMateAddSoulMate.TryRead(body)), Reply, cancellationToken),
-            var id when id == PrSoulMateRequestedAddSoulMate.RegistryId =>
-                soulMates.AnswerAsync(primary, characterId, Read(PrSoulMateRequestedAddSoulMate.TryRead(body)), Reply, cancellationToken),
-            var id when id == PqSoulMateDelSoulMate.RegistryId =>
-                soulMates.DeleteAsync(primary, characterId, Read(PqSoulMateDelSoulMate.TryRead(body)), Reply, cancellationToken),
-            // The client also sends its keepalive and copies of game broadcasts here.
-            _ => ValueTask.CompletedTask,
-        };
 
     private async ValueTask<byte[]> ReadBodyAsync(byte[] header, int received, CancellationToken cancellationToken)
     {
@@ -222,9 +191,6 @@ internal sealed partial class MessengerConnection(
     }
 
     private static uint RegistryId(byte[] body) => BinaryPrimitives.ReadUInt32LittleEndian(body);
-
-    private static TPacket Read<TPacket>(PacketReadResult<TPacket> result) where TPacket : class =>
-        result.Packet ?? throw new IOException($"Invalid messenger packet: {result.Error}.");
 
     private void Reply(IPacket packet) => TrySend(packet);
 

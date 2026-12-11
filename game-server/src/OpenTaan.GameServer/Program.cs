@@ -157,6 +157,7 @@ builder.Services.AddSingleton(Random.Shared);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<PlayTimeGrant>();
 builder.Services.AddSingleton<PacketDispatcher>();
+builder.Services.AddSingleton<MessengerDispatcher>();
 builder.Services.AddSingleton<LoggedInAccounts>();
 
 builder.Services.AddSingleton(provider =>
@@ -200,7 +201,7 @@ builder.Services.AddSingleton(provider => new SessionServices(
     provider.GetRequiredService<FriendSystem>(),
     provider.GetRequiredService<FriendHandlers>(),
     provider.GetRequiredService<MessengerRoutes>(),
-    provider.GetRequiredService<ChatHandlers>(),
+    provider.GetRequiredService<MessengerDispatcher>(),
     provider.GetRequiredService<SoulMateSystem>(),
     provider.GetRequiredService<ILogger<ClientSession>>()));
 
