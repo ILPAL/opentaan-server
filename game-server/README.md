@@ -163,6 +163,14 @@ or a restart ends that wait, so every friend request is answered, as failed when
 it cannot be carried out. The game connection carries the initial friend roster
 and subsequent presence updates.
 
+The state button on the friend panel hides a player from friends, also through the
+messenger. Every character of that login then shows as offline to its friends,
+with no location, until the player shows itself again, logs out or selects other
+characters. Soulmates still see it and whispers still reach it. The answer goes on
+the game connection, after any roster sent before it: the client shows its player
+as visible whenever its roster starts over, so a later roster is followed by a
+reminder that the player is still hidden.
+
 Soulmate invitations, replies and removal also use `messenger`. Each character
 can have two soulmates. Invitations expire after two minutes and both sides of
 an accepted relationship are stored together. The lobby restores saved soulmates,

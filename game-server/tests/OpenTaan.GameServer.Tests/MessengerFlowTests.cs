@@ -129,6 +129,39 @@ public sealed partial class GameListenerTests
         Assert.Equal(AddFriendResult.Rejected, (await requester.ReceiveAsync(PrAddFriend.TryRead)).Result);
     }
 
+    [Fact]
+    public async Task AStateChangeOverTheMessengerIsAnsweredOnTheGameConnectionAndHidesThePlayerFromFriends()
+    {
+        await using var server = await RunningServer.StartAsync(new GameServerOptions(), requireRegistration: false);
+        await using var first = await server.ConnectAsync();
+        await using var second = await server.ConnectAsync();
+        // In two lobbies, so neither connection is told of the other's player.
+        var firstLogin = await EnterMessengerLobbyAsync(first, "Linh");
+        var secondLogin = await EnterMessengerLobbyAsync(second, "Hanh", channelId: 2);
+        await using var requester = await BindMessengerAsync(server, firstLogin);
+        await using var target = await BindMessengerAsync(server, secondLogin);
+        await requester.SendAsync(new PqAddFriend("Hanh"));
+        await requester.ReceiveAsync(PrAddFriend.TryRead);
+        await target.ReceiveAsync(PqAdmitAddFriend.TryRead);
+        await target.SendAsync(new PrAdmitAddFriend(true, firstLogin.CharacterId, "Linh"));
+        await requester.ReceiveAsync(PrAddFriend.TryRead);
+        await requester.ReceiveAsync(PcFriendState.TryRead);
+        await target.ReceiveAsync(PrAddFriend.TryRead);
+        await target.ReceiveAsync(PcFriendState.TryRead);
+
+        // In order with the friend list the game connection carries, which shows the player as visible.
+        await target.SendAsync(new PqMyStateChange(true));
+        Assert.Equal(new PrMyStateChange(true), await second.ReceiveAsync(PrMyStateChange.TryRead));
+        Assert.Equal(new PcFriendState(secondLogin.CharacterId, false, string.Empty), await first.ReceiveAsync(PcFriendState.TryRead));
+
+        await target.SendAsync(new PqMyStateChange(false));
+        Assert.Equal(new PrMyStateChange(false), await second.ReceiveAsync(PrMyStateChange.TryRead));
+        Assert.Equal(new PcFriendState(secondLogin.CharacterId, true, "Lobby"), await first.ReceiveAsync(PcFriendState.TryRead));
+        await CheckMessengerQuietAsync(target);
+        await CheckGameConnectionQuietAsync(first);
+        await CheckGameConnectionQuietAsync(second);
+    }
+
     [Theory]
     [InlineData("Hanh")]
     [InlineData("Nhung")]

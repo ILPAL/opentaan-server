@@ -24,6 +24,10 @@ public sealed class FriendSystem
     private readonly Dictionary<uint, HashSet<ClientSession>> _observers = [];
     private readonly Dictionary<uint, (ClientSession Primary, Func<IPacket, bool> Send)> _messengers = [];
 
+    // The logins whose characters show as offline to their friends, until they log out or
+    // select other characters.
+    private readonly HashSet<ClientSession> _hidden = [];
+
     internal event Action<uint>? PresenceChanged;
 
     internal (ClientSession Session, FriendLocation Location)? PresenceOf(uint characterId)
@@ -87,6 +91,41 @@ public sealed class FriendSystem
                     session.Send(new PcFriendState(friend.CharacterId, true, friend.Location));
                 }
             }
+
+            // The client shows its player as visible whenever its list starts over.
+            if (_hidden.Contains(session))
+            {
+                session.Send(new PrMyStateChange(true));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Shows every character of <paramref name="primary"/>'s login as offline to its friends,
+    /// or as it is again, and tells its client which. The answer goes on the game connection,
+    /// so it arrives after any friend list sent before it.
+    /// </summary>
+    internal void ChangeState(ClientSession primary, uint characterId, bool hide)
+    {
+        lock (_lock)
+        {
+            if (!OwnsPanel(primary, characterId))
+            {
+                return;
+            }
+
+            if (hide ? _hidden.Add(primary) : _hidden.Remove(primary))
+            {
+                foreach (var (id, _) in primary.SelectedCharacterNames)
+                {
+                    if (_online.TryGetValue(id, out var presence) && presence.Session == primary)
+                    {
+                        TellLocked(id, hide ? null : presence.Location);
+                    }
+                }
+            }
+
+            primary.Send(new PrMyStateChange(hide));
         }
     }
 
@@ -222,7 +261,11 @@ public sealed class FriendSystem
 
                 _online[characterId] = (session, location, name);
                 _onlineByName[name] = characterId;
-                TellLocked(characterId, location);
+                if (!_hidden.Contains(session))
+                {
+                    TellLocked(characterId, location);
+                }
+
                 changed.Add(characterId);
             }
         }
@@ -239,6 +282,7 @@ public sealed class FriendSystem
         lock (_lock)
         {
             ClearRosterLocked(session);
+            var hidden = _hidden.Remove(session);
             foreach (var characterId in characterIds)
             {
                 if (_messengers.TryGetValue(characterId, out var messenger) && messenger.Primary == session)
@@ -254,7 +298,12 @@ public sealed class FriendSystem
                         _onlineByName.Remove(presence.Name);
                     }
 
-                    TellLocked(characterId, null);
+                    // Friends of a hidden character already see it offline.
+                    if (!hidden)
+                    {
+                        TellLocked(characterId, null);
+                    }
+
                     changed.Add(characterId);
                 }
             }
@@ -308,7 +357,7 @@ public sealed class FriendSystem
             FriendRelationship.Blocked => FriendStatus.Blocked,
             _ => throw new ArgumentOutOfRangeException(nameof(record)),
         };
-        var location = showPresence && _online.TryGetValue(record.CharacterId, out var presence)
+        var location = showPresence && _online.TryGetValue(record.CharacterId, out var presence) && !_hidden.Contains(presence.Session)
             ? presence.Location.ToString()
             : string.Empty;
         return new FriendInfo(record.RecordId, record.CharacterId, record.Name, string.Empty, location.Length != 0,
