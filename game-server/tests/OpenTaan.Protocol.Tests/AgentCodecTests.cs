@@ -52,4 +52,55 @@ public sealed class AgentCodecTests
         Assert.Equal(body, Encoded.Bytes(reply.Write));
         Assert.Equal(reply, PrLoginAgent.TryRead(body).Packet);
     }
+
+    [Fact]
+    public void UserInfoRequestCarriesTheCharacterId()
+    {
+        var request = new PqUserInfo(0x11121314);
+        byte[] body = [.. Encoded.UInt32(0x152703EC), .. Encoded.UInt32(0x11121314)];
+
+        Assert.Equal(body, Encoded.Bytes(request.Write));
+        Assert.Equal(request, PqUserInfo.TryRead(body).Packet);
+        Assert.Equal(PacketError.Truncated, PqUserInfo.TryRead(body[..^1]).Error);
+        Assert.Equal(PacketError.TrailingBytes, PqUserInfo.TryRead([.. body, 0]).Error);
+    }
+
+    [Fact]
+    public void UserInfoReplyCarriesEachObjectBehindAFlagThenTheGuild()
+    {
+        var reply = new PrUserInfo(CharacterSamples.Character, CharacterSamples.Appearance, "Rồng", 0x21222324);
+        byte[] body =
+        [
+            .. Encoded.UInt32(0x153003ED), 1, .. CharacterSamples.CharacterBytes, 1, .. CharacterSamples.AppearanceBytes,
+            .. Encoded.Utf16("Rồng"), .. Encoded.UInt32(0x21222324),
+        ];
+
+        Assert.Equal(body, Encoded.Bytes(reply.Write));
+        Assert.Equal(reply, PrUserInfo.TryRead(body).Packet);
+        Assert.Equal(PacketError.Truncated, PrUserInfo.TryRead(body[..^1]).Error);
+        Assert.Equal(PacketError.TrailingBytes, PrUserInfo.TryRead([.. body, 0]).Error);
+    }
+
+    [Fact]
+    public void UserInfoReplyForNoCharacterClearsBothFlags()
+    {
+        byte[] body = [.. Encoded.UInt32(0x153003ED), 0, 0, .. Encoded.Utf16(string.Empty), .. Encoded.UInt32(0)];
+
+        Assert.Equal(body, Encoded.Bytes(PrUserInfo.NotFound.Write));
+        Assert.Equal(PrUserInfo.NotFound, PrUserInfo.TryRead(body).Packet);
+    }
+
+    [Fact]
+    public void UserInfoReplyRefusesAnotherClassOrFlagValueWhereAnObjectBelongs()
+    {
+        byte[] appearanceFirst =
+        [
+            .. Encoded.UInt32(0x153003ED), 1, .. CharacterSamples.AppearanceBytes, 0,
+            .. Encoded.Utf16(string.Empty), .. Encoded.UInt32(0),
+        ];
+        byte[] badFlag = [.. Encoded.UInt32(0x153003ED), 2, 0, .. Encoded.Utf16(string.Empty), .. Encoded.UInt32(0)];
+
+        Assert.Equal(PacketError.WrongRegistryId, PrUserInfo.TryRead(appearanceFirst).Error);
+        Assert.Equal(PacketError.UnexpectedValue, PrUserInfo.TryRead(badFlag).Error);
+    }
 }

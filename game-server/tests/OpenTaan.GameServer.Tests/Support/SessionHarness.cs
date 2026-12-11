@@ -251,7 +251,8 @@ internal static class SessionHarness
             friends,
             friendActions,
             messenger,
-            new MessengerDispatcher(friendActions, chat, soulMates),
+            new MessengerDispatcher(
+                friendActions, chat, soulMates, new UserInfoHandlers(characterStore, NullLogger<UserInfoHandlers>.Instance)),
             soulMates,
             NullLogger<ClientSession>.Instance);
     }

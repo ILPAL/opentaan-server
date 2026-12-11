@@ -120,6 +120,7 @@ internal static class DeclaredLayout
         ["PrAddFriend"] = FriendAddReply,
         ["PcGameAgentList"] = list => list.CountedEach("Entries", AgentEntry),
         ["PqLoginAgent"] = AgentLogin,
+        ["PrUserInfo"] = UserInfoReply,
         ["PcSoulMate_AddSoulMate"] = SoulMateList,
         ["PcSoulMate_TellLogInOut"] = SoulMatePresence,
         ["PcSoulMate_UpdateMateInfo"] = SoulMateUpdate,
@@ -633,6 +634,26 @@ internal static class DeclaredLayout
     {
         address.Number("u32", "Address");
         address.Number("u16", "Port");
+    }
+
+    // The character and its appearance, each an object of its own behind a presence flag,
+    // then the guild's name and the number shown after it.
+    private static void UserInfoReply(Walk reply)
+    {
+        foreach (var property in (string[])["Character", "Appearance"])
+        {
+            if (reply.Unpaired("u8") != 0)
+            {
+                reply.Object(property);
+            }
+            else
+            {
+                reply.Absent(property);
+            }
+        }
+
+        reply.Text("GuildName");
+        reply.Number("u32", "Field1C");
     }
 
     private static void SoulMateList(Walk list)

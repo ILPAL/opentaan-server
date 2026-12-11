@@ -62,6 +62,27 @@ public abstract class CharacterStoreContract
     }
 
     [Fact]
+    public async Task EachCharacterIsFoundByItsIdWithItsPartsOnceReopened()
+    {
+        var store = await NewStoreAsync();
+        await GivenAccountsAsync(1001, 1002);
+        AppearanceSlot[] parts = new AppearanceSlot[AppearanceSlot.Count];
+        parts[2] = new AppearanceSlot(120_003, 4, 5, 6);
+        parts[AppearanceSlot.Count - 1] = new AppearanceSlot(160_001, 0, 0, 1);
+
+        // Each account given the other's number as its character's, so no id is found by its account.
+        var first = (await store.CreateAsync(1002, "Kimi", id => NewCharacter(id, 1002, "Kimi", parts), Cancel)).Character!;
+        var second = (await store.CreateAsync(1001, "Rồng", Builder(1001, "Rồng"), Cancel)).Character!;
+        Assert.Equal((1001u, 1002u), (first.CharacterId, second.CharacterId));
+
+        var reopened = await ReopenAsync(store);
+        Assert.Equal(first, await reopened.FindByIdAsync(first.CharacterId, Cancel));
+        Assert.Equal(second, await reopened.FindByIdAsync(second.CharacterId, Cancel));
+        Assert.Null(await reopened.FindByIdAsync(second.CharacterId + 1, Cancel));
+        Assert.Null(await reopened.FindByIdAsync(0, Cancel));
+    }
+
+    [Fact]
     public async Task AFinishedTutorialIsNewsOnceAndStaysFinishedOnceReopened()
     {
         var store = await NewStoreAsync();
@@ -156,6 +177,7 @@ public abstract class CharacterStoreContract
 
         Assert.False(await store.IsNameTakenAsync("Kimi", Cancel));
         Assert.Empty(await store.FindByAccountAsync(1001, Cancel));
+        Assert.Null(await store.FindByIdAsync(created.Character.CharacterId, Cancel));
         Assert.Equal(
             CharacterCreationOutcome.Created,
             (await store.CreateAsync(1001, "KIMI", Builder(1001, "KIMI"), Cancel)).Outcome);

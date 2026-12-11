@@ -137,6 +137,7 @@ builder.Services.AddPostgresStorage();
 builder.Services.AddSingleton<PasswordHasher>();
 builder.Services.AddSingleton<AccountHandlers>();
 builder.Services.AddSingleton<CharacterHandlers>();
+builder.Services.AddSingleton<UserInfoHandlers>();
 builder.Services.AddSingleton<FriendSystem>();
 builder.Services.AddSingleton<FriendHandlers>();
 builder.Services.AddSingleton<MessengerRoutes>();
