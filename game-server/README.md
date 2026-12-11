@@ -156,8 +156,12 @@ sends `PqLoginAgent` in a plaintext frame. The server links it to the live game
 connection using the account, selected character, private player id from login,
 and peer address. The client ignores the answer and tries again a minute later, so
 the server logs each refused login with its reason. One messenger can be attached
-per game connection. Closing the game connection closes its messenger. Friend
-requests, accept or decline, delete, block, and unblock go through the messenger.
+per game connection. Closing the game connection closes its messenger. What the
+messenger does with a packet is a table too, in `MessengerDispatcher`. A packet it
+does not name is dropped rather than refused, as the client also sends its
+keepalive and copies of game broadcasts there, and a body that cannot be decoded
+closes only the messenger. Friend requests, accept or decline, delete, block, and
+unblock go through the messenger.
 The client sends no other friend request until one is answered, and only an answer
 or a restart ends that wait, so every friend request is answered, as failed when
 it cannot be carried out. The game connection carries the initial friend roster

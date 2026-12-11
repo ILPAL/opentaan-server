@@ -8,6 +8,7 @@ using OpenTaan.Protocol.Agents;
 using OpenTaan.Protocol.Channels;
 using OpenTaan.Protocol.Characters;
 using OpenTaan.Protocol.Chat;
+using OpenTaan.Protocol.Connection;
 using OpenTaan.Protocol.Friends;
 using OpenTaan.Protocol.Lobby;
 
@@ -160,6 +161,34 @@ public sealed partial class GameListenerTests
         await CheckMessengerQuietAsync(target);
         await CheckGameConnectionQuietAsync(first);
         await CheckGameConnectionQuietAsync(second);
+    }
+
+    [Fact]
+    public async Task TheMessengerDropsWhatItHasNoUseForAndKeepsWorking()
+    {
+        await using var server = await RunningServer.StartAsync(new GameServerOptions(), requireRegistration: false);
+        await using var game = await server.ConnectAsync();
+        await using var messenger = await BindMessengerAsync(server, await EnterMessengerLobbyAsync(game, "Linh"));
+
+        // The client sends its keepalive and copies of game broadcasts here too: anything the
+        // messenger has no route for, as for this request of the game connection's, is dropped.
+        await messenger.SendBodyAsync(Encoded.UInt32(PqKeepAlive.RegistryId));
+        await messenger.SendAsync(new PqGetChannelList());
+
+        await CheckMessengerQuietAsync(messenger);
+    }
+
+    [Fact]
+    public async Task ABodyTheMessengerCannotReadClosesOnlyTheMessenger()
+    {
+        await using var server = await RunningServer.StartAsync(new GameServerOptions(), requireRegistration: false);
+        await using var game = await server.ConnectAsync();
+        await using var messenger = await BindMessengerAsync(server, await EnterMessengerLobbyAsync(game, "Linh"));
+
+        await messenger.SendBodyAsync((byte[])[.. Encoded.UInt32(PqMyStateChange.RegistryId), 2]);
+
+        Assert.True(await messenger.IsClosedByServerAsync());
+        await CheckGameConnectionQuietAsync(game);
     }
 
     [Theory]
@@ -324,7 +353,7 @@ public sealed partial class GameListenerTests
     // Stands in for a messenger's socket, for a test that links logins through MessengerRoutes itself.
     private static MessengerConnection NewMessengerConnection(RunningServer server) =>
         new(Stream.Null, server.Services.Options, server.Services.Messenger, server.Services.FriendActions,
-            server.Services.Chat, server.Services.SoulMates, server.Services.Logger);
+            server.Services.MessengerDispatcher, server.Services.Logger);
 
     private static async Task CheckGameConnectionQuietAsync(LoopbackClient client)
     {
