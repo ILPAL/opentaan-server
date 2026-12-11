@@ -1,9 +1,11 @@
 using System.Buffers.Binary;
+using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Chat;
 using OpenTaan.GameServer.Friends;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.GameServer.SoulMates;
 using OpenTaan.Protocol;
+using OpenTaan.Protocol.Agents;
 using OpenTaan.Protocol.Chat;
 using OpenTaan.Protocol.Connection;
 using OpenTaan.Protocol.Friends;
@@ -33,11 +35,12 @@ public sealed class MessengerDispatcher
 {
     private readonly Dictionary<uint, Route> _routes;
 
-    public MessengerDispatcher(FriendHandlers friends, ChatHandlers chat, SoulMateSystem soulMates)
+    public MessengerDispatcher(FriendHandlers friends, ChatHandlers chat, SoulMateSystem soulMates, UserInfoHandlers userInfo)
     {
         ArgumentNullException.ThrowIfNull(friends);
         ArgumentNullException.ThrowIfNull(chat);
         ArgumentNullException.ThrowIfNull(soulMates);
+        ArgumentNullException.ThrowIfNull(userInfo);
 
         _routes = new Dictionary<uint, Route>
         {
@@ -54,6 +57,8 @@ public sealed class MessengerDispatcher
             [PrSoulMateRequestedAddSoulMate.RegistryId] = Route.To<PrSoulMateRequestedAddSoulMate>(
                 PrSoulMateRequestedAddSoulMate.TryRead, soulMates.AnswerAsync),
             [PqSoulMateDelSoulMate.RegistryId] = Route.To<PqSoulMateDelSoulMate>(PqSoulMateDelSoulMate.TryRead, soulMates.DeleteAsync),
+            [PqUserInfo.RegistryId] = Route.To<PqUserInfo>(PqUserInfo.TryRead,
+                (primary, _, packet, _, _) => userInfo.ShowAsync(primary, packet)),
         };
     }
 

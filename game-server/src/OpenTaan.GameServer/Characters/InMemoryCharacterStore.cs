@@ -68,6 +68,10 @@ public sealed class InMemoryCharacterStore : ICharacterStore
     }
 
     /// <inheritdoc/>
+    public ValueTask<Character?> FindByIdAsync(uint characterId, CancellationToken cancellationToken) =>
+        ValueTask.FromResult(FindById(characterId));
+
+    /// <inheritdoc/>
     public ValueTask<bool> IsNameTakenAsync(string name, CancellationToken cancellationToken)
     {
         lock (_lock)

@@ -23,6 +23,7 @@ internal sealed class ScriptedCharacterStore : ICharacterStore
     private readonly InMemoryCharacterStore _characters = new();
     private readonly ConcurrentQueue<KeepFailure> _failures = new();
     private readonly ConcurrentQueue<KeepFailure> _cardFailures = new();
+    private readonly ConcurrentQueue<bool> _lookupFailures = new();
     private readonly ConcurrentDictionary<string, uint> _accounts = new();
 
     /// <summary>Every match the store was asked to keep, in order, each try counted.</summary>
@@ -33,6 +34,12 @@ internal sealed class ScriptedCharacterStore : ICharacterStore
 
     /// <summary>An optional gate a test may hold while a picked card waits for its transaction.</summary>
     public TaskCompletionSource? CardGate { get; set; }
+
+    /// <summary>An optional gate a test may hold while a lookup of a character by its id waits.</summary>
+    public TaskCompletionSource? LookupGate { get; set; }
+
+    /// <summary>Completed once a lookup by id waits at <see cref="LookupGate"/>.</summary>
+    public TaskCompletionSource LookupWaiting { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     /// <summary>Fails the next tries at keeping a match, one for each of <paramref name="failures"/>, in order.</summary>
     public void FailNext(params KeepFailure[] failures)
@@ -52,12 +59,37 @@ internal sealed class ScriptedCharacterStore : ICharacterStore
         }
     }
 
+    /// <summary>Fails the next <paramref name="count"/> lookups of a character by its id, as a database that cannot be reached.</summary>
+    public void FailNextLookups(int count)
+    {
+        for (var index = 0; index < count; index++)
+        {
+            _lookupFailures.Enqueue(true);
+        }
+    }
+
     /// <summary>The character named <paramref name="name"/>, as kept now.</summary>
     public async Task<Character> CharacterAsync(string name) =>
         (await _characters.FindByAccountAsync(_accounts[name], CancellationToken.None)).Single();
 
     public ValueTask<IReadOnlyList<Character>> FindByAccountAsync(uint accountId, CancellationToken cancellationToken) =>
         _characters.FindByAccountAsync(accountId, cancellationToken);
+
+    public async ValueTask<Character?> FindByIdAsync(uint characterId, CancellationToken cancellationToken)
+    {
+        if (_lookupFailures.TryDequeue(out _))
+        {
+            throw new InvalidOperationException("The store could not be reached.");
+        }
+
+        if (LookupGate is { } gate)
+        {
+            LookupWaiting.TrySetResult();
+            await gate.Task.WaitAsync(cancellationToken);
+        }
+
+        return await _characters.FindByIdAsync(characterId, cancellationToken);
+    }
 
     public ValueTask<bool> IsNameTakenAsync(string name, CancellationToken cancellationToken) =>
         _characters.IsNameTakenAsync(name, cancellationToken);
