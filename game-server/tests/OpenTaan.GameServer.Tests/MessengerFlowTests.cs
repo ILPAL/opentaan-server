@@ -11,6 +11,7 @@ using OpenTaan.Protocol.Chat;
 using OpenTaan.Protocol.Connection;
 using OpenTaan.Protocol.Friends;
 using OpenTaan.Protocol.Lobby;
+using OpenTaan.Protocol.Mail;
 
 namespace OpenTaan.Tests.GameServer;
 
@@ -139,8 +140,8 @@ public sealed partial class GameListenerTests
         // In two lobbies, so neither connection is told of the other's player.
         var firstLogin = await EnterMessengerLobbyAsync(first, "Linh");
         var secondLogin = await EnterMessengerLobbyAsync(second, "Hanh", channelId: 2);
-        await using var requester = await BindMessengerAsync(server, firstLogin);
-        await using var target = await BindMessengerAsync(server, secondLogin);
+        await using var requester = await BindMessengerAndReadMailAsync(server, first, firstLogin);
+        await using var target = await BindMessengerAndReadMailAsync(server, second, secondLogin);
         await requester.SendAsync(new PqAddFriend("Hanh"));
         await requester.ReceiveAsync(PrAddFriend.TryRead);
         await target.ReceiveAsync(PqAdmitAddFriend.TryRead);
@@ -168,7 +169,7 @@ public sealed partial class GameListenerTests
     {
         await using var server = await RunningServer.StartAsync(new GameServerOptions(), requireRegistration: false);
         await using var game = await server.ConnectAsync();
-        await using var messenger = await BindMessengerAsync(server, await EnterMessengerLobbyAsync(game, "Linh"));
+        await using var messenger = await BindMessengerAndReadMailAsync(server, game, await EnterMessengerLobbyAsync(game, "Linh"));
 
         // The client sends its keepalive and copies of game broadcasts here too: anything the
         // messenger has no route for, as for this request of the game connection's, is dropped.
@@ -183,7 +184,7 @@ public sealed partial class GameListenerTests
     {
         await using var server = await RunningServer.StartAsync(new GameServerOptions(), requireRegistration: false);
         await using var game = await server.ConnectAsync();
-        await using var messenger = await BindMessengerAsync(server, await EnterMessengerLobbyAsync(game, "Linh"));
+        await using var messenger = await BindMessengerAndReadMailAsync(server, game, await EnterMessengerLobbyAsync(game, "Linh"));
 
         await messenger.SendBodyAsync((byte[])[.. Encoded.UInt32(PqMyStateChange.RegistryId), 2]);
 
@@ -203,9 +204,9 @@ public sealed partial class GameListenerTests
         var senderLogin = await EnterMessengerLobbyAsync(senderGame, "Linh");
         var targetLogin = await EnterMessengerLobbyAsync(targetGame, "Hanh", channelId: 2, secondaryName: "Nhung");
         var otherLogin = await EnterMessengerLobbyAsync(otherGame, "Phong", channelId: 3);
-        await using var sender = await BindMessengerAsync(server, senderLogin);
-        await using var target = await BindMessengerAsync(server, targetLogin);
-        await using var other = await BindMessengerAsync(server, otherLogin);
+        await using var sender = await BindMessengerAndReadMailAsync(server, senderGame, senderLogin);
+        await using var target = await BindMessengerAndReadMailAsync(server, targetGame, targetLogin, slots: 2);
+        await using var other = await BindMessengerAndReadMailAsync(server, otherGame, otherLogin);
         await CheckMessengerQuietAsync(target);
 
         const string text = "Bạn khỏe không?";
@@ -236,7 +237,7 @@ public sealed partial class GameListenerTests
         await using var targetGame = await server.ConnectAsync();
         var senderLogin = await EnterMessengerLobbyAsync(senderGame, "Linh");
         var targetLogin = await EnterMessengerLobbyAsync(targetGame, "Hanh", channelId: 2);
-        await using var sender = await BindMessengerAsync(server, senderLogin);
+        await using var sender = await BindMessengerAndReadMailAsync(server, senderGame, senderLogin);
 
         var sent = new ChatMsg(ChatType.WhisperTo, senderLogin.PlayerId, senderLogin.CharacterId,
             string.Empty, "Xin chào", "Linh", "Hanh");
@@ -257,7 +258,7 @@ public sealed partial class GameListenerTests
             delivered);
         Assert.Equal(new PcChatMsg(sent), await sender.ReceiveAsync(PcChatMsg.TryRead));
 
-        await using var target = await BindMessengerAsync(server, targetLogin);
+        await using var target = await BindMessengerAndReadMailAsync(server, targetGame, targetLogin);
         await targetGame.DisposeAsync();
         Assert.True(await target.IsClosedByServerAsync());
         await sender.SendAsync(new PcChatMsg(sent));
@@ -318,7 +319,7 @@ public sealed partial class GameListenerTests
         await using var server = await RunningServer.StartAsync(
             new GameServerOptions(), requireRegistration: false, friendStore: new UnchangeableFriendStore());
         await using var game = await server.ConnectAsync();
-        await using var messenger = await BindMessengerAsync(server, await EnterMessengerLobbyAsync(game, "Linh"));
+        await using var messenger = await BindMessengerAndReadMailAsync(server, game, await EnterMessengerLobbyAsync(game, "Linh"));
 
         // The client sends no other friend request until this one is answered.
         await messenger.SendAsync(new PqAddFriend("Hanh"));
@@ -336,7 +337,7 @@ public sealed partial class GameListenerTests
         await using var server = await RunningServer.StartAsync(
             new GameServerOptions(), requireRegistration: false, friendStore: new UnchangeableFriendStore());
         await using var game = await server.ConnectAsync();
-        await using var messenger = await BindMessengerAsync(server, await EnterMessengerLobbyAsync(game, "Linh"));
+        await using var messenger = await BindMessengerAndReadMailAsync(server, game, await EnterMessengerLobbyAsync(game, "Linh"));
 
         // The client waits for no answer to these, and opens its messenger again within a minute.
         await messenger.SendAsync(request switch
@@ -353,7 +354,7 @@ public sealed partial class GameListenerTests
     // Stands in for a messenger's socket, for a test that links logins through MessengerRoutes itself.
     private static MessengerConnection NewMessengerConnection(RunningServer server) =>
         new(Stream.Null, server.Services.Options, server.Services.Messenger, server.Services.FriendActions,
-            server.Services.MessengerDispatcher, server.Services.Logger);
+            server.Services.MessengerDispatcher, server.Services.Mail, server.Services.Logger);
 
     private static async Task CheckGameConnectionQuietAsync(LoopbackClient client)
     {
@@ -365,6 +366,20 @@ public sealed partial class GameListenerTests
     {
         await client.SendAsync(new PqBlockFriend(0, 0, false));
         await client.ReceiveAsync(PrBlockFriend.TryRead);
+    }
+
+    private static async Task<LoopbackClient> BindMessengerAndReadMailAsync(
+        RunningServer server, LoopbackClient game, PqLoginAgent login, int slots = 1)
+    {
+        var messenger = await BindMessengerAsync(server, login);
+        for (var slot = 0; slot < slots; slot++)
+        {
+            var inbox = await game.ReceiveAsync(PcUpdateMail.TryRead);
+            Assert.Equal(slot, inbox.Slot);
+            Assert.Empty(inbox.Letters);
+        }
+
+        return messenger;
     }
 
     private static async Task<LoopbackClient> BindMessengerAsync(RunningServer server, PqLoginAgent login)

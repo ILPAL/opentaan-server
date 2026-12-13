@@ -5,7 +5,7 @@ using OpenTaan.Protocol.Results;
 namespace OpenTaan.GameServer.Characters;
 
 /// <summary>Characters held in memory, gone when the process stops. The store until the database stage.</summary>
-public sealed class InMemoryCharacterStore : ICharacterStore
+public sealed partial class InMemoryCharacterStore : ICharacterStore
 {
     // The first character id the reference sessions record.
     private const uint FirstCharacterId = 1001;
@@ -136,6 +136,7 @@ public sealed class InMemoryCharacterStore : ICharacterStore
             }
 
             _characters.Remove(characterId);
+            _mailboxes.Remove(characterId);
             _names.Remove(character.Name);
             _accounts.Remove(accountId);
             return ValueTask.FromResult(CharacterDeletion.Deleted);

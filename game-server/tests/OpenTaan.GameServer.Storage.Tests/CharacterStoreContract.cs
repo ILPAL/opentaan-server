@@ -13,7 +13,7 @@ namespace OpenTaan.Tests.Storage;
 /// store and the PostgreSQL store pass the same tests, so the flow tests, which run on the
 /// first, speak for the second. Every value here is invented.
 /// </summary>
-public abstract class CharacterStoreContract
+public abstract partial class CharacterStoreContract
 {
     private const int Contenders = 64;
 

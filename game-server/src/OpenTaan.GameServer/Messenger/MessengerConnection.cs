@@ -3,6 +3,7 @@ using System.Buffers.Binary;
 using System.Net;
 using System.Threading.Channels;
 using OpenTaan.GameServer.Friends;
+using OpenTaan.GameServer.Mail;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.Protocol;
 using OpenTaan.Protocol.Agents;
@@ -18,6 +19,7 @@ internal sealed partial class MessengerConnection(
     MessengerRoutes routes,
     FriendHandlers handlers,
     MessengerDispatcher dispatcher,
+    MailSystem mail,
     ILogger logger) : IDisposable
 {
     private static readonly TimeSpan Lookahead = TimeSpan.FromMilliseconds(750);
@@ -53,7 +55,7 @@ internal sealed partial class MessengerConnection(
         if (received != 0)
         {
             using var messenger = new MessengerConnection(stream, services.Options, services.Messenger,
-                services.FriendActions, services.MessengerDispatcher, services.Logger);
+                services.FriendActions, services.MessengerDispatcher, services.Mail, services.Logger);
             await messenger.RunAsync(header, received, peer, stopping).ConfigureAwait(false);
         }
 
@@ -78,6 +80,7 @@ internal sealed partial class MessengerConnection(
         Task writing = Task.CompletedTask;
         PqLoginAgent? login = null;
         ClientSession? primary = null;
+        IReadOnlyList<uint> selection = [];
         Func<IPacket, bool> send = TrySend;
 
         try
@@ -105,6 +108,7 @@ internal sealed partial class MessengerConnection(
                 }
                 else
                 {
+                    selection = primary.SelectedCharacterIds;
                     LogAttached(logger, primary.Id, peer);
                 }
 
@@ -117,6 +121,7 @@ internal sealed partial class MessengerConnection(
 
             writing = WriteLoopAsync(cancellationToken);
             await handlers.AttachAsync(primary, login.CharacterId, send, cancellationToken).ConfigureAwait(false);
+            await mail.AgentReadyAsync(primary, selection, cancellationToken).ConfigureAwait(false);
             await ReadLoopAsync(primary, login.CharacterId, header, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)

@@ -44,6 +44,7 @@ public sealed partial class ClientSession
     private readonly Channel<ReadOnlyMemory<byte>> _outbound;
     private readonly CancellationTokenSource _closing = new();
     private SessionSeeds _seeds = new(OpenTaanCipher.PlaintextSeed);
+    private readonly Lock _selectionLock = new();
     private volatile CharacterSelection _selection = new([], []);
     private int _closeReason = NotClosed;
 
@@ -145,7 +146,10 @@ public sealed partial class ClientSession
     {
         _services.Messenger.Withdraw(this);
         var previous = SelectedCharacterIds;
-        _selection = selection;
+        lock (_selectionLock)
+        {
+            _selection = selection;
+        }
         _services.SoulMates.Leave(this);
         _services.Friends.Leave(this, previous);
     }
@@ -179,6 +183,17 @@ public sealed partial class ClientSession
     /// means the client has stopped reading, and the connection is closed.
     /// </summary>
     public void Send(IPacket packet) => TrySend(packet);
+
+    internal void SendForSelection(IReadOnlyList<uint> selection, IPacket packet)
+    {
+        lock (_selectionLock)
+        {
+            if (ReferenceEquals(SelectedCharacterIds, selection))
+            {
+                Send(packet);
+            }
+        }
+    }
 
     internal bool TrySend(IPacket packet)
     {

@@ -38,6 +38,20 @@ public sealed partial class MatchPayouts(
     // produced them, including when two matches pay one character at nearly the same time.
     private readonly SemaphoreSlim _commitGate = new(1, 1);
 
+    // Other absolute gold packets share the order of committed match and card payments.
+    internal async ValueTask<T> InProgressOrderAsync<T>(Func<ValueTask<T>> work, CancellationToken cancellationToken)
+    {
+        await _commitGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await work().ConfigureAwait(false);
+        }
+        finally
+        {
+            _commitGate.Release();
+        }
+    }
+
     /// <summary>
     /// Starts keeping <paramref name="match"/>, and calls <paramref name="kept"/> with how each
     /// of its characters stands once it is kept. Returns at once; neither runs on the caller's thread.

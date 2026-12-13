@@ -1,6 +1,7 @@
 using OpenTaan.GameServer.Accounts;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Friends;
+using OpenTaan.GameServer.Mail;
 using OpenTaan.GameServer.SoulMates;
 
 namespace OpenTaan.GameServer.Storage;
@@ -19,7 +20,9 @@ public static class StorageServices
 
         services.AddSingleton(provider => GameDatabase.Open(provider.GetRequiredService<IConfiguration>()));
         services.AddSingleton<IAccountStore, PostgresAccountStore>();
-        services.AddSingleton<ICharacterStore, PostgresCharacterStore>();
+        services.AddSingleton<PostgresCharacterStore>();
+        services.AddSingleton<ICharacterStore>(provider => provider.GetRequiredService<PostgresCharacterStore>());
+        services.AddSingleton<IMailStore>(provider => provider.GetRequiredService<PostgresCharacterStore>());
         services.AddSingleton<IFriendStore, PostgresFriendStore>();
         services.AddSingleton<ISoulMateStore, PostgresSoulMateStore>();
         services.AddHostedService<SchemaCheck>();

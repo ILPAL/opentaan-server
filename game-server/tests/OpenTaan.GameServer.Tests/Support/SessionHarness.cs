@@ -10,6 +10,7 @@ using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Chat;
 using OpenTaan.GameServer.Friends;
 using OpenTaan.GameServer.Lobby;
+using OpenTaan.GameServer.Mail;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Messenger;
 using OpenTaan.GameServer.PlayTime;
@@ -174,6 +175,10 @@ internal static class SessionHarness
         var messenger = new MessengerRoutes();
         var soulMates = new SoulMateSystem(soulMateStore ?? new InMemorySoulMateStore(memoryCharacters, time), friends);
         var rewards = Options.Create(rewardOptions ?? ShippedRewardOptions());
+        var logins = new LoggedInAccounts();
+        payouts ??= new MatchPayouts(characterStore, rewards, time ?? TimeProvider.System, NullLogger<MatchPayouts>.Instance);
+        var mail = new MailSystem(characterStore as IMailStore ?? memoryCharacters, logins, payouts,
+            time ?? TimeProvider.System, NullLogger<MailSystem>.Instance);
         var accounts = new AccountHandlers(
             store ?? new InMemoryAccountStore(),
             characterStore,
@@ -204,7 +209,7 @@ internal static class SessionHarness
             random ?? new Random(1),
             itemDrops ?? TestItemDrops,
             rewards,
-            payouts ?? new MatchPayouts(characterStore, rewards, time ?? TimeProvider.System, NullLogger<MatchPayouts>.Instance),
+            payouts,
             friends,
             soulMates,
             NullLogger<RoomDirectory>.Instance);
@@ -229,12 +234,14 @@ internal static class SessionHarness
                 friendActions,
                 messenger,
                 soulMates,
+                mail,
                 Options.Create(portraitOptions ?? new PortraitOptions()),
                 NullLogger<LobbyHandlers>.Instance),
             new RoomHandlers(rooms, channels, characterStore, roomSettings, NullLogger<RoomHandlers>.Instance),
             new MatchHandlers(rooms, channels, roomSettings, NullLogger<MatchHandlers>.Instance),
             chat,
             soulMates,
+            mail,
             names,
             Options.Create(options),
             NullLogger<PacketDispatcher>.Instance);
@@ -244,7 +251,7 @@ internal static class SessionHarness
             names,
             options,
             handshakeKeys ?? (() => HandshakeKeys.Generate(RandomNumberGenerator.Create())),
-            new LoggedInAccounts(),
+            logins,
             channels,
             lobbies,
             rooms,
@@ -254,6 +261,7 @@ internal static class SessionHarness
             new MessengerDispatcher(
                 friendActions, chat, soulMates, new UserInfoHandlers(characterStore, NullLogger<UserInfoHandlers>.Instance)),
             soulMates,
+            mail,
             NullLogger<ClientSession>.Instance);
     }
 

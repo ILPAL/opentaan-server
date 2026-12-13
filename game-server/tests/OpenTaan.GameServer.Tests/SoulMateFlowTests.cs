@@ -1,5 +1,4 @@
 using OpenTaan.GameServer;
-using OpenTaan.Protocol.Agents;
 using OpenTaan.Protocol.Lobby;
 using OpenTaan.Protocol.SoulMates;
 
@@ -16,8 +15,8 @@ public sealed partial class GameListenerTests
         var firstLogin = await EnterMessengerLobbyAsync(first, "Alice");
         var secondLogin = await EnterMessengerLobbyAsync(second, "Bobby");
         await first.ReceiveAsync(PcLobbyUpdateUserList.TryRead);
-        await using var requester = await AttachSoulMateMessengerAsync(server, firstLogin);
-        await using var target = await AttachSoulMateMessengerAsync(server, secondLogin);
+        await using var requester = await BindMessengerAndReadMailAsync(server, first, firstLogin);
+        await using var target = await BindMessengerAndReadMailAsync(server, second, secondLogin);
 
         await requester.SendAsync(new PqSoulMateAddSoulMate("Nobody"));
         Assert.Equal(new PrSoulMateAddSoulMate(1, "Nobody"), await requester.ReceiveAsync(PrSoulMateAddSoulMate.TryRead));
@@ -55,7 +54,7 @@ public sealed partial class GameListenerTests
         Assert.Equal(new PcSoulMateTellLogInOut(secondLogin.CharacterId, "Lobby", string.Empty, true),
             await first.ReceiveAsync(PcSoulMateTellLogInOut.TryRead));
 
-        await using var returningAgent = await AttachSoulMateMessengerAsync(server, returningLogin);
+        await using var returningAgent = await BindMessengerAndReadMailAsync(server, returningGame, returningLogin);
         await returningAgent.SendAsync(new PqSoulMateDelSoulMate(firstLogin.CharacterId));
         var removed = new PcSoulMateDelSoulMate(secondLogin.CharacterId, firstLogin.CharacterId, 0);
         Assert.Equal(removed, await returningAgent.ReceiveAsync(PcSoulMateDelSoulMate.TryRead));
@@ -66,14 +65,6 @@ public sealed partial class GameListenerTests
         await returningGame.ReceiveAsync(PcSoulMateRequestedAddSoulMate.TryRead);
         await returningAgent.SendAsync(new PrSoulMateRequestedAddSoulMate("Alice", firstLogin.CharacterId, false));
         Assert.Equal(new PcSoulMateResultAddSoulMate("Bobby", 1), await first.ReceiveAsync(PcSoulMateResultAddSoulMate.TryRead));
-    }
-
-    private static async Task<LoopbackClient> AttachSoulMateMessengerAsync(RunningServer server, PqLoginAgent login)
-    {
-        var agent = await server.ConnectMessengerAsync();
-        await agent.SendAsync(login);
-        Assert.Equal(0, (await agent.ReceiveAsync(PrLoginAgent.TryRead)).StatusCode);
-        return agent;
     }
 
     private static async Task<uint> ReadMateAsync(LoopbackClient client)
