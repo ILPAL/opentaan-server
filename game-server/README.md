@@ -175,6 +175,16 @@ the game connection, after any roster sent before it: the client shows its playe
 as visible whenever its roster starts over, so a later roster is followed by a
 reminder that the player is still hidden.
 
+Viewing another player's info, from a player list or the friend list, goes through
+the messenger too. Any character can be viewed, online or not and hidden from
+friends or not: its whole record and its look, as kept. The client asks one at a
+time and sends no other request until the answer arrives, so every request is
+answered once, as not found when there is no such character or it cannot be read.
+The answer goes on the game connection, which the client takes it from as well, so
+it arrives even if the messenger is lost meanwhile. Each answer opens or closes the
+client's view of the player, so none is sent unasked. There are no guilds yet, so
+the guild line stays empty; guilds will fill it.
+
 Soulmate invitations, replies and removal also use `messenger`. Each character
 can have two soulmates. Invitations expire after two minutes and both sides of
 an accepted relationship are stored together. The lobby restores saved soulmates,
@@ -758,7 +768,8 @@ of this machine. Every client is told the configured address instead.
 
 The client opens the messenger at the address it is told and reports no error when
 it cannot. A friend request then goes nowhere, and the client sends no other
-friend request until it is restarted.
+friend request until it is restarted. Viewing a player's info is the same: asked
+with no messenger, it shows nothing again until the client is restarted.
 
 `dotnet run` picks up `Properties/launchSettings.json`, which sets
 `DOTNET_ENVIRONMENT=Development` and with it `appsettings.Development.json`.

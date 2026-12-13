@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using OpenTaan.GameServer;
 using OpenTaan.GameServer.Channels;
+using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Friends;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.Protocol.Characters;
@@ -75,7 +76,8 @@ public sealed partial class GameListenerTests
             IPAddress? bindAddress = null,
             ChannelOptions? channelOptions = null,
             Func<IPAddress>? detectAddress = null,
-            IFriendStore? friendStore = null)
+            IFriendStore? friendStore = null,
+            ICharacterStore? characterStore = null)
         {
             options.BindAddress = (bindAddress ?? IPAddress.Loopback).ToString();
             options.Port = 0;
@@ -85,7 +87,8 @@ public sealed partial class GameListenerTests
                 requireRegistration: requireRegistration,
                 channelOptions: channelOptions,
                 detectAddress: detectAddress,
-                friendStore: friendStore);
+                friendStore: friendStore,
+                characterStore: characterStore);
             var listener = new GameListener(Options.Create(options), services, NullLogger<GameListener>.Instance);
 
             await listener.StartAsync(CancellationToken.None);

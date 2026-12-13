@@ -58,6 +58,7 @@ public sealed partial class ClientSession
         LocalEndPoint = localEndPoint;
         _stream = stream;
         _services = services;
+        Closing = _closing.Token;
         _outbound = Channel.CreateBounded<ReadOnlyMemory<byte>>(new BoundedChannelOptions(services.Options.SendQueueCapacity)
         {
             SingleReader = true,
@@ -99,6 +100,13 @@ public sealed partial class ClientSession
     public uint PlayerIdFor(ClientSession recipient) => recipient == this ? PlayerId : PublicPlayerId;
 
     internal bool IsClosing => Volatile.Read(ref _closeReason) != NotClosed;
+
+    /// <summary>
+    /// Cancelled once the connection begins to close, for any reason, the server stopping
+    /// included. Work done for this connection elsewhere, such as on its messenger, can wait
+    /// on it: it stays usable after the connection is gone.
+    /// </summary>
+    internal CancellationToken Closing { get; }
 
     /// <summary>The characters this connection plays, one per account in slot order. Empty until selected.</summary>
     public IReadOnlyList<uint> SelectedCharacterIds => _selection.Ids;

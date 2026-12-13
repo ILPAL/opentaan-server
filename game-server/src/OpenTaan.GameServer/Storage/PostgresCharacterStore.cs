@@ -38,17 +38,20 @@ public sealed class PostgresCharacterStore(NpgsqlDataSource database) : ICharact
     private const string OnePerAccountIndex = "characters_one_per_account";
     private const string OneCharacterPerCard = "one_character_per_card";
 
-    // One statement, so a character and its parts are read at one moment. In the order Read takes them.
-    private const string FindByAccountSql =
+    // One statement, so a character and its parts are read at one moment. In the order Read
+    // takes them, then each part, then the account.
+    private const string SelectCharactersSql =
         "SELECT c.character_id, c.name, c.level, c.experience, c.gold, c.rank_placement, c.rank_score, " +
         "c.league_money, c.soul_points, c.wins, c.losses, c.force_medals, c.kill_medals, c.support_medals, " +
         "c.tutorial_finished_at IS NOT NULL, a.gender, " +
-        "p.part, p.item_id, p.variant1, p.variant2, p.variant3 " +
+        "p.part, p.item_id, p.variant1, p.variant2, p.variant3, c.account_id " +
         "FROM characters c " +
         "JOIN accounts a ON a.account_id = c.account_id " +
-        "LEFT JOIN character_parts p ON p.character_id = c.character_id " +
-        "WHERE c.account_id = $1 " +
-        "ORDER BY c.character_id, p.part";
+        "LEFT JOIN character_parts p ON p.character_id = c.character_id ";
+
+    private const string FindByAccountSql = SelectCharactersSql + "WHERE c.account_id = $1 ORDER BY c.character_id, p.part";
+
+    private const string FindByIdSql = SelectCharactersSql + "WHERE c.character_id = $1 ORDER BY p.part";
 
     private const string NameTakenSql = "SELECT EXISTS (SELECT 1 FROM characters WHERE name_key = $1)";
 
@@ -136,25 +139,33 @@ public sealed class PostgresCharacterStore(NpgsqlDataSource database) : ICharact
         """;
 
     /// <inheritdoc/>
-    public async ValueTask<IReadOnlyList<Character>> FindByAccountAsync(uint accountId, CancellationToken cancellationToken)
+    public async ValueTask<IReadOnlyList<Character>> FindByAccountAsync(uint accountId, CancellationToken cancellationToken) =>
+        await FindAsync(FindByAccountSql, accountId, cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc/>
+    public async ValueTask<Character?> FindByIdAsync(uint characterId, CancellationToken cancellationToken) =>
+        (await FindAsync(FindByIdSql, characterId, cancellationToken).ConfigureAwait(false)).SingleOrDefault();
+
+    // The characters a statement made from SelectCharactersSql finds, each with its parts.
+    private async Task<List<Character>> FindAsync(string sql, uint key, CancellationToken cancellationToken)
     {
-        await using var command = database.CreateCommand(FindByAccountSql).With((long)accountId);
+        await using var command = database.CreateCommand(sql).With((long)key);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
 
         var characters = new List<Character>(1);
-        Kept? kept = null;
+        (uint AccountId, Kept Character)? kept = null;
         AppearanceSlot[] parts = [];
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
             var characterId = reader.Unsigned(0);
-            if (kept?.CharacterId != characterId)
+            if (kept?.Character.CharacterId != characterId)
             {
-                if (kept is not null)
+                if (kept is { } previous)
                 {
-                    characters.Add(Describe(accountId, kept, parts));
+                    characters.Add(Describe(previous.AccountId, previous.Character, parts));
                 }
 
-                kept = Read(reader);
+                kept = (reader.Unsigned(21), Read(reader));
                 parts = new AppearanceSlot[AppearanceSlot.Count];
             }
 
@@ -165,9 +176,9 @@ public sealed class PostgresCharacterStore(NpgsqlDataSource database) : ICharact
             }
         }
 
-        if (kept is not null)
+        if (kept is { } last)
         {
-            characters.Add(Describe(accountId, kept, parts));
+            characters.Add(Describe(last.AccountId, last.Character, parts));
         }
 
         return characters;

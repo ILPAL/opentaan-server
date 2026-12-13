@@ -12,6 +12,9 @@ public interface ICharacterStore
     /// <summary>The characters of an account, oldest first. Empty when it has none.</summary>
     ValueTask<IReadOnlyList<Character>> FindByAccountAsync(uint accountId, CancellationToken cancellationToken);
 
+    /// <summary>The character with this id, whoever plays it and whether or not it is online, or null when there is none.</summary>
+    ValueTask<Character?> FindByIdAsync(uint characterId, CancellationToken cancellationToken);
+
     /// <summary>Whether a character already has this name, compared as <see cref="CharacterNames.Comparer"/> does.</summary>
     ValueTask<bool> IsNameTakenAsync(string name, CancellationToken cancellationToken);
 
