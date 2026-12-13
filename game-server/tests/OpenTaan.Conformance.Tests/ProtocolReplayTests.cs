@@ -13,6 +13,7 @@ using OpenTaan.Protocol.Friends;
 using OpenTaan.Protocol.GamePlay;
 using OpenTaan.Protocol.Handshake;
 using OpenTaan.Protocol.Lobby;
+using OpenTaan.Protocol.Mail;
 using OpenTaan.Protocol.Matches;
 using OpenTaan.Protocol.PlayTime;
 using OpenTaan.Protocol.Results;
@@ -58,6 +59,13 @@ public sealed class ProtocolReplayTests
         [PqDelCharacter.RegistryId] = body => Replay.Of(PqDelCharacter.TryRead(body), packet => packet.Write),
         [PrDelCharacter.RegistryId] = body => Replay.Of(PrDelCharacter.TryRead(body), packet => packet.Write),
         [PcUpdateCash.RegistryId] = body => Replay.Of(PcUpdateCash.TryRead(body), packet => packet.Write),
+        [PqSendMail.RegistryId] = body => Replay.Of(PqSendMail.TryRead(body), packet => packet.Write),
+        [PrSendMail.RegistryId] = body => Replay.Of(PrSendMail.TryRead(body), packet => packet.Write),
+        [PqSetMailState.RegistryId] = body => Replay.Of(PqSetMailState.TryRead(body), packet => packet.Write),
+        [PrSetMailState.RegistryId] = body => Replay.Of(PrSetMailState.TryRead(body), packet => packet.Write),
+        [PqAcceptMail.RegistryId] = body => Replay.Of(PqAcceptMail.TryRead(body), packet => packet.Write),
+        [PrAcceptMail.RegistryId] = body => Replay.Of(PrAcceptMail.TryRead(body), packet => packet.Write),
+        [PcUpdateMail.RegistryId] = body => Replay.Of(PcUpdateMail.TryRead(body), packet => packet.Write),
         [PcUpdateExp.RegistryId] = body => Replay.Of(PcUpdateExp.TryRead(body), packet => packet.Write),
         [PcUpdateMoney.RegistryId] = body => Replay.Of(PcUpdateMoney.TryRead(body), packet => packet.Write),
         [PqGetChannelList.RegistryId] = body => Replay.Of(PqGetChannelList.TryRead(body), packet => packet.Write),
