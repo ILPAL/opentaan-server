@@ -115,6 +115,19 @@ internal static class DeclaredLayout
         ["PcGamePlay_EatBonusItem"] = ItemCatch,
         ["GameRewardExp"] = ExperienceReward,
         ["GameRewardGold"] = GoldReward,
+        ["PqAcceptMail"] = claim =>
+        {
+            claim.Number("u8", "Slot");
+            claim.Number("u32", "MailId");
+            claim.Objects("Attachments");
+        },
+        ["MailAttachGold"] = gold =>
+        {
+            gold.Number("u32", "AttachmentId");
+            gold.Unpaired("u8");
+            gold.Number("u32", "Parameter");
+            gold.Number("u32", "Amount");
+        },
         ["PcFriendList"] = list => list.CountedEach("Friends", FriendRow),
         ["PcFriendState"] = FriendState,
         ["PrAddFriend"] = FriendAddReply,

@@ -199,6 +199,9 @@ public sealed class ProtocolReplayTests
     // that the declared layout still checks where the codec puts each field.
     private static readonly Dictionary<uint, byte[]> Unrecorded = new()
     {
+        [PcUpdateMail.RegistryId] = Written(new PcUpdateMail(1, 1, 1,
+            [new MailInfo(0x01020304, 0x05060708, "System", MailKind.System, "Gold", "Reward", 1, MailState.Unread,
+                [new MailAttachGold(0x11121314, 0, 0x15161718)])])),
         [PrFirstPacket.RegistryId] = Written(new PrFirstPacket(0x11, 0x44332211, 0x01)),
         [PcUploadWebImage.RegistryId] = Written(new PcUploadWebImage(0x44332211, [0x55, 0x66, 0x77])),
         [PcLobbyUpdateUserList.RegistryId] = Written(PcLobbyUpdateUserList.Removing([0x44332211, 0x88776655])),
@@ -226,6 +229,7 @@ public sealed class ProtocolReplayTests
     // character, so no swap inside one could show.
     private static readonly byte[][] UnrecordedShapes =
     [
+        Written(new PqAcceptMail(1, 0x01020304, [new MailAttachGold(0x05060708, 0, 0x11121314)])),
         Written(new PcLobbyInitRoomList([GameSessionInfoPack.Listing(InventedRoom), GameSessionInfoPack.Listing(InventedRoom with { RoomNumber = 0x1112, Password = null })])),
         Written(new PcFriendList(
         [
@@ -513,6 +517,12 @@ public sealed class ProtocolReplayTests
         [PrConfirmName.RegistryId] = body => PrConfirmName.TryRead(body).Packet,
         [PrSelectCharacter.RegistryId] = body => PrSelectCharacter.TryRead(body).Packet,
         [PcUpdateCash.RegistryId] = body => PcUpdateCash.TryRead(body).Packet,
+        [PqSendMail.RegistryId] = body => PqSendMail.TryRead(body).Packet,
+        [PrSendMail.RegistryId] = body => PrSendMail.TryRead(body).Packet,
+        [PqSetMailState.RegistryId] = body => PqSetMailState.TryRead(body).Packet,
+        [PrSetMailState.RegistryId] = body => PrSetMailState.TryRead(body).Packet,
+        [PqAcceptMail.RegistryId] = body => PqAcceptMail.TryRead(body).Packet,
+        [PrAcceptMail.RegistryId] = body => PrAcceptMail.TryRead(body).Packet,
         [PcUpdateExp.RegistryId] = body => PcUpdateExp.TryRead(body).Packet,
         [PcUpdateMoney.RegistryId] = body => PcUpdateMoney.TryRead(body).Packet,
         [PrLobbyEnter.RegistryId] = body => PrLobbyEnter.TryRead(body).Packet,

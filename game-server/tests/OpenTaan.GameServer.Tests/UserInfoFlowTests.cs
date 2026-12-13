@@ -22,7 +22,7 @@ public sealed partial class GameListenerTests
             Character.AppearanceOf(Gender.Female, id, 7, parts)), TestContext.Current.CancellationToken)).Character!;
         await using var server = await RunningServer.StartAsync(new GameServerOptions(), requireRegistration: false, characterStore: store);
         await using var asker = await server.ConnectAsync();
-        await using var messenger = await BindMessengerAsync(server, await EnterMessengerLobbyAsync(asker, "Linh"));
+        await using var messenger = await BindMessengerAndReadMailAsync(server, asker, await EnterMessengerLobbyAsync(asker, "Linh"));
 
         // Its whole record, gold and all, as the reference sessions show one. The question came
         // on the messenger, and the answer comes on the game connection alone.
@@ -43,8 +43,8 @@ public sealed partial class GameListenerTests
         // In two lobbies, so neither connection is told of the other's player.
         var askerLogin = await EnterMessengerLobbyAsync(asker, "Linh");
         var otherLogin = await EnterMessengerLobbyAsync(other, "Hanh", channelId: 2);
-        await using var messenger = await BindMessengerAsync(server, askerLogin);
-        await using var otherMessenger = await BindMessengerAsync(server, otherLogin);
+        await using var messenger = await BindMessengerAndReadMailAsync(server, asker, askerLogin);
+        await using var otherMessenger = await BindMessengerAndReadMailAsync(server, other, otherLogin);
 
         await messenger.SendAsync(new PqUserInfo(otherLogin.CharacterId));
         Assert.Equal(Shown(await store.CharacterAsync("Hanh")), await asker.ReceiveAsync(PrUserInfo.TryRead));
@@ -69,7 +69,7 @@ public sealed partial class GameListenerTests
         await using var server = await RunningServer.StartAsync(new GameServerOptions(), requireRegistration: false, characterStore: store);
         await using var asker = await server.ConnectAsync();
         var login = await EnterMessengerLobbyAsync(asker, "Linh");
-        await using var messenger = await BindMessengerAsync(server, login);
+        await using var messenger = await BindMessengerAndReadMailAsync(server, asker, login);
 
         // The client asks again only once it is answered, so these are answered too.
         foreach (var characterId in (uint[])[0, login.CharacterId + 1])
@@ -98,7 +98,7 @@ public sealed partial class GameListenerTests
         await using var other = await server.ConnectAsync();
         var askerLogin = await EnterMessengerLobbyAsync(asker, "Linh");
         var otherLogin = await EnterMessengerLobbyAsync(other, "Hanh", channelId: 2);
-        await using var messenger = await BindMessengerAsync(server, askerLogin);
+        await using var messenger = await BindMessengerAndReadMailAsync(server, asker, askerLogin);
 
         store.LookupGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await messenger.SendAsync(new PqUserInfo(otherLogin.CharacterId));

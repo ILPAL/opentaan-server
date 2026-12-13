@@ -185,6 +185,14 @@ it arrives even if the messenger is lost meanwhile. Each answer opens or closes 
 client's view of the player, so none is sent unasked. There are no guilds yet, so
 the guild line stays empty; guilds will fill it.
 
+Mail is kept per selected character. Player letters can reach offline characters.
+Postage is 100 gold for a normal letter and 200 for a love or battle letter.
+After the messenger logs in, the game connection receives an inbox for each
+selected slot. New deliveries refresh the online recipient's inbox, and both
+read state and deletions survive reconnecting. System mail can carry gold
+through the game server's internal delivery service. Postage and delivery
+commit together, as do accepting a gold letter and crediting its gold.
+
 Soulmate invitations, replies and removal also use `messenger`. Each character
 can have two soulmates. Invitations expire after two minutes and both sides of
 an accepted relationship are stored together. The lobby restores saved soulmates,

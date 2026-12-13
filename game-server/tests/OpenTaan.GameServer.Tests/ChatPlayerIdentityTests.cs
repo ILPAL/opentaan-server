@@ -18,8 +18,8 @@ public sealed partial class GameListenerTests
         var hostLogin = await EnterMessengerLobbyAsync(host, "Linh");
         var guestLogin = await EnterMessengerLobbyAsync(guest, "Hanh");
         await host.ReceiveAsync(PcLobbyUpdateUserList.TryRead);
-        await using var hostMessenger = await BindMessengerAsync(server, hostLogin);
-        await using var guestMessenger = await BindMessengerAsync(server, guestLogin);
+        await using var hostMessenger = await BindMessengerAndReadMailAsync(server, host, hostLogin);
+        await using var guestMessenger = await BindMessengerAndReadMailAsync(server, guest, guestLogin);
 
         await host.SendAsync(Line(ChatType.Lobby, hostLogin.PlayerId, "Linh", "Ai vào phòng không?"));
         Assert.Equal(hostLogin.PlayerId, await SenderIdAsync(host));

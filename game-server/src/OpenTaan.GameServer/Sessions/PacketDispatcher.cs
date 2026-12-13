@@ -5,6 +5,7 @@ using OpenTaan.GameServer.Channels;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Chat;
 using OpenTaan.GameServer.Lobby;
+using OpenTaan.GameServer.Mail;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Rooms;
 using OpenTaan.GameServer.SoulMates;
@@ -16,6 +17,7 @@ using OpenTaan.Protocol.Chat;
 using OpenTaan.Protocol.Connection;
 using OpenTaan.Protocol.GamePlay;
 using OpenTaan.Protocol.Lobby;
+using OpenTaan.Protocol.Mail;
 using OpenTaan.Protocol.Matches;
 using OpenTaan.Protocol.Results;
 using OpenTaan.Protocol.Rooms;
@@ -76,6 +78,7 @@ public sealed partial class PacketDispatcher
         MatchHandlers matches,
         ChatHandlers chat,
         SoulMateSystem soulMates,
+        MailSystem mail,
         PacketNames names,
         IOptions<GameServerOptions> options,
         ILogger<PacketDispatcher> logger)
@@ -88,6 +91,7 @@ public sealed partial class PacketDispatcher
         ArgumentNullException.ThrowIfNull(matches);
         ArgumentNullException.ThrowIfNull(chat);
         ArgumentNullException.ThrowIfNull(soulMates);
+        ArgumentNullException.ThrowIfNull(mail);
         ArgumentNullException.ThrowIfNull(options);
 
         _names = names;
@@ -112,6 +116,9 @@ public sealed partial class PacketDispatcher
             [PqGetChannelList.RegistryId] = Route.To<PqGetChannelList>(PqGetChannelList.TryRead, channels.GetChannelListAsync),
             [PqChannelMoveTo.RegistryId] = Route.To<PqChannelMoveTo>(PqChannelMoveTo.TryRead, channels.MoveToAsync),
             [PqLobbyEnter.RegistryId] = Route.To<PqLobbyEnter>(PqLobbyEnter.TryRead, lobby.EnterAsync),
+            [PqSendMail.RegistryId] = Route.To<PqSendMail>(PqSendMail.TryRead, mail.SendLetterAsync),
+            [PqSetMailState.RegistryId] = Route.To<PqSetMailState>(PqSetMailState.TryRead, mail.ChangeStateAsync),
+            [PqAcceptMail.RegistryId] = Route.To<PqAcceptMail>(PqAcceptMail.TryRead, mail.ClaimGoldAsync),
             [PqLobbyLeave.RegistryId] = Route.To<PqLobbyLeave>(PqLobbyLeave.TryRead, lobby.LeaveAsync),
             [PcChatMsg.RegistryId] = Route.To<PcChatMsg>(PcChatMsg.TryRead, chat.GeneralAsync),
             [PcUploadWebImage.RegistryId] = Route.To<PcUploadWebImage>(PcUploadWebImage.TryRead, lobby.UploadPortraitAsync),

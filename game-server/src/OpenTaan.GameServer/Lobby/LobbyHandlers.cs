@@ -2,6 +2,7 @@ using Microsoft.Extensions.Options;
 using OpenTaan.GameServer.Channels;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Friends;
+using OpenTaan.GameServer.Mail;
 using OpenTaan.GameServer.Messenger;
 using OpenTaan.GameServer.Rooms;
 using OpenTaan.GameServer.Sessions;
@@ -24,6 +25,7 @@ public sealed partial class LobbyHandlers(
     FriendHandlers friends,
     MessengerRoutes messenger,
     SoulMateSystem soulMates,
+    MailSystem mail,
     IOptions<PortraitOptions> portraits,
     ILogger<LobbyHandlers> logger)
 {
@@ -79,6 +81,8 @@ public sealed partial class LobbyHandlers(
         {
             await soulMates.SyncAsync(session, primary, cancellationToken).ConfigureAwait(false);
         }
+
+        await mail.EnteredLobbyAsync(session, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
