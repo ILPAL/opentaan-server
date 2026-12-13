@@ -32,7 +32,7 @@ namespace OpenTaan.GameServer.Storage;
 /// </para>
 /// </remarks>
 /// <param name="database">The connections to the database.</param>
-public sealed class PostgresCharacterStore(NpgsqlDataSource database) : ICharacterStore
+public sealed partial class PostgresCharacterStore(NpgsqlDataSource database) : ICharacterStore
 {
     private const string NameIndex = "characters_name_key";
     private const string OnePerAccountIndex = "characters_one_per_account";
