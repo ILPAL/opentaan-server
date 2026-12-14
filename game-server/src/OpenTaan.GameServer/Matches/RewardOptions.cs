@@ -73,6 +73,12 @@ public sealed class RewardOptions
     /// <summary>The bonus gold the MVP earns in a match between teams.</summary>
     public uint MvpBonusGold { get; set; }
 
+    /// <summary>The bonus experience each character earns per confirmed friend who finishes on the same team.</summary>
+    public uint FriendshipBonusExperience { get; set; }
+
+    /// <summary>The bonus gold each character earns per confirmed friend who finishes on the same team.</summary>
+    public uint FriendshipBonusGold { get; set; }
+
     /// <summary>The Soul Points a soulmate pair earns for finishing a match on the winning team.</summary>
     public uint SoulMateWinPoints { get; set; }
 

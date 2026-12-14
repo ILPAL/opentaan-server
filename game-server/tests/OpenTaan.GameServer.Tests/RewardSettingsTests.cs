@@ -27,6 +27,7 @@ public sealed class RewardSettingsTests
             (shipped.ForceMedalDamageThreshold, shipped.KillMedalKillsThreshold, shipped.SupportMedalPointsThreshold));
         Assert.Equal((100u, 50u), (shipped.AssistSupportPoints, shipped.ItemGiftSupportPoints));
         Assert.Equal((100u, 100u), (shipped.MvpBonusExperience, shipped.MvpBonusGold));
+        Assert.Equal((10u, 30u), (shipped.FriendshipBonusExperience, shipped.FriendshipBonusGold));
         Assert.Equal((100u, 50u), (shipped.SoulMateWinPoints, shipped.SoulMateLossPoints));
         Assert.Equal([(ushort)0], shipped.MissionExperience.Keys);
         Assert.Equal([40u, 50u, 60u], shipped.MissionExperience[0]);
@@ -52,6 +53,8 @@ public sealed class RewardSettingsTests
             (harness.ForceMedalDamageThreshold, harness.KillMedalKillsThreshold, harness.SupportMedalPointsThreshold));
         Assert.Equal((shipped.AssistSupportPoints, shipped.ItemGiftSupportPoints), (harness.AssistSupportPoints, harness.ItemGiftSupportPoints));
         Assert.Equal((shipped.MvpBonusExperience, shipped.MvpBonusGold), (harness.MvpBonusExperience, harness.MvpBonusGold));
+        Assert.Equal((shipped.FriendshipBonusExperience, shipped.FriendshipBonusGold),
+            (harness.FriendshipBonusExperience, harness.FriendshipBonusGold));
         Assert.Equal((shipped.SoulMateWinPoints, shipped.SoulMateLossPoints), (harness.SoulMateWinPoints, harness.SoulMateLossPoints));
         Assert.Equal(shipped.MissionExperience[0], harness.MissionExperience[0]);
         Assert.Equal(

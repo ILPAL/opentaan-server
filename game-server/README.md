@@ -593,7 +593,10 @@ A mission's enemies never attack, but take a turn of their own after every shot.
   damage wins, then the most kills and then the most assists break ties. A full
   tie for first or a match with no eligible player who scored damage, kills or
   assists awards no MVP bonus.
-  A mission awards zero medals and pays every player alike, by its own
+  Each confirmed friend who finishes on the same team adds
+  `Rewards:FriendshipBonusExperience` and `Rewards:FriendshipBonusGold` to both
+  characters' pay. The result shows their combined friendship bonus in one row.
+  A mission awards zero medals and pays the same base amount to every player, by its own
   number and difficulty (`Rewards:MissionExperience`), a share of that when lost
   (`Rewards:MissionLostShare`), and gold for each unit of experience
   (`Rewards:MissionGoldPerExperience`). Fractions are dropped, and base experience
@@ -857,12 +860,13 @@ dotnet run --project src/OpenTaan.GameServer -- --GameServer:Port=2181 --PlayTim
 | `Rewards:TeamMatchExperiencePerKill`, `Rewards:TeamMatchGoldPerKill` | `25`, `60` | EXP and gold added per kill in a match between teams. |
 | `Rewards:TeamMatchExperiencePerThousandDamage`, `Rewards:TeamMatchGoldPerThousandDamage` | `10`, `25` | EXP and gold added per 1,000 damage dealt in a match between teams. The amounts are prorated, then rounded down to whole units. |
 | `Rewards:WinMultiplier` | `1.5` | What a win multiplies the team-match EXP and gold subtotals by, any fraction dropped. From 0 up. |
-| `Rewards:TeamMatchGoldCap` | `1000` | The most base gold one team match can pay a character after the win multiplier. The MVP bonus and result card have their own amounts. |
+| `Rewards:TeamMatchGoldCap` | `1000` | The most base gold one team match can pay a character after the win multiplier. Match bonuses and result cards have their own amounts. |
 | `Rewards:AssistSupportPoints`, `Rewards:ItemGiftSupportPoints` | `100`, `50` | Support points earned for an assist or an eligible item gift, respectively. |
 | `Rewards:ForceMedalDamageThreshold` | `3000` | Minimum damage dealt in a match between teams to earn one Force medal. |
 | `Rewards:KillMedalKillsThreshold` | `3` | Minimum kills made in a match between teams to earn one Kill medal. |
 | `Rewards:SupportMedalPointsThreshold` | `500` | Minimum support points earned in a match between teams to earn one Support medal. |
 | `Rewards:MvpBonusExperience`, `Rewards:MvpBonusGold` | `100`, `100` | Extra EXP and gold for the MVP of a match between teams. Set both to `0` to omit the bonus. |
+| `Rewards:FriendshipBonusExperience`, `Rewards:FriendshipBonusGold` | `10`, `30` | Extra EXP and gold per confirmed friend who finishes the match on the same team. Set both to `0` to omit the bonus. |
 | `Rewards:SoulMateWinPoints`, `Rewards:SoulMateLossPoints` | `100`, `50` | Soul Points for each qualifying soulmate pair on a win or loss. Set either to `0` to omit the corresponding award. |
 | `Rewards:MissionExperience` | `0`: `40`, `50`, `60` | For each mission `Rooms:Missions` lists, and only those, the experience clearing it pays at each difficulty, easiest first, one for each. The server refuses to start otherwise. |
 | `Rewards:MissionLostShare` | `0.25` | The share of a clear's experience a lost mission pays, from 0 to 1. |

@@ -553,12 +553,16 @@ public sealed partial class RoomDirectory
         var stats = Enumerable.Range(0, GameSlotInfo.SlotCount).Select(slot => match.StatsOf((byte)slot)).ToArray();
         var payments = PaymentsOf(room, match, winningTeam, stats, rewardSettings);
         var characters = room.CharacterIds();
-        // Card offers use base match pay. The MVP bonus is part of the match payment.
+        // Card offers use base match pay; result bonuses are added to the match payment afterward.
         var cards = CardRewards.Roll(characters, payments, rewardSettings, random);
         if (!match.IsMission)
         {
             MatchRules.AwardMvp(payments, stats, rewardSettings);
         }
+
+        var finishers = payments.Where(payment => payment.Ending == MatchEnding.Played)
+            .Select(payment => payment.CharacterId).ToArray();
+        MatchRules.AwardFriendship(payments, friends.ConfirmedPairs(finishers), rewardSettings);
 
         SendToRoomLocked(room, CardRewards.PacketOf(characters, cards));
         SendToRoomLocked(room, new PcGameSessionEndGame(ResultOf(room, winningTeam, payments, stats), EndGameMode: 0));
@@ -631,7 +635,7 @@ public sealed partial class RoomDirectory
                         place,
                         CharacterProgress.Of(character.Info),
                         new Earning(payment.Experience, payment.Gold),
-                        payment.MvpBonus is { } bonus ? [bonus] : [])
+                        payment.Bonuses)
                     : GameResultSlot.NothingEarned(place, character.Info.Level);
                 var statistics = payment is null ? default : stats[slot];
                 var medals = payment?.Medals ?? default;

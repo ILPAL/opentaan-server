@@ -23,12 +23,55 @@ public sealed class FriendSystem
     private readonly Dictionary<ClientSession, HashSet<uint>> _rosters = [];
     private readonly Dictionary<uint, HashSet<ClientSession>> _observers = [];
     private readonly Dictionary<uint, (ClientSession Primary, Func<IPacket, bool> Send)> _messengers = [];
+    private readonly Dictionary<uint, (ClientSession Session, HashSet<uint> Friends)> _roomFriends = [];
 
     // The logins whose characters show as offline to their friends, until they log out or
     // select other characters.
     private readonly HashSet<ClientSession> _hidden = [];
 
     internal event Action<uint>? PresenceChanged;
+
+    internal void RememberRoomFriends(ClientSession session, IReadOnlyDictionary<uint, HashSet<uint>> confirmed)
+    {
+        lock (_lock)
+        {
+            foreach (var (characterId, friends) in confirmed)
+            {
+                if (!session.IsClosing && session.SelectedCharacterIds.Contains(characterId))
+                {
+                    _roomFriends[characterId] = (session, friends);
+                }
+            }
+        }
+    }
+
+    internal IReadOnlySet<(uint First, uint Second)> ConfirmedPairs(IReadOnlyList<uint> characters)
+    {
+        var pairs = new HashSet<(uint First, uint Second)>();
+        lock (_lock)
+        {
+            for (var left = 0; left < characters.Count; left++)
+            {
+                var first = characters[left];
+                if (!_roomFriends.TryGetValue(first, out var firstRoster))
+                {
+                    continue;
+                }
+
+                for (var right = left + 1; right < characters.Count; right++)
+                {
+                    var second = characters[right];
+                    if (firstRoster.Friends.Contains(second) && _roomFriends.TryGetValue(second, out var secondRoster)
+                        && secondRoster.Friends.Contains(first))
+                    {
+                        pairs.Add((Math.Min(first, second), Math.Max(first, second)));
+                    }
+                }
+            }
+        }
+
+        return pairs;
+    }
 
     internal (ClientSession Session, FriendLocation Location)? PresenceOf(uint characterId)
     {
@@ -228,6 +271,8 @@ public sealed class FriendSystem
                 return;
             }
 
+            SetConfirmedLocked(characterId, request.CharacterId, confirmed: false);
+            SetConfirmedLocked(request.CharacterId, characterId, confirmed: false);
             if (change.Other is { } other)
             {
                 if (PrimaryOfLocked(request.CharacterId) is { } peer)
@@ -244,6 +289,20 @@ public sealed class FriendSystem
             }
 
             reply(new PrDelFriend(0, request.CharacterId, request.FriendRecordId));
+        }
+    }
+
+    internal void ReportBlock(uint characterId, PqBlockFriend request, FriendChange change, Action<IPacket> reply)
+    {
+        lock (_lock)
+        {
+            var changed = change.Outcome == FriendOutcome.BlockChanged;
+            if (changed)
+            {
+                SetConfirmedLocked(characterId, request.CharacterId, confirmed: !request.Block);
+            }
+
+            reply(new PrBlockFriend(changed ? (byte)0 : (byte)1, request.CharacterId, request.Block));
         }
     }
 
@@ -285,6 +344,11 @@ public sealed class FriendSystem
             var hidden = _hidden.Remove(session);
             foreach (var characterId in characterIds)
             {
+                if (_roomFriends.TryGetValue(characterId, out var roster) && roster.Session == session)
+                {
+                    _roomFriends.Remove(characterId);
+                }
+
                 if (_messengers.TryGetValue(characterId, out var messenger) && messenger.Primary == session)
                 {
                     _messengers.Remove(characterId);
@@ -317,6 +381,8 @@ public sealed class FriendSystem
 
     private void ConfirmLocked(ClientSession primary, uint characterId, FriendRecord mine, FriendRecord theirs, Action<IPacket> reply)
     {
+        SetConfirmedLocked(characterId, mine.CharacterId, confirmed: true);
+        SetConfirmedLocked(mine.CharacterId, characterId, confirmed: true);
         var peerInfo = DescribeLocked(theirs);
         SendLocked(mine.CharacterId, new PrAddFriend(AddFriendResult.Success, peerInfo));
         if (peerInfo.IsOnline)
@@ -339,6 +405,21 @@ public sealed class FriendSystem
         if (OwnsPanel(primary, characterId))
         {
             WatchLocked(primary, mine.CharacterId);
+        }
+    }
+
+    private void SetConfirmedLocked(uint characterId, uint friendId, bool confirmed)
+    {
+        if (_roomFriends.TryGetValue(characterId, out var roster))
+        {
+            if (confirmed)
+            {
+                roster.Friends.Add(friendId);
+            }
+            else
+            {
+                roster.Friends.Remove(friendId);
+            }
         }
     }
 

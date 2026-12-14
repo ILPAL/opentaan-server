@@ -34,8 +34,7 @@ public sealed partial class FriendHandlers(IFriendStore store, FriendSystem frie
         Action<IPacket> reply, CancellationToken cancellationToken) =>
         ChangeAsync(primary, characterId,
             () => store.SetBlockedAsync(characterId, request.CharacterId, request.FriendRecordId, request.Block, cancellationToken),
-            change => reply(new PrBlockFriend(change.Outcome == FriendOutcome.BlockChanged ? (byte)0 : (byte)1,
-                request.CharacterId, request.Block)), cancellationToken);
+            change => friends.ReportBlock(characterId, request, change, reply), cancellationToken);
 
     // Kept in memory only, so it waits on no store operation.
     internal ValueTask ChangeStateAsync(ClientSession primary, uint characterId, PqMyStateChange request)
@@ -59,6 +58,29 @@ public sealed partial class FriendHandlers(IFriendStore store, FriendSystem frie
         {
             var records = await store.ListAsync(characterId, cancellationToken).ConfigureAwait(false);
             apply(records);
+        }
+        finally
+        {
+            _operations.Release();
+        }
+    }
+
+    // Load every selected character's friendships before seating. Match results can then
+    // use the same committed changes as the friend panel without waiting on storage.
+    internal async ValueTask LoadRoomFriendsAsync(ClientSession session, CancellationToken cancellationToken)
+    {
+        await _operations.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var confirmed = new Dictionary<uint, HashSet<uint>>();
+            foreach (var characterId in session.SelectedCharacterIds)
+            {
+                var records = await store.ListAsync(characterId, cancellationToken).ConfigureAwait(false);
+                confirmed.Add(characterId, records.Where(record => record.Relationship == FriendRelationship.Confirmed)
+                    .Select(record => record.CharacterId).ToHashSet());
+            }
+
+            friends.RememberRoomFriends(session, confirmed);
         }
         finally
         {
