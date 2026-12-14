@@ -1,5 +1,8 @@
+using OpenTaan.GameServer.Characters;
+using OpenTaan.GameServer.Friends;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.Protocol.Characters;
+using OpenTaan.Protocol.Friends;
 using OpenTaan.Protocol.GamePlay;
 using OpenTaan.Protocol.Matches;
 using OpenTaan.Protocol.Results;
@@ -193,6 +196,77 @@ public sealed class MatchStatisticsFlowTests
         Assert.Equal((experience, gold + cardGold), (saved.CurrentExperience, saved.Gold));
         Assert.Equal(((uint)medalAward, (uint)medalAward, 0u), (saved.ForceMedals, saved.KillMedals, saved.SupportMedals));
         await QuietAsync(everyone);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ConfirmedTeammatesBothEarnFriendshipOnTopOfOtherMatchPay(bool blockSecondFriend)
+    {
+        var characters = new InMemoryCharacterStore();
+        var friends = new InMemoryFriendStore(characters);
+        var services = SessionHarness.Services(requireRegistration: false, characterStore: characters,
+            friendStore: friends, channelOptions: Channels(), time: new ManualTime());
+        await using var host = await ArriveAsync(services, ChannelId, "Kimi");
+        await using var enemies = await ArriveAsync(services, ChannelId, "Rồng", "Hoang");
+        await using var allies = await ArriveAsync(services, ChannelId, "Linh", "Nhung");
+        await using var enemy = await ArriveAsync(services, ChannelId, "Dung");
+        Player[] everyone = [host, enemies, allies, enemy];
+        var cancel = TestContext.Current.CancellationToken;
+        var owner = Assert.Single(host.Characters);
+        foreach (var peer in new[] { allies.Characters[0], allies.Characters[1], enemies.Characters[0] })
+        {
+            Assert.Equal(FriendOutcome.Requested, (await friends.RequestAsync(owner.CharacterId, peer.Name, cancel)).Outcome);
+            var admitted = await friends.AdmitAsync(peer.CharacterId, owner.CharacterId, owner.Name, true, cancel);
+            Assert.Equal(FriendOutcome.Confirmed, admitted.Outcome);
+        }
+
+        var pending = await friends.RequestAsync(allies.CharacterIds[0], allies.Characters[1].Name, cancel);
+        Assert.Equal(FriendOutcome.Requested, pending.Outcome);
+        await TeamRoomAsync(host, enemies, allies, enemy);
+        await StartedAsync(host, everyone);
+        if (blockSecondFriend)
+        {
+            var blockedId = allies.CharacterIds[1];
+            var row = Assert.Single(await friends.ListAsync(owner.CharacterId, cancel), friend => friend.CharacterId == blockedId);
+            var replies = new List<OpenTaan.Protocol.IPacket>();
+            await services.FriendActions.BlockAsync(host.Connection.Session, owner.CharacterId,
+                new PqBlockFriend(blockedId, row.RecordId, true), replies.Add, cancel);
+            Assert.Equal(new PrBlockFriend(0, blockedId, true), Assert.Single(replies));
+        }
+
+        await host.SendAsync(Loading(0));
+        await enemies.SendAsync(Loading(2, 3));
+        await allies.SendAsync(Loading(1, 4));
+        await enemy.SendAsync(Loading(6));
+        await TeamTurnToldAsync(0, everyone);
+        await FireAsync(host, ShotWith(0, Damage(2, 1000), Death(2), Damage(3, 1000), Death(3), Damage(6, 1000), Death(6)),
+            enemies, allies, enemy);
+        await GhostToldAsync(enemies, 2, team: 2, everyone);
+        await GhostToldAsync(enemies, 3, team: 2, everyone);
+        await GhostToldAsync(enemy, 6, team: 2, everyone);
+        await FinishedAsync(0, everyone);
+
+        var (_, result) = await ResultToldAsync(everyone);
+        var friendship = new ResultBonus(ResultBonus.FriendshipType, 10, 30);
+        var hostBonus = blockSecondFriend ? friendship : friendship with { Experience = 20, Gold = 60 };
+        Assert.Equal([hostBonus, new ResultBonus(ResultBonus.MedalType, 100, 100)], result.Slots[0].Bonuses);
+        Assert.Equal(friendship, Assert.Single(result.Slots[1].Bonuses));
+        Assert.Equal(blockSecondFriend ? [] : [friendship], result.Slots[4].Bonuses);
+        Assert.All(new[] { 2, 3, 6 }, slot => Assert.Empty(result.Slots[slot].Bonuses));
+
+        var experience = 317 + hostBonus.Experience;
+        var gold = 662 + hostBonus.Gold;
+        Assert.Equal((experience, gold), (result.Slots[0].ExpReward, result.Slots[0].GoldReward));
+        Assert.Equal(new PcUpdateExp(0, 2, experience, 300, 791), await host.ReceiveAsync(PcUpdateExp.TryRead));
+        Assert.Equal(PcUpdateMoney.GoldOf(0, gold), await host.ReceiveAsync(PcUpdateMoney.TryRead));
+        await PayToldAsync(allies, 0, 70, 210);
+        await PayToldAsync(allies, 1, blockSecondFriend ? 60u : 70u, blockSecondFriend ? 180u : 210u);
+        await PayToldAsync(enemies, 0, 40, 120);
+        await PayToldAsync(enemies, 1, 40, 120);
+        await PayToldAsync(enemy, 0, 40, 120);
+        var paid = (await characters.FindByIdAsync(owner.CharacterId, cancel))!.Info;
+        Assert.Equal((experience, gold), (paid.CurrentExperience, paid.Gold));
     }
 
     [Theory]

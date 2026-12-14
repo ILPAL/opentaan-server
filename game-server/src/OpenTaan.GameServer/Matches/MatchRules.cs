@@ -263,10 +263,7 @@ public static class MatchRules
 
         var index = leaders[0].Index;
         var payment = payments[index];
-        var bonus = new ResultBonus(
-            ResultBonus.MedalType,
-            Math.Min(rewards.MvpBonusExperience, LevelTable.MostExperience - payment.Experience),
-            Math.Min(rewards.MvpBonusGold, uint.MaxValue - payment.Gold));
+        var bonus = CappedBonus(payment, ResultBonus.MedalType, rewards.MvpBonusExperience, rewards.MvpBonusGold);
         if (bonus.Experience == 0 && bonus.Gold == 0)
         {
             return;
@@ -279,6 +276,44 @@ public static class MatchRules
             MvpBonus = bonus,
         };
     }
+
+    internal static void AwardFriendship(MatchPayment[] payments, IReadOnlySet<(uint First, uint Second)> pairs, RewardOptions rewards)
+    {
+        if (pairs.Count == 0 || (rewards.FriendshipBonusExperience == 0 && rewards.FriendshipBonusGold == 0))
+        {
+            return;
+        }
+
+        var finished = payments.Where(payment => payment.Ending == MatchEnding.Played).ToArray();
+        for (var index = 0; index < payments.Length; index++)
+        {
+            var payment = payments[index];
+            if (payment.Ending != MatchEnding.Played)
+            {
+                continue;
+            }
+
+            var team = Seating.TeamOf(payment.Slot);
+            var friendCount = (ulong)finished.Count(peer => Seating.TeamOf(peer.Slot) == team && pairs.Contains(
+                (Math.Min(payment.CharacterId, peer.CharacterId), Math.Max(payment.CharacterId, peer.CharacterId))));
+            var bonus = CappedBonus(payment, ResultBonus.FriendshipType,
+                friendCount * rewards.FriendshipBonusExperience, friendCount * rewards.FriendshipBonusGold);
+            if (bonus.Experience != 0 || bonus.Gold != 0)
+            {
+                payments[index] = payment with
+                {
+                    Experience = payment.Experience + bonus.Experience,
+                    Gold = payment.Gold + bonus.Gold,
+                    FriendshipBonus = bonus,
+                };
+            }
+        }
+    }
+
+    private static ResultBonus CappedBonus(MatchPayment payment, byte type, ulong experience, ulong gold) => new(
+        type,
+        (uint)Math.Min(experience, LevelTable.MostExperience - payment.Experience),
+        (uint)Math.Min(gold, uint.MaxValue - payment.Gold));
 
     // The client adds the award to its own total. Skip an award when that total is full.
     internal static MedalAwards MedalsOf(MatchStatistics stats, CharacterProgress before, RewardOptions rewards) => new(

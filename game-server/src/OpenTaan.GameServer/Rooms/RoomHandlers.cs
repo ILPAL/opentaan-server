@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Options;
 using OpenTaan.GameServer.Channels;
 using OpenTaan.GameServer.Characters;
+using OpenTaan.GameServer.Friends;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.Protocol.Lobby;
 using OpenTaan.Protocol.Rooms;
@@ -41,6 +42,7 @@ public sealed partial class RoomHandlers(
     RoomDirectory rooms,
     ChannelDirectory channels,
     ICharacterStore characters,
+    FriendHandlers friends,
     IOptions<RoomOptions> options,
     ILogger<RoomHandlers> logger)
 {
@@ -257,9 +259,13 @@ public sealed partial class RoomHandlers(
         }
 
         var playing = await SelectedCharacters.ReadAsync(characters, session, cancellationToken).ConfigureAwait(false);
-        return playing.Count == session.SelectedCharacterIds.Count
-            ? new RoomMember(session, channelId, playing)
-            : null;
+        if (playing.Count != session.SelectedCharacterIds.Count)
+        {
+            return null;
+        }
+
+        await friends.LoadRoomFriendsAsync(session, cancellationToken).ConfigureAwait(false);
+        return new RoomMember(session, channelId, playing);
     }
 
     // Logs why a request to act in a room changed nothing, when it did not.
