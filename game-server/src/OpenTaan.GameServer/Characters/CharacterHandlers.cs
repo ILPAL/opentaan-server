@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 using OpenTaan.GameServer.Accounts;
+using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.Protocol.Characters;
 using OpenTaan.Protocol.Items;
@@ -262,17 +263,8 @@ public sealed partial class CharacterHandlers(
         return [.. requested.Select((slot, position) => parts.Contains(position) ? slot : default)];
     }
 
-    // Each of a character's inventories, numbered as the client is told them: three per
-    // account slot, in slot order.
     private static Inventory[] Inventories(int count, InventoryKind kind) =>
-        [.. Enumerable.Range(0, count).Select(slot => new Inventory((uint)((slot * 3) + (int)kind), 0, 0))];
-
-    private enum InventoryKind
-    {
-        Equipment = 1,
-        Items = 2,
-        Bingo = 3,
-    }
+        [.. Enumerable.Range(0, count).Select(slot => new Inventory(InventoryTypeIds.Of(slot, kind), 0, 0, []))];
 
     [LoggerMessage(Level = LogLevel.Warning,
         Message = "Connection {ConnectionId} sent {Packet} for account slot {Slot}, which it does not hold; answered for slot 0")]

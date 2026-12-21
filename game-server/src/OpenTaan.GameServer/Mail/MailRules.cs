@@ -41,6 +41,9 @@ internal static class MailRules
         new(id, sentAt, sender, kind, title, body, amount == 0 ? 0u : 1u, state,
             amount == 0 ? [] : [new MailAttachGold(id, 0, amount)]);
 
+    // The gold a letter carries: this server attaches gold only alone, as a letter's one attachment.
+    internal static uint GoldOf(MailInfo letter) => letter.Attachments is [MailAttachGold attached] ? attached.Amount : 0;
+
     internal static bool Fits(IReadOnlyList<MailInfo> mailbox, MailInfo letter) =>
         (long)PcUpdateMail.EmptyBodySize + mailbox.Sum(entry => (long)entry.WireSize) + letter.WireSize
         <= TransportLimits.MaxEncryptedBody;
@@ -60,13 +63,13 @@ internal static class MailRules
             return new(AcceptMailResult.Expired);
         }
 
-        if (attachmentIds.Count != 1 || letter.Attachments.Count != 1
-            || attachmentIds[0] != letter.Attachments[0].AttachmentId
-            || (ulong)gold + letter.Attachments[0].Amount > uint.MaxValue)
+        if (attachmentIds.Count != 1 || letter.Attachments is not [MailAttachGold attached]
+            || attachmentIds[0] != attached.AttachmentId
+            || (ulong)gold + attached.Amount > uint.MaxValue)
         {
             return new(AcceptMailResult.Failed);
         }
 
-        return new(AcceptMailResult.Accepted, gold + letter.Attachments[0].Amount, letter.State == MailState.Unread);
+        return new(AcceptMailResult.Accepted, gold + attached.Amount, letter.State == MailState.Unread);
     }
 }

@@ -39,7 +39,7 @@ public sealed class LoginFlowTests
 
         // Its contents are not read, so any body with its id is answered.
         await connection.Client.SendBodyAsync((byte[])[.. Encoded.UInt32(PqFirstPacket.RegistryId), 0x01, 0x02, 0x03]);
-        Assert.Equal(new PrFirstPacket(0, 1), await connection.Client.ReceiveAsync<PrFirstPacket>(PrFirstPacket.TryRead));
+        Assert.Equal(new PrFirstPacket(0, new GameDateTime(1)), await connection.Client.ReceiveAsync<PrFirstPacket>(PrFirstPacket.TryRead));
 
         await connection.Client.SendAsync(Login(("player@example.test", RightPassword)));
         Assert.IsType<PrUserLoginSucceeded>(await connection.Client.ReceiveAsync<PrUserLogin>(PrUserLogin.TryRead));

@@ -33,5 +33,6 @@ public enum AcceptMailResult : uint
 {
     Accepted = 0,
     Failed = 1,
+    InventoryFull = 150,
     Expired = 151,
 }

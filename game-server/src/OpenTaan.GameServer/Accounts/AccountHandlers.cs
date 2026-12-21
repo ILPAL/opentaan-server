@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Options;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Sessions;
+using OpenTaan.Protocol;
 using OpenTaan.Protocol.Accounts;
 using OpenTaan.Protocol.Characters;
 using OpenTaan.Protocol.Connection;
@@ -40,7 +41,9 @@ public sealed partial class AccountHandlers(
     {
         ArgumentNullException.ThrowIfNull(session);
 
-        session.Send(new PrFirstPacket(Status: 0, ServerValue: 1));
+        // The time servers have always sent: the second day of the client's calendar, by
+        // which nothing has expired yet.
+        session.Send(new PrFirstPacket(Status: 0, ServerTime: new GameDateTime(1)));
         return ValueTask.CompletedTask;
     }
 

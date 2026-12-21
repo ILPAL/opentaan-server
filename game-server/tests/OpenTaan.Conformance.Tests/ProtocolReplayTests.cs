@@ -12,12 +12,14 @@ using OpenTaan.Protocol.Connection;
 using OpenTaan.Protocol.Friends;
 using OpenTaan.Protocol.GamePlay;
 using OpenTaan.Protocol.Handshake;
+using OpenTaan.Protocol.Items;
 using OpenTaan.Protocol.Lobby;
 using OpenTaan.Protocol.Mail;
 using OpenTaan.Protocol.Matches;
 using OpenTaan.Protocol.PlayTime;
 using OpenTaan.Protocol.Results;
 using OpenTaan.Protocol.Rooms;
+using OpenTaan.Protocol.Shop;
 using OpenTaan.Protocol.SoulMates;
 using OpenTaan.Transport;
 
@@ -66,6 +68,19 @@ public sealed class ProtocolReplayTests
         [PqAcceptMail.RegistryId] = body => Replay.Of(PqAcceptMail.TryRead(body), packet => packet.Write),
         [PrAcceptMail.RegistryId] = body => Replay.Of(PrAcceptMail.TryRead(body), packet => packet.Write),
         [PcUpdateMail.RegistryId] = body => Replay.Of(PcUpdateMail.TryRead(body), packet => packet.Write),
+        [PcUpdateInventory.RegistryId] = body => Replay.Of(PcUpdateInventory.TryRead(body), packet => packet.Write),
+        [PqUpdateExpiredInventory.RegistryId] = body => Replay.Of(PqUpdateExpiredInventory.TryRead(body), packet => packet.Write),
+        [PcExpiredItem.RegistryId] = body => Replay.Of(PcExpiredItem.TryRead(body), packet => packet.Write),
+        [PqMoveInventoryItem.RegistryId] = body => Replay.Of(PqMoveInventoryItem.TryRead(body), packet => packet.Write),
+        [PrMoveInventoryItem.RegistryId] = body => Replay.Of(PrMoveInventoryItem.TryRead(body), packet => packet.Write),
+        [PqDropInventoryItem.RegistryId] = body => Replay.Of(PqDropInventoryItem.TryRead(body), packet => packet.Write),
+        [PrDropInventoryItem.RegistryId] = body => Replay.Of(PrDropInventoryItem.TryRead(body), packet => packet.Write),
+        [PqUseInventoryItem.RegistryId] = body => Replay.Of(PqUseInventoryItem.TryRead(body), packet => packet.Write),
+        [PrUseInventoryItem.RegistryId] = body => Replay.Of(PrUseInventoryItem.TryRead(body), packet => packet.Write),
+        [PqShopBuyItem.RegistryId] = body => Replay.Of(PqShopBuyItem.TryRead(body), packet => packet.Write),
+        [PrShopBuyItem.RegistryId] = body => Replay.Of(PrShopBuyItem.TryRead(body), packet => packet.Write),
+        [PcShopGiftItem.RegistryId] = body => Replay.Of(PcShopGiftItem.TryRead(body), packet => packet.Write),
+        [PrShopGiftItem.RegistryId] = body => Replay.Of(PrShopGiftItem.TryRead(body), packet => packet.Write),
         [PcUpdateExp.RegistryId] = body => Replay.Of(PcUpdateExp.TryRead(body), packet => packet.Write),
         [PcUpdateMoney.RegistryId] = body => Replay.Of(PcUpdateMoney.TryRead(body), packet => packet.Write),
         [PqGetChannelList.RegistryId] = body => Replay.Of(PqGetChannelList.TryRead(body), packet => packet.Write),
@@ -194,6 +209,16 @@ public sealed class ProtocolReplayTests
 
     private static readonly IntegrityReport InventedIntegrity = new(0x11223344, 0x55667788, 0x99, 0xAABBCCDD, 0x0E0F1011, 0x12131415);
 
+    // An inventory holding two items, one of them never to expire, and an item attached to
+    // a letter, from invented values whose bytes differ field to field.
+    private static readonly Inventory InventedInventory = new(0x41424344, 0x45, 0x46,
+    [
+        new InventoryItem(0x0102030405060708, 0x09, 0x0A0B0C0D, 0x0E0F, 0x10, new GameDateTime(0x1112_1314), 0x1516, 0x1718, 0x191A),
+        new InventoryItem(0x2122232425262728, 0x29, 0x2A2B2C2D, 0x2E2F, 0x30, GameDateTime.Never, 0x3132, 0x3334, 0x3536),
+    ]);
+
+    private static readonly MailAttachItem InventedItemAttachment = new(0x21222324, 0x25262728, 0x292A2B2C, 0x2D2E, 0x2F30, 0x3132, 0x3334, 0x3536);
+
     // Codecs for packets no recorded session carries, built from the client's own reader.
     // Each has a body written from invented values, whose bytes differ field to field, so
     // that the declared layout still checks where the codec puts each field.
@@ -201,8 +226,9 @@ public sealed class ProtocolReplayTests
     {
         [PcUpdateMail.RegistryId] = Written(new PcUpdateMail(1, 1, 1,
             [new MailInfo(0x01020304, 0x05060708, "System", MailKind.System, "Gold", "Reward", 1, MailState.Unread,
-                [new MailAttachGold(0x11121314, 0, 0x15161718)])])),
-        [PrFirstPacket.RegistryId] = Written(new PrFirstPacket(0x11, 0x44332211, 0x01)),
+                [new MailAttachGold(0x11121314, 0, 0x15161718), InventedItemAttachment])])),
+        [PrFirstPacket.RegistryId] = Written(new PrFirstPacket(0x11, new GameDateTime(0x44332211), 0x01)),
+        [PcUpdateInventory.RegistryId] = Written(new PcUpdateInventory(0x01, InventedInventory)),
         [PcUploadWebImage.RegistryId] = Written(new PcUploadWebImage(0x44332211, [0x55, 0x66, 0x77])),
         [PcLobbyUpdateUserList.RegistryId] = Written(PcLobbyUpdateUserList.Removing([0x44332211, 0x88776655])),
         [PcChatError.RegistryId] = Written(new PcChatError(ChatError.NoSuchUser)),
@@ -230,6 +256,33 @@ public sealed class ProtocolReplayTests
     private static readonly byte[][] UnrecordedShapes =
     [
         Written(new PqAcceptMail(1, 0x01020304, [new MailAttachGold(0x05060708, 0, 0x11121314)])),
+
+        // Every recorded inventory is empty, nothing recorded has expired, every recorded
+        // request names zeros where it can, and no recorded letter or claim carries an item.
+        Written(new PqAcceptMail(1, 0x01020304, [InventedItemAttachment, new MailAttachGold(0x05060708, 0, 0x11121314)])),
+        Written(new PrSelectCharacter([], [InventedInventory], [InventedInventory with { InventoryTypeId = 0x51525354 }], [], [0x01], [0x01])),
+        Written(new PcExpiredItem(0x01, [new ExpiredItem(0x02030405, new GameDateTime(0x0607_0809)), new ExpiredItem(0x0A0B0C0D, GameDateTime.Never)])),
+        Written(new PqUpdateExpiredInventory(0x01, 0x02030405)),
+        Written(new PqMoveInventoryItem(0x01020304, 0x05060708, 0x090A0B0C0D0E0F10, 0x11, 0x12131415, 0x16171819, 0x1A, 0x1B1C1D1E)),
+        Written(new PrMoveInventoryItem(0x01020304, 0x05060708)),
+        Written(new PqDropInventoryItem(0x01020304, 0x05060708090A0B0C, 0x0D0E0F10, 0x11, 0x12131415)),
+        Written(new PqUseInventoryItem(0x01, 0x0203040506070809, 0x0A0B0C0D, 0x0E0F1011, "Rồng")),
+        Written(new PrUseInventoryItem(0x01, 0x02030405, UseItemResult.SoulPointsFull, "Rồng")),
+        Written(new PqShopBuyItem(
+            0x01,
+            0x02030405,
+            true,
+            0x06070809,
+            0x0A0B0C0D,
+            new ShopBuyTarget(0x11121314, 0x15, 0x16171819, 0x1A1B, 0x1C1D, 0x1E1F),
+            new ShopBuyTarget(0x21222324, ShopBuyTarget.NoPart, 0x26272829, 0x2A2B, 0x2C2D, 0x2E2F))),
+        Written(new PrShopBuyItem(BuyStatus.NotEnoughCash, true, 0x01020304)),
+        Written(new PcShopGiftItem(0x01, 0x02030405, "Kimi", 0x06070809, "Rồng", 0x0A0B0C0D, 0x0E0F1011, "Chúc mừng",
+        [
+            new GiftItem(0x11121314, 0x15161718, 0x191A1B1C, 0x1D1E, 0x1F20, 0x2122),
+            new GiftItem(0x31323334, 0x35363738, 0x393A3B3C, 0x3D3E, 0x3F40, 0x4142),
+        ])),
+        Written(new PrShopGiftItem(GiftResult.LeagueItem)),
         Written(new PcLobbyInitRoomList([GameSessionInfoPack.Listing(InventedRoom), GameSessionInfoPack.Listing(InventedRoom with { RoomNumber = 0x1112, Password = null })])),
         Written(new PcFriendList(
         [
@@ -523,6 +576,19 @@ public sealed class ProtocolReplayTests
         [PrSetMailState.RegistryId] = body => PrSetMailState.TryRead(body).Packet,
         [PqAcceptMail.RegistryId] = body => PqAcceptMail.TryRead(body).Packet,
         [PrAcceptMail.RegistryId] = body => PrAcceptMail.TryRead(body).Packet,
+        [PcUpdateInventory.RegistryId] = body => PcUpdateInventory.TryRead(body).Packet,
+        [PqUpdateExpiredInventory.RegistryId] = body => PqUpdateExpiredInventory.TryRead(body).Packet,
+        [PcExpiredItem.RegistryId] = body => PcExpiredItem.TryRead(body).Packet,
+        [PqMoveInventoryItem.RegistryId] = body => PqMoveInventoryItem.TryRead(body).Packet,
+        [PrMoveInventoryItem.RegistryId] = body => PrMoveInventoryItem.TryRead(body).Packet,
+        [PqDropInventoryItem.RegistryId] = body => PqDropInventoryItem.TryRead(body).Packet,
+        [PrDropInventoryItem.RegistryId] = body => PrDropInventoryItem.TryRead(body).Packet,
+        [PqUseInventoryItem.RegistryId] = body => PqUseInventoryItem.TryRead(body).Packet,
+        [PrUseInventoryItem.RegistryId] = body => PrUseInventoryItem.TryRead(body).Packet,
+        [PqShopBuyItem.RegistryId] = body => PqShopBuyItem.TryRead(body).Packet,
+        [PrShopBuyItem.RegistryId] = body => PrShopBuyItem.TryRead(body).Packet,
+        [PcShopGiftItem.RegistryId] = body => PcShopGiftItem.TryRead(body).Packet,
+        [PrShopGiftItem.RegistryId] = body => PrShopGiftItem.TryRead(body).Packet,
         [PcUpdateExp.RegistryId] = body => PcUpdateExp.TryRead(body).Packet,
         [PcUpdateMoney.RegistryId] = body => PcUpdateMoney.TryRead(body).Packet,
         [PrLobbyEnter.RegistryId] = body => PrLobbyEnter.TryRead(body).Packet,

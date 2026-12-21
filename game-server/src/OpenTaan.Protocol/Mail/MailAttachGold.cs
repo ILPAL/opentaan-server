@@ -1,14 +1,23 @@
 namespace OpenTaan.Protocol.Mail;
 
-/// <summary>A gold attachment carried as a tagged object both in a letter and in a claim.</summary>
+/// <summary>Gold attached to a letter.</summary>
+/// <param name="AttachmentId">The attachment's id, which the claim sends back.</param>
+/// <param name="Parameter">Meaning not established yet. Servers have sent 0.</param>
+/// <param name="Amount">The gold.</param>
 [WireClass("MailAttachGold")]
-public sealed record MailAttachGold(uint AttachmentId, uint Parameter, uint Amount)
+public sealed record MailAttachGold(uint AttachmentId, uint Parameter, uint Amount) : MailAttachment(AttachmentId, Parameter)
 {
+    /// <summary>The type byte every gold attachment carries.</summary>
     private const byte AttachmentType = 103;
 
+    /// <summary>The bytes one occupies, its id included: every field has a fixed size.</summary>
+    internal const int Size = (sizeof(uint) * 4) + sizeof(byte);
+
+    /// <summary>The id that leads it, computed from the wire name.</summary>
     public static uint RegistryId => WireIdentity<MailAttachGold>.RegistryId;
 
-    public const int WireSize = sizeof(uint) * 4 + sizeof(byte);
+    /// <inheritdoc/>
+    public override int WireSize => Size;
 
     internal static MailAttachGold ReadFrom(ref PacketReader reader)
     {
@@ -24,7 +33,7 @@ public sealed record MailAttachGold(uint AttachmentId, uint Parameter, uint Amou
         return new MailAttachGold(id, parameter, amount);
     }
 
-    internal void WriteTo(PacketWriter writer)
+    internal override void WriteTo(PacketWriter writer)
     {
         writer.WriteUInt32(RegistryId);
         writer.WriteUInt32(AttachmentId);

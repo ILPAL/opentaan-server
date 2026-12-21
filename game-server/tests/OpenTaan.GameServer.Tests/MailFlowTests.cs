@@ -58,7 +58,7 @@ public sealed partial class GameListenerTests
         Assert.True(await server.Services.Mail.DeliverGoldAsync(readerSecondary.CharacterId, "Gold", "", 125, null, MailTestCancellation));
         var live = await reader.ReceiveAsync(PcUpdateMail.TryRead);
         var gold = Assert.Single(live.Letters, item => item.Kind == MailKind.System);
-        var echoed = Assert.Single(gold.Attachments) with { Amount = uint.MaxValue };
+        var echoed = Assert.IsType<MailAttachGold>(Assert.Single(gold.Attachments)) with { Amount = uint.MaxValue };
         await reader.SendAsync(new PqAcceptMail(1, gold.MailId, [echoed]));
         Assert.Equal(new PrAcceptMail(1, AcceptMailResult.Accepted, gold.MailId), await reader.ReceiveAsync(PrAcceptMail.TryRead));
         Assert.Equal(PcUpdateMoney.GoldOf(1, readerSecondary.Info.Gold + 125), await reader.ReceiveAsync(PcUpdateMoney.TryRead));

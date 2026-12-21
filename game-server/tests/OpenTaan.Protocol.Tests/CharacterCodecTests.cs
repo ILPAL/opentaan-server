@@ -129,9 +129,9 @@ public sealed class CharacterCodecTests
     {
         var answer = new PrSelectCharacter(
             Characters: [CharacterSamples.Character],
-            ItemInventories: [new Inventory(0x0A, 0x1A, 0x2A)],
-            EquipmentInventories: [new Inventory(0x0B, 0x1B, 0x2B)],
-            BingoInventories: [new Inventory(0x0C, 0x1C, 0x2C)],
+            ItemInventories: [new Inventory(0x0A, 0x1A, 0x2A, [])],
+            EquipmentInventories: [new Inventory(0x0B, 0x1B, 0x2B, [])],
+            BingoInventories: [new Inventory(0x0C, 0x1C, 0x2C, [])],
             TutorialFlags: [0x05],
             SlotUnlockFlags: [0x06]);
 
