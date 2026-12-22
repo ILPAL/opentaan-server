@@ -1,0 +1,53 @@
+using OpenTaan.Protocol.Characters;
+
+namespace OpenTaan.GameServer.Inventories;
+
+/// <summary>Where an item is: which of its owner's inventories, and its position there.</summary>
+/// <param name="Kind">The inventory.</param>
+/// <param name="Position">
+/// Its position, from 0 to below <see cref="InventoryCapacity.Of"/> the inventory: in the
+/// equipment, the part of the appearance the item is worn as.
+/// </param>
+public readonly record struct ItemPlace(InventoryKind Kind, byte Position);
+
+/// <summary>What an item is, wherever it is: moving it changes none of this.</summary>
+/// <param name="ItemId">What it is, looked up in the client's game data; never 0.</param>
+/// <param name="Quantity">How many are stacked; at least 1.</param>
+/// <param name="ExpiresAt">When it expires, to the second, or null if it never does.</param>
+/// <param name="Variant1">The first variant, such as a colour, as an appearance's part has.</param>
+/// <param name="Variant2">The second variant.</param>
+/// <param name="Variant3">The third variant.</param>
+public readonly record struct ItemDetails(
+    uint ItemId,
+    ushort Quantity,
+    DateTimeOffset? ExpiresAt,
+    ushort Variant1,
+    ushort Variant2,
+    ushort Variant3)
+{
+    /// <summary>The part of an appearance it makes when it is worn.</summary>
+    public AppearanceSlot AsPart => new(ItemId, Variant1, Variant2, Variant3);
+}
+
+/// <summary>An item a character owns.</summary>
+/// <param name="ItemUid">The id the server gave it, which no other item of any character has; the client names it by this.</param>
+/// <param name="Place">Where it is.</param>
+/// <param name="Details">What it is.</param>
+public readonly record struct StoredItem(ulong ItemUid, ItemPlace Place, ItemDetails Details);
+
+/// <summary>An item to give a character.</summary>
+/// <param name="ItemId">What it is; never 0.</param>
+/// <param name="Quantity">How many; at least 1.</param>
+/// <param name="Days">The days it lasts from when it is given, at least 1, or null if it never expires.</param>
+/// <param name="WornAs">The part of the appearance to wear it as, or null to put it on the items page.</param>
+/// <param name="Variant1">The first variant.</param>
+/// <param name="Variant2">The second variant.</param>
+/// <param name="Variant3">The third variant.</param>
+public readonly record struct ItemGrant(
+    uint ItemId,
+    ushort Quantity,
+    ushort? Days,
+    byte? WornAs,
+    ushort Variant1,
+    ushort Variant2,
+    ushort Variant3);

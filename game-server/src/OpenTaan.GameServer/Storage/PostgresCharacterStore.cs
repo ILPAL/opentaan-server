@@ -1,5 +1,6 @@
 using Npgsql;
 using OpenTaan.GameServer.Characters;
+using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.SoulMates;
 using OpenTaan.Protocol.Accounts;
@@ -12,11 +13,12 @@ namespace OpenTaan.GameServer.Storage;
 /// <remarks>
 /// <para>
 /// A character is kept as what the server changes about it: its name, its level and
-/// counts, the parts it wears, and when it finished the tutorial. The rest of what the
-/// client is sent is worked out from those by the rules creation uses: the experience
-/// bar from the level, the gender from the account, and the appearance's two fields from
-/// the id and the level. A character built any other way is refused, so every character
-/// reads back exactly as it was built.
+/// counts, the parts it was created with, the items it owns, and when it finished the
+/// tutorial. The rest of what the client is sent is worked out from those by the rules
+/// creation uses: the experience bar from the level, the gender from the account, the
+/// appearance's two fields from the id and the level, and its parts from those it was
+/// created with and the items it wears over them. A character built any other way is
+/// refused, so every character reads back exactly as it was built until it wears an item.
 /// </para>
 /// <para>
 /// The database decides which of two creations takes a name, or an account's one
@@ -38,20 +40,25 @@ public sealed partial class PostgresCharacterStore(NpgsqlDataSource database) : 
     private const string OnePerAccountIndex = "characters_one_per_account";
     private const string OneCharacterPerCard = "one_character_per_card";
 
-    // One statement, so a character and its parts are read at one moment. In the order Read
-    // takes them, then each part, then the account.
+    // One statement, so a character, the parts it was created with and the items it wears
+    // are read at one moment. In the order Read takes them, then each part, then the account,
+    // then whether the part is a worn item: the equipment, $2, is the inventory worn items are in.
     private const string SelectCharactersSql =
         "SELECT c.character_id, c.name, c.level, c.experience, c.gold, c.rank_placement, c.rank_score, " +
         "c.league_money, c.soul_points, c.wins, c.losses, c.force_medals, c.kill_medals, c.support_medals, " +
         "c.tutorial_finished_at IS NOT NULL, a.gender, " +
-        "p.part, p.item_id, p.variant1, p.variant2, p.variant3, c.account_id " +
+        "p.part, p.item_id, p.variant1, p.variant2, p.variant3, c.account_id, p.worn " +
         "FROM characters c " +
         "JOIN accounts a ON a.account_id = c.account_id " +
-        "LEFT JOIN character_parts p ON p.character_id = c.character_id ";
+        "LEFT JOIN (" +
+        "SELECT character_id, position AS part, item_id, variant1, variant2, variant3, TRUE AS worn FROM character_items WHERE kind = $2 " +
+        "UNION ALL " +
+        "SELECT character_id, part, item_id, variant1, variant2, variant3, FALSE FROM character_parts" +
+        ") p ON p.character_id = c.character_id ";
 
-    private const string FindByAccountSql = SelectCharactersSql + "WHERE c.account_id = $1 ORDER BY c.character_id, p.part";
+    private const string FindByAccountSql = SelectCharactersSql + "WHERE c.account_id = $1 ORDER BY c.character_id";
 
-    private const string FindByIdSql = SelectCharactersSql + "WHERE c.character_id = $1 ORDER BY p.part";
+    private const string FindByIdSql = SelectCharactersSql + "WHERE c.character_id = $1";
 
     private const string NameTakenSql = "SELECT EXISTS (SELECT 1 FROM characters WHERE name_key = $1)";
 
@@ -146,15 +153,17 @@ public sealed partial class PostgresCharacterStore(NpgsqlDataSource database) : 
     public async ValueTask<Character?> FindByIdAsync(uint characterId, CancellationToken cancellationToken) =>
         (await FindAsync(FindByIdSql, characterId, cancellationToken).ConfigureAwait(false)).SingleOrDefault();
 
-    // The characters a statement made from SelectCharactersSql finds, each with its parts.
+    // The characters a statement made from SelectCharactersSql finds, each with the parts it
+    // was created with and the items it wears over them.
     private async Task<List<Character>> FindAsync(string sql, uint key, CancellationToken cancellationToken)
     {
-        await using var command = database.CreateCommand(sql).With((long)key);
+        await using var command = database.CreateCommand(sql).With((long)key).With((short)InventoryKind.Equipment);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
 
         var characters = new List<Character>(1);
         (uint AccountId, Kept Character)? kept = null;
         AppearanceSlot[] parts = [];
+        AppearanceSlot[] equipment = [];
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
             var characterId = reader.Unsigned(0);
@@ -162,23 +171,24 @@ public sealed partial class PostgresCharacterStore(NpgsqlDataSource database) : 
             {
                 if (kept is { } previous)
                 {
-                    characters.Add(Describe(previous.AccountId, previous.Character, parts));
+                    characters.Add(Describe(previous.AccountId, previous.Character, InventoryRules.Look(parts, equipment)));
                 }
 
                 kept = (reader.Unsigned(21), Read(reader));
                 parts = new AppearanceSlot[AppearanceSlot.Count];
+                equipment = new AppearanceSlot[AppearanceSlot.Count];
             }
 
             if (!reader.IsDBNull(16))
             {
-                parts[reader.GetInt16(16)] = new AppearanceSlot(
+                (reader.GetBoolean(22) ? equipment : parts)[reader.GetInt16(16)] = new AppearanceSlot(
                     reader.Unsigned(17), reader.UnsignedShort(18), reader.UnsignedShort(19), reader.UnsignedShort(20));
             }
         }
 
         if (kept is { } last)
         {
-            characters.Add(Describe(last.AccountId, last.Character, parts));
+            characters.Add(Describe(last.AccountId, last.Character, InventoryRules.Look(parts, equipment)));
         }
 
         return characters;

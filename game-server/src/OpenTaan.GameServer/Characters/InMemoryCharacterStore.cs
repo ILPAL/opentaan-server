@@ -43,7 +43,7 @@ public sealed partial class InMemoryCharacterStore : ICharacterStore
     {
         lock (_lock)
         {
-            return _characters.GetValueOrDefault(characterId);
+            return _characters.TryGetValue(characterId, out var character) ? Dressed(character) : null;
         }
     }
 
@@ -51,7 +51,7 @@ public sealed partial class InMemoryCharacterStore : ICharacterStore
     {
         lock (_lock)
         {
-            return _names.TryGetValue(name, out var characterId) ? _characters[characterId] : null;
+            return _names.TryGetValue(name, out var characterId) ? Dressed(_characters[characterId]) : null;
         }
     }
 
@@ -61,7 +61,7 @@ public sealed partial class InMemoryCharacterStore : ICharacterStore
         lock (_lock)
         {
             IReadOnlyList<Character> characters = _accounts.TryGetValue(accountId, out var characterId)
-                ? [_characters[characterId]]
+                ? [Dressed(_characters[characterId])]
                 : [];
             return ValueTask.FromResult(characters);
         }
@@ -137,6 +137,7 @@ public sealed partial class InMemoryCharacterStore : ICharacterStore
 
             _characters.Remove(characterId);
             _mailboxes.Remove(characterId);
+            _items.Remove(characterId);
             _names.Remove(character.Name);
             _accounts.Remove(accountId);
             return ValueTask.FromResult(CharacterDeletion.Deleted);

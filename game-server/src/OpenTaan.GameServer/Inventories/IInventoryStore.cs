@@ -1,0 +1,48 @@
+namespace OpenTaan.GameServer.Inventories;
+
+/// <summary>Keeps the items each character owns, and what it wears of them.</summary>
+public interface IInventoryStore
+{
+    /// <summary>The items a character owns, by inventory and then position; none for a character that does not exist.</summary>
+    ValueTask<IReadOnlyList<StoredItem>> ReadItemsAsync(uint characterId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Gives a character every one of <paramref name="grants"/>, or none of them if they do
+    /// not all fit. An item worn as a part takes that part of the equipment, and an item
+    /// worn there already moves to the items page; any other item goes to the items page.
+    /// </summary>
+    /// <param name="characterId">The character.</param>
+    /// <param name="grants">The items, placed in this order.</param>
+    /// <param name="now">When they are given, from which their days are counted.</param>
+    /// <param name="cancellationToken">Stops waiting.</param>
+    /// <exception cref="ArgumentOutOfRangeException">A grant is of no item, of none of it, or one no inventory can hold.</exception>
+    ValueTask<GrantResult> GrantAsync(uint characterId, IReadOnlyList<ItemGrant> grants, DateTimeOffset now,
+        CancellationToken cancellationToken);
+}
+
+/// <summary>What became of a grant.</summary>
+public enum GrantOutcome : byte
+{
+    /// <summary>The character has every item.</summary>
+    Granted,
+
+    /// <summary>The items did not all fit, and none was given.</summary>
+    InventoryFull,
+
+    /// <summary>There is no such character.</summary>
+    NoSuchCharacter,
+}
+
+/// <summary>What became of a grant and, once granted, everything the character owns after it.</summary>
+/// <param name="Outcome">What became of it.</param>
+/// <param name="Items">Every item the character owns after the grant, as <see cref="IInventoryStore.ReadItemsAsync"/> orders them; none unless granted.</param>
+/// <param name="Changed">The inventories the grant changed, whose contents the client is to be sent again; none unless granted.</param>
+public sealed record GrantResult(GrantOutcome Outcome, IReadOnlyList<StoredItem> Items, IReadOnlySet<InventoryKind> Changed)
+{
+    /// <summary>A grant that gave nothing, for <paramref name="outcome"/>.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="outcome"/> is <see cref="GrantOutcome.Granted"/>.</exception>
+    public static GrantResult Refused(GrantOutcome outcome) =>
+        outcome == GrantOutcome.Granted
+            ? throw new ArgumentOutOfRangeException(nameof(outcome), outcome, "A refusal gives a reason.")
+            : new(outcome, [], new HashSet<InventoryKind>());
+}

@@ -1,0 +1,166 @@
+using OpenTaan.GameServer.Inventories;
+using OpenTaan.Protocol.Characters;
+
+namespace OpenTaan.Tests.GameServer;
+
+/// <summary>
+/// Where granted items go, and how what a character wears changes its look: the rules
+/// both stores apply. Every value here is invented.
+/// </summary>
+public sealed class InventoryRulesTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 22, 10, 15, 30, 789, TimeSpan.FromHours(7));
+
+    [Fact]
+    public void ItemsNotWornTakeTheLowestFreeItemPositionsInTheOrderGranted()
+    {
+        StoredItem[] owned = [Owned(41, InventoryKind.Items, 0, 500_001), Owned(42, InventoryKind.Items, 2, 500_002)];
+
+        var placement = InventoryRules.Place(owned, [Grant(500_003), Grant(500_004, quantity: 6), Grant(500_005)], Now)!;
+
+        Assert.Equal(
+            [
+                new NewItem(new(InventoryKind.Items, 1), Details(500_003)),
+                new NewItem(new(InventoryKind.Items, 3), Details(500_004, quantity: 6)),
+                new NewItem(new(InventoryKind.Items, 4), Details(500_005)),
+            ],
+            placement.Added);
+        Assert.Empty(placement.Moved);
+        Assert.Equal([InventoryKind.Items], placement.Changed);
+    }
+
+    [Fact]
+    public void AWornItemTakesItsPartAndTheItemWornThereMovesToTheLowestFreeItemPosition()
+    {
+        StoredItem[] owned =
+        [
+            Owned(41, InventoryKind.Equipment, 3, 510_001),
+            Owned(42, InventoryKind.Items, 0, 500_001),
+            Owned(43, InventoryKind.Equipment, 5, 510_002),
+        ];
+
+        var placement = InventoryRules.Place(owned, [Grant(510_003, wornAs: 3)], Now)!;
+
+        Assert.Equal([new NewItem(new(InventoryKind.Equipment, 3), Details(510_003))], placement.Added);
+        Assert.Equal([new ItemMove(41, new(InventoryKind.Items, 1))], placement.Moved);
+        Assert.Equal([InventoryKind.Equipment, InventoryKind.Items], placement.Changed.Order());
+    }
+
+    [Fact]
+    public void AWornItemForAnEmptyPartMovesNothing()
+    {
+        StoredItem[] owned = [Owned(41, InventoryKind.Equipment, 3, 510_001)];
+
+        var placement = InventoryRules.Place(owned, [Grant(510_002, wornAs: 15)], Now)!;
+
+        Assert.Equal([new NewItem(new(InventoryKind.Equipment, 15), Details(510_002))], placement.Added);
+        Assert.Empty(placement.Moved);
+        Assert.Equal([InventoryKind.Equipment], placement.Changed);
+    }
+
+    [Fact]
+    public void OfTwoItemsGrantedForOnePartTheSecondIsWornAndTheFirstGoesToTheItemsPage()
+    {
+        var placement = InventoryRules.Place([], [Grant(510_001, wornAs: 7), Grant(510_002, wornAs: 7)], Now)!;
+
+        Assert.Equal(
+            [
+                new NewItem(new(InventoryKind.Items, 0), Details(510_001)),
+                new NewItem(new(InventoryKind.Equipment, 7), Details(510_002)),
+            ],
+            placement.Added.OrderBy(item => item.Place.Kind == InventoryKind.Equipment));
+        Assert.Empty(placement.Moved);
+        Assert.Equal([InventoryKind.Equipment, InventoryKind.Items], placement.Changed.Order());
+    }
+
+    [Fact]
+    public void ItemsThatDoNotAllFitArePlacedNotAtAll()
+    {
+        var owned = FullItemsPage();
+
+        Assert.Null(InventoryRules.Place(owned, [Grant(510_001, wornAs: 2), Grant(500_999)], Now));
+        Assert.Null(InventoryRules.Place([.. owned, Owned(99, InventoryKind.Equipment, 2, 510_001)], [Grant(510_002, wornAs: 2)], Now));
+    }
+
+    [Fact]
+    public void AWornItemForAnEmptyPartFitsWhenTheItemsPageIsFull()
+    {
+        var placement = InventoryRules.Place(FullItemsPage(), [Grant(510_001, wornAs: 2)], Now)!;
+
+        Assert.Equal([new NewItem(new(InventoryKind.Equipment, 2), Details(510_001))], placement.Added);
+    }
+
+    [Fact]
+    public void AnItemLastsItsDaysFromTheGrantToTheWholeSecondOrNeverExpires()
+    {
+        var placement = InventoryRules.Place([], [Grant(500_001, days: 7), Grant(500_002)], Now)!;
+
+        Assert.Equal(new DateTimeOffset(2026, 12, 29, 3, 15, 30, TimeSpan.Zero), placement.Added[0].Details.ExpiresAt);
+        Assert.Null(placement.Added[1].Details.ExpiresAt);
+    }
+
+    [Theory]
+    [InlineData(0u, 1, null, null)]
+    [InlineData(500_001u, 0, null, null)]
+    [InlineData(500_001u, 1, (ushort)0, null)]
+    [InlineData(500_001u, 1, null, (byte)AppearanceSlot.Count)]
+    public void AGrantNoInventoryCanHoldIsRefused(uint itemId, ushort quantity, ushort? days, byte? wornAs)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => InventoryRules.Place([], [new ItemGrant(itemId, quantity, days, wornAs, 1, 2, 3)], Now));
+    }
+
+    [Fact]
+    public void AnItemThatWouldOutlastTheClientsCalendarIsRefused()
+    {
+        var late = new DateTimeOffset(2079, 5, 30, 0, 0, 0, TimeSpan.Zero);
+
+        Assert.NotNull(InventoryRules.Place([], [Grant(500_001, days: 1)], late));
+        Assert.Throws<ArgumentOutOfRangeException>(() => InventoryRules.Place([], [Grant(500_001, days: 2)], late));
+    }
+
+    [Fact]
+    public void TheLookIsTheCreatorsPartsWithEachWornItemOverItsPart()
+    {
+        var creator = new AppearanceSlot[AppearanceSlot.Count];
+        creator[1] = new AppearanceSlot(110_001, 3, 0, 7);
+        creator[3] = new AppearanceSlot(130_002, 0, 0, 0);
+        creator[8] = new AppearanceSlot(0, 9, 0, 0);
+        StoredItem[] owned =
+        [
+            Owned(41, InventoryKind.Equipment, 3, 510_001),
+            Owned(42, InventoryKind.Items, 1, 500_001),
+            Owned(43, InventoryKind.Equipment, 12, 510_002),
+        ];
+
+        var look = InventoryRules.Look(creator, InventoryRules.Equipment(owned));
+
+        var expected = (AppearanceSlot[])creator.Clone();
+        expected[3] = Details(510_001).AsPart;
+        expected[12] = Details(510_002).AsPart;
+        Assert.Equal(expected, look);
+        Assert.Equal(new AppearanceSlot(510_001, 7, 2, 3), look[3]);
+    }
+
+    [Fact]
+    public void ACharacterWearingNothingLooksAsTheCreatorMadeIt()
+    {
+        var creator = new AppearanceSlot[AppearanceSlot.Count];
+        creator[5] = new AppearanceSlot(150_003, 2, 0, 0);
+
+        Assert.Equal(creator, InventoryRules.Look(creator, InventoryRules.Equipment([Owned(42, InventoryKind.Items, 5, 500_001)])));
+    }
+
+    private static StoredItem[] FullItemsPage() =>
+        [.. Enumerable.Range(0, InventoryCapacity.Of(InventoryKind.Items))
+            .Select(position => Owned((ulong)(100 + position), InventoryKind.Items, (byte)position, (uint)(500_100 + position)))];
+
+    private static ItemGrant Grant(uint itemId, ushort quantity = 1, ushort? days = null, byte? wornAs = null) =>
+        new(itemId, quantity, days, wornAs, (ushort)(itemId % 9), 2, 3);
+
+    // What a grant of the same item gives, with no expiry.
+    private static ItemDetails Details(uint itemId, ushort quantity = 1) => new(itemId, quantity, null, (ushort)(itemId % 9), 2, 3);
+
+    private static StoredItem Owned(ulong uid, InventoryKind kind, byte position, uint itemId) =>
+        new(uid, new ItemPlace(kind, position), Details(itemId));
+}

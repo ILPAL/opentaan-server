@@ -1,5 +1,6 @@
 using Npgsql;
 using OpenTaan.GameServer.Characters;
+using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Storage;
 using OpenTaan.Protocol.Accounts;
@@ -106,6 +107,45 @@ public sealed class PostgresCharacterStoreTests(PostgresServer server) : Charact
             "INSERT INTO characters (account_id, slot_index, name, name_key) VALUES (1001, 1, 'Rồng', 'RỒNG')", Cancel));
 
         Assert.Equal("characters_one_per_account", refusal.ConstraintName);
+    }
+
+    [Theory]
+    [InlineData("1, 16, 510001, 1, NULL", "position_fits_the_inventory")]
+    [InlineData("2, 80, 500001, 1, NULL", "position_fits_the_inventory")]
+    [InlineData("3, 0, 500001, 1, NULL", "item_kind_is_kept")]
+    [InlineData("2, 2, 0, 1, NULL", "item_fits_the_client")]
+    [InlineData("2, 2, 4294967296, 1, NULL", "item_fits_the_client")]
+    [InlineData("2, 2, 500001, 0, NULL", "item_fits_the_client")]
+    [InlineData("2, 2, 500001, 65536, NULL", "item_fits_the_client")]
+    [InlineData("2, 2, 500001, 1, '2079-06-01 00:00:00+00'", "expiry_fits_the_client")]
+    [InlineData("2, 1, 500001, 1, NULL", "one_item_per_position")]
+    public async Task TheDatabaseRefusesAnItemTheClientCouldNotBeShownWhoeverWritesIt(string values, string constraint)
+    {
+        var store = await NewStoreAsync();
+        var (kimi, _) = await TwoCharactersAsync(store);
+        await ((IInventoryStore)store).GrantAsync(kimi, [new(500_001, 1, null, null, 0, 0, 0), new(500_002, 1, null, null, 0, 0, 0)],
+            DateTimeOffset.UnixEpoch, Cancel);
+
+        var refusal = await Assert.ThrowsAsync<PostgresException>(() => _database!.ExecuteAsync(
+            "INSERT INTO character_items (character_id, kind, position, item_id, quantity, expires_at, variant1, variant2, variant3) " +
+            $"VALUES ({kimi}, {values}, 0, 0, 0)",
+            Cancel));
+
+        Assert.Equal(constraint, refusal.ConstraintName);
+    }
+
+    [Fact]
+    public async Task TwoItemsSwapPositionsInOneStatement()
+    {
+        var store = await NewStoreAsync();
+        var (kimi, _) = await TwoCharactersAsync(store);
+        var items = (IInventoryStore)store;
+        await items.GrantAsync(kimi, [new(500_001, 1, null, null, 0, 0, 0), new(500_002, 1, null, null, 0, 0, 0)],
+            DateTimeOffset.UnixEpoch, Cancel);
+
+        await _database!.ExecuteAsync($"UPDATE character_items SET position = 1 - position WHERE character_id = {kimi}", Cancel);
+
+        Assert.Equal([500_002u, 500_001u], (await items.ReadItemsAsync(kimi, Cancel)).Select(item => item.Details.ItemId));
     }
 
     protected override async Task<ICharacterStore> NewStoreAsync()

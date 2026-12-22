@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using OpenTaan.GameServer.Accounts;
 using OpenTaan.GameServer.Characters;
+using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.SoulMates;
 using OpenTaan.GameServer.Storage;
@@ -72,6 +73,13 @@ public sealed class SchemaCheckTests(PostgresServer server)
         var soulMates = new PostgresSoulMateStore(source, characters);
         Assert.Empty(await soulMates.ListAsync(created.Character.CharacterId, Cancel));
         Assert.True(await soulMates.SetBonusAsync(created.Character.CharacterId, 0, new SoulMateBonus(true, false), Cancel));
+        var granted = await characters.GrantAsync(created.Character.CharacterId,
+            [new ItemGrant(510_001, 1, 7, WornAs: 1, 4, 5, 6), new ItemGrant(500_001, 3, null, null, 0, 0, 0)],
+            DateTimeOffset.UnixEpoch, Cancel);
+        Assert.Equal(GrantOutcome.Granted, granted.Outcome);
+        Assert.Equal(granted.Items, await characters.ReadItemsAsync(created.Character.CharacterId, Cancel));
+        Assert.Equal(new AppearanceSlot(510_001, 4, 5, 6),
+            (await characters.FindByIdAsync(created.Character.CharacterId, Cancel))!.Appearance.Slots[1]);
         Assert.True(await characters.DeleteAsync(account.AccountId, created.Character.CharacterId, Cancel));
     }
 
@@ -88,9 +96,7 @@ public sealed class SchemaCheckTests(PostgresServer server)
             VALUES (1001, 1002, '2026-01-01 00:00:00+00', 600, 150);
             """, Cancel);
 
-        var migration = await File.ReadAllTextAsync(
-            Path.Combine(AppContext.BaseDirectory, "migrations", "V10__soul_mate_award_weeks.sql"), Cancel);
-        await database.ExecuteAsync(migration, Cancel);
+        await PostgresServer.UpgradeFromAsync(database, 10, Cancel);
 
         var source = database.Open();
         var soulMates = new PostgresSoulMateStore(source, new PostgresCharacterStore(source));
@@ -115,9 +121,7 @@ public sealed class SchemaCheckTests(PostgresServer server)
                 ('1c736d7d-fb1f-4bdb-b1d7-3f2317527832', 1001, 0, 'played', TRUE, 0, 0),
                 ('1c736d7d-fb1f-4bdb-b1d7-3f2317527832', 1002, 1, 'played', TRUE, 0, 0);
             """, Cancel);
-        var migration = await File.ReadAllTextAsync(
-            Path.Combine(AppContext.BaseDirectory, "migrations", "V11__match_soul_points.sql"), Cancel);
-        await database.ExecuteAsync(migration, Cancel);
+        await PostgresServer.UpgradeFromAsync(database, 11, Cancel);
 
         var characters = new PostgresCharacterStore(database.Open());
         var started = new DateTimeOffset(2026, 1, 2, 0, 0, 0, TimeSpan.Zero);
