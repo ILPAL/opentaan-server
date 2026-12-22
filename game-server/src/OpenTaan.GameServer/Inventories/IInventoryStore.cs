@@ -18,6 +18,12 @@ public interface IInventoryStore
     /// <exception cref="ArgumentOutOfRangeException">A grant is of no item, of none of it, or one no inventory can hold.</exception>
     ValueTask<GrantResult> GrantAsync(uint characterId, IReadOnlyList<ItemGrant> grants, DateTimeOffset now,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Takes from a character every item that has expired by <paramref name="now"/>, in
+    /// every inventory. An item expires at the moment its expiry names.
+    /// </summary>
+    ValueTask<ExpiryResult> RemoveExpiredAsync(uint characterId, DateTimeOffset now, CancellationToken cancellationToken);
 }
 
 /// <summary>What became of a grant.</summary>
@@ -45,4 +51,13 @@ public sealed record GrantResult(GrantOutcome Outcome, IReadOnlyList<StoredItem>
         outcome == GrantOutcome.Granted
             ? throw new ArgumentOutOfRangeException(nameof(outcome), outcome, "A refusal gives a reason.")
             : new(outcome, [], new HashSet<InventoryKind>());
+}
+
+/// <summary>The items a character lost to their expiry, and everything it owns after.</summary>
+/// <param name="Removed">The items taken, as <see cref="IInventoryStore.ReadItemsAsync"/> orders them; none for a character that does not exist.</param>
+/// <param name="Items">Every item the character owns after, in the same order.</param>
+public sealed record ExpiryResult(IReadOnlyList<StoredItem> Removed, IReadOnlyList<StoredItem> Items)
+{
+    /// <summary>The inventories the items were taken from, whose contents the client is to be sent again.</summary>
+    public IReadOnlySet<InventoryKind> Changed => Removed.Select(item => item.Place.Kind).ToHashSet();
 }

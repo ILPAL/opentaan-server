@@ -7,6 +7,7 @@ using OpenTaan.GameServer.Channels;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Chat;
 using OpenTaan.GameServer.Friends;
+using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Lobby;
 using OpenTaan.GameServer.Mail;
 using OpenTaan.GameServer.Matches;
@@ -156,8 +157,10 @@ builder.Services.AddHostedService(provider => provider.GetRequiredService<MatchP
 builder.Services.AddSingleton<RoomHandlers>();
 builder.Services.AddSingleton<MatchHandlers>();
 builder.Services.AddSingleton<ChatHandlers>();
+builder.Services.AddSingleton<InventoryHandlers>();
 builder.Services.AddSingleton(Random.Shared);
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<ClientClock>();
 builder.Services.AddSingleton<PlayTimeGrant>();
 builder.Services.AddSingleton<PacketDispatcher>();
 builder.Services.AddSingleton<MessengerDispatcher>();

@@ -139,7 +139,12 @@ internal static class Playing
     /// Enters the lobby of the player's channel and returns the rooms it lists. Everyone in
     /// <paramref name="alreadyThere"/> is told of the player, which each reads here.
     /// </summary>
-    public static async Task<IReadOnlyList<GameSessionInfoPack>> EnterLobbyAsync(Player player, params Player[] alreadyThere)
+    public static async Task<IReadOnlyList<GameSessionInfoPack>> EnterLobbyAsync(Player player, params Player[] alreadyThere) =>
+        (await EnterListedLobbyAsync(player, alreadyThere)).Rooms;
+
+    /// <summary>As <see cref="EnterLobbyAsync"/>, returning the players the lobby lists for the player as well.</summary>
+    public static async Task<(IReadOnlyList<GameSessionInfoPack> Rooms, PcLobbyInitUserList Players)> EnterListedLobbyAsync(
+        Player player, params Player[] alreadyThere)
     {
         await player.SendAsync(new PqLobbyEnter(FromChannelMove: 0, ArenaTeamMode: 0xFF, ArenaTeamKey: 0xFFFFFFFF));
         Assert.Equal(LobbyEnterResult.Entered, (await player.ReceiveAsync<PrLobbyEnter>(PrLobbyEnter.TryRead)).Result);
@@ -159,7 +164,7 @@ internal static class Playing
             Assert.Equal(player.CharacterIds, added.Characters.Select(character => character.CharacterId));
         }
 
-        return rooms;
+        return (rooms, listed);
     }
 
     /// <summary>A request for a room, as the client's create dialog makes one, with what a test changes.</summary>

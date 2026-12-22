@@ -4,8 +4,9 @@ using OpenTaan.GameServer.Inventories;
 namespace OpenTaan.GameServer.Storage;
 
 /// <remarks>
-/// A grant locks its character's row, as a gold payment does, so that two grants, or a
-/// grant and the payment for it, read and place the items one after the other.
+/// Every change to a character's items locks its row, as a gold payment does, so that
+/// two changes, or a grant and the payment for it, read and place the items one after
+/// the other.
 /// </remarks>
 public sealed partial class PostgresCharacterStore : IInventoryStore
 {
@@ -21,6 +22,12 @@ public sealed partial class PostgresCharacterStore : IInventoryStore
     private const string InsertItemSql =
         "INSERT INTO character_items (character_id, kind, position, item_id, quantity, expires_at, variant1, variant2, variant3) " +
         "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)";
+
+    // The same rule as InventoryRules.HasExpired, and the same order as ItemsSql.
+    private const string RemoveExpiredSql =
+        "WITH removed AS (DELETE FROM character_items WHERE character_id = $1 AND expires_at <= $2 " +
+        "RETURNING item_uid, kind, position, item_id, quantity, expires_at, variant1, variant2, variant3) " +
+        "SELECT * FROM removed ORDER BY kind, position";
 
     public async ValueTask<IReadOnlyList<StoredItem>> ReadItemsAsync(uint characterId, CancellationToken cancellationToken)
     {
@@ -64,6 +71,23 @@ public sealed partial class PostgresCharacterStore : IInventoryStore
         var items = await ReadItemsAsync(after, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return new GrantResult(GrantOutcome.Granted, items, placement.Changed);
+    }
+
+    public async ValueTask<ExpiryResult> RemoveExpiredAsync(uint characterId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        if (await ScalarAsync(connection, transaction, LockItemOwnerSql, cancellationToken, (long)characterId).ConfigureAwait(false) is null)
+        {
+            return new ExpiryResult([], []);
+        }
+
+        await using var remove = Command(connection, transaction, RemoveExpiredSql, [(long)characterId, now.ToUniversalTime()]);
+        var removed = await ReadItemsAsync(remove, cancellationToken).ConfigureAwait(false);
+        await using var after = Command(connection, transaction, ItemsSql, [(long)characterId]);
+        var items = await ReadItemsAsync(after, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return new ExpiryResult(removed, items);
     }
 
     private static async Task<List<StoredItem>> ReadItemsAsync(NpgsqlCommand command, CancellationToken cancellationToken)

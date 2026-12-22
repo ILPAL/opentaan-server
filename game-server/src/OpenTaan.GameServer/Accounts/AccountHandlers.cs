@@ -27,6 +27,7 @@ public sealed partial class AccountHandlers(
     ICharacterStore characters,
     IOptions<AccountOptions> options,
     PasswordHasher passwords,
+    ClientClock clock,
     ILogger<AccountHandlers> logger)
 {
     private const int SlotCount = 2;
@@ -34,16 +35,14 @@ public sealed partial class AccountHandlers(
 
     /// <summary>
     /// Answers the request the client opens its login connection with, letting it go on
-    /// to log in. The request describes the client and is not decoded; see
-    /// <see cref="PqFirstPacket"/>.
+    /// to log in, with the time it is to count on from. The request describes the client
+    /// and is not decoded; see <see cref="PqFirstPacket"/>.
     /// </summary>
     public ValueTask FirstPacketAsync(ClientSession session, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(session);
 
-        // The time servers have always sent: the second day of the client's calendar, by
-        // which nothing has expired yet.
-        session.Send(new PrFirstPacket(Status: 0, ServerTime: new GameDateTime(1)));
+        session.Send(new PrFirstPacket(Status: 0, ServerTime: clock.Now));
         return ValueTask.CompletedTask;
     }
 

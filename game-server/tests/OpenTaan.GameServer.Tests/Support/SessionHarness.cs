@@ -9,6 +9,7 @@ using OpenTaan.GameServer.Channels;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Chat;
 using OpenTaan.GameServer.Friends;
+using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Lobby;
 using OpenTaan.GameServer.Mail;
 using OpenTaan.GameServer.Matches;
@@ -181,14 +182,19 @@ internal static class SessionHarness
         payouts ??= new MatchPayouts(characterStore, rewards, time ?? TimeProvider.System, NullLogger<MatchPayouts>.Instance);
         var mail = new MailSystem(characterStore as IMailStore ?? memoryCharacters, logins, payouts,
             time ?? TimeProvider.System, NullLogger<MailSystem>.Instance);
+        var clock = new ClientClock(time ?? TimeProvider.System);
+        var inventoryStore = characterStore as IInventoryStore ?? memoryCharacters;
         var accounts = new AccountHandlers(
             store ?? new InMemoryAccountStore(),
             characterStore,
             Options.Create(new AccountOptions { RequireRegistration = requireRegistration, GameMasters = gameMasters ?? [] }),
             passwords ?? FastPasswords,
+            clock,
             NullLogger<AccountHandlers>.Instance);
         var characters = new CharacterHandlers(
             characterStore,
+            inventoryStore,
+            clock,
             Options.Create(characterOptions ?? ShippedCharacterOptions()),
             NullLogger<CharacterHandlers>.Instance);
 
@@ -242,6 +248,7 @@ internal static class SessionHarness
             new RoomHandlers(rooms, channels, characterStore, friendActions, roomSettings, NullLogger<RoomHandlers>.Instance),
             new MatchHandlers(rooms, channels, roomSettings, NullLogger<MatchHandlers>.Instance),
             chat,
+            new InventoryHandlers(inventoryStore, characterStore, rooms, clock, time ?? TimeProvider.System, NullLogger<InventoryHandlers>.Instance),
             soulMates,
             mail,
             names,

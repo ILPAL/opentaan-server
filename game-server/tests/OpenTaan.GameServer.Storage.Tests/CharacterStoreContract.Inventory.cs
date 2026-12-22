@@ -135,7 +135,43 @@ public abstract partial class CharacterStoreContract
     }
 
     [Fact]
-    public async Task ADeletedCharactersItemsGoWithItAndNoCharacterCanBeGrantedAny()
+    public async Task ExpiredItemsGoFromEveryInventoryOfTheirCharacterAtTheMomentTheirExpiryNamesAndTheLookLosesThemOnceReopened()
+    {
+        var store = await NewStoreAsync();
+        await GivenAccountsAsync(1001, 1002);
+        var created = (await store.CreateAsync(1001, "Kimi", id => NewCharacter(id, 1001, "Kimi", CreatorParts()), Cancel)).Character!;
+        var rong = (await store.CreateAsync(1002, "Rồng", Builder(1002, "Rồng"), Cancel)).Character!.CharacterId;
+        var items = (IInventoryStore)store;
+        var granted = await items.GrantAsync(created.CharacterId,
+            [Grant(510_001, days: 1, wornAs: 1), Grant(500_001, days: 1), Grant(500_002, days: 2), Grant(500_003)], GrantedAt, Cancel);
+        var others = await items.GrantAsync(rong, [Grant(500_004, days: 1)], GrantedAt, Cancel);
+        var dayOne = new DateTimeOffset(2026, 12, 23, 3, 15, 30, TimeSpan.Zero);
+
+        var early = await items.RemoveExpiredAsync(created.CharacterId, dayOne.AddSeconds(-1), Cancel);
+        var expired = await items.RemoveExpiredAsync(created.CharacterId, dayOne, Cancel);
+        var again = await items.RemoveExpiredAsync(created.CharacterId, dayOne, Cancel);
+
+        Assert.Empty(early.Removed);
+        Assert.Equal(granted.Items, early.Items);
+        Assert.Equal(
+            [
+                (new ItemPlace(InventoryKind.Equipment, 1), 510_001u, (DateTimeOffset?)dayOne),
+                (new ItemPlace(InventoryKind.Items, 0), 500_001u, dayOne),
+            ],
+            expired.Removed.Select(item => (item.Place, item.Details.ItemId, item.Details.ExpiresAt)));
+        Assert.Equal([.. granted.Items.Except(expired.Removed)], expired.Items);
+        Assert.Equal([InventoryKind.Equipment, InventoryKind.Items], expired.Changed.Order());
+        Assert.Empty(again.Removed);
+        Assert.Equal(expired.Items, again.Items);
+
+        var reopened = await ReopenAsync(store);
+        Assert.Equal(expired.Items, await ((IInventoryStore)reopened).ReadItemsAsync(created.CharacterId, Cancel));
+        Assert.Equal(others.Items, await ((IInventoryStore)reopened).ReadItemsAsync(rong, Cancel));
+        Assert.Equal(created, await reopened.FindByIdAsync(created.CharacterId, Cancel));
+    }
+
+    [Fact]
+    public async Task ADeletedCharactersItemsGoWithItAndNoCharacterCanBeGrantedAnyOrLoseAny()
     {
         var store = await NewStoreAsync();
         var (kimi, rong) = await TwoCharactersAsync(store);
@@ -152,6 +188,8 @@ public abstract partial class CharacterStoreContract
         {
             var refused = await reopened.GrantAsync(nobody, [Grant(500_003)], GrantedAt, Cancel);
             Assert.Equal((GrantOutcome.NoSuchCharacter, 0, 0), (refused.Outcome, refused.Items.Count, refused.Changed.Count));
+            var expired = await reopened.RemoveExpiredAsync(nobody, DateTimeOffset.MaxValue, Cancel);
+            Assert.Equal((0, 0), (expired.Removed.Count, expired.Items.Count));
             Assert.Empty(await reopened.ReadItemsAsync(nobody, Cancel));
         }
     }

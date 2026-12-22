@@ -7,13 +7,19 @@ namespace OpenTaan.Tests.GameServer;
 /// <remarks>
 /// Timers fire on the thread that moves the clock, in the order they fall due, and never
 /// while the clock's own lock is held, so a timer's work may take the server's locks.
-/// Timers may be made and changed from any thread.
+/// Timers may be made and changed from any thread. Its time zone is <see cref="Zone"/>, so
+/// that no test depends on the machine's.
 /// </remarks>
 internal sealed class ManualTime : TimeProvider
 {
     private readonly Lock _lock = new();
     private readonly List<ManualTimer> _timers = [];
     private DateTimeOffset _now = new(2026, 1, 15, 12, 0, 0, TimeSpan.Zero);
+
+    /// <summary>The time zone it shows local times in; UTC unless a test names another.</summary>
+    public TimeZoneInfo Zone { get; init; } = TimeZoneInfo.Utc;
+
+    public override TimeZoneInfo LocalTimeZone => Zone;
 
     public override DateTimeOffset GetUtcNow()
     {

@@ -43,6 +43,21 @@ public sealed partial class InMemoryCharacterStore : IInventoryStore
         }
     }
 
+    public ValueTask<ExpiryResult> RemoveExpiredAsync(uint characterId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            var owned = ItemsOf(characterId);
+            StoredItem[] removed = [.. owned.Where(item => InventoryRules.HasExpired(item.Details, now))];
+            if (removed.Length > 0)
+            {
+                _items[characterId] = [.. owned.Except(removed)];
+            }
+
+            return ValueTask.FromResult(new ExpiryResult(removed, ItemsOf(characterId)));
+        }
+    }
+
     private StoredItem[] ItemsOf(uint characterId) =>
         _items.TryGetValue(characterId, out var items)
             ? [.. items.OrderBy(item => item.Place.Kind).ThenBy(item => item.Place.Position)]

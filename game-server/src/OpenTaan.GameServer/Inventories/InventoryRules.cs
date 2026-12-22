@@ -66,6 +66,9 @@ internal static class InventoryRules
         return new Placement(added, moved, changed);
     }
 
+    /// <summary>Whether <paramref name="item"/> has expired by <paramref name="now"/>: it expires at the moment its expiry names.</summary>
+    internal static bool HasExpired(ItemDetails item, DateTimeOffset now) => item.ExpiresAt <= now;
+
     /// <summary>The parts the equipment among <paramref name="owned"/> dresses, with no item where a part has none worn.</summary>
     internal static AppearanceSlot[] Equipment(IEnumerable<StoredItem> owned)
     {
