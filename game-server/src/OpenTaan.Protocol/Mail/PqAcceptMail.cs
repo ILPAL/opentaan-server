@@ -2,9 +2,9 @@ using System.Buffers;
 
 namespace OpenTaan.Protocol.Mail;
 
-/// <summary>Echoes the letter's attachment objects when the player accepts the gold.</summary>
+/// <summary>Echoes the letter's attachment objects, of whatever class, when the player claims them.</summary>
 [WireClass("PqAcceptMail")]
-public sealed record PqAcceptMail(byte Slot, uint MailId, IReadOnlyList<MailAttachGold> Attachments) : IPacket
+public sealed record PqAcceptMail(byte Slot, uint MailId, IReadOnlyList<MailAttachment> Attachments) : IPacket
 {
     public static uint RegistryId => WireIdentity<PqAcceptMail>.RegistryId;
 
@@ -14,7 +14,7 @@ public sealed record PqAcceptMail(byte Slot, uint MailId, IReadOnlyList<MailAtta
         reader.ExpectRegistryId(RegistryId);
         var slot = reader.ReadByte();
         var mailId = reader.ReadUInt32();
-        var attachments = reader.ReadList(MailAttachGold.WireSize, MailAttachGold.ReadFrom);
+        var attachments = reader.ReadList(MailAttachment.MinimumSize, MailAttachment.ReadAny);
         return reader.Finish(new PqAcceptMail(slot, mailId, attachments));
     }
 

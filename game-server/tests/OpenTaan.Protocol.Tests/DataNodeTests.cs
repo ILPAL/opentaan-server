@@ -57,6 +57,39 @@ public sealed class DataNodeTests
         Assert.Equal(PacketError.TrailingBytes, DataNode.TryRead(bytes, out _));
     }
 
+    [Fact]
+    public void ATreeAmongOtherFieldsIsReadFromItsOwnBytesAndWrittenBackToThem()
+    {
+        var tree = new DataNode("costume", string.Empty, [new NamedValue("exp", "0.5")], [new DataNode("name", "head_a", [], [])]);
+        byte[] bytes = [.. Encoded.UInt16(7), .. tree.ToBytes(), .. Encoded.UInt16(9)];
+        var reader = new PacketReader(bytes);
+
+        Assert.Equal(7, reader.ReadUInt16());
+        var read = DataNode.Read(ref reader);
+        Assert.Equal(9, reader.ReadUInt16());
+
+        Assert.Equal((PacketError.None, 0), (reader.Error, reader.Remaining));
+        Assert.Equal(tree.ToBytes(), read.ToBytes());
+        var written = Encoded.Bytes(destination =>
+        {
+            var writer = new PacketWriter(destination);
+            writer.WriteUInt16(7);
+            read.WriteTo(writer);
+            writer.WriteUInt16(9);
+        });
+        Assert.Equal(bytes, written);
+    }
+
+    [Fact]
+    public void ATreeAmongOtherFieldsNestedDeeperThanAllowedFailsTheReader()
+    {
+        var reader = new PacketReader(Nested(DataNode.MaximumDepth + 1).ToBytes());
+
+        DataNode.Read(ref reader);
+
+        Assert.Equal(PacketError.UnexpectedValue, reader.Error);
+    }
+
     private static DataNode Nested(int depth) =>
         depth == 1 ? DataNode.Element("leaf", [], []) : DataNode.Element("level", [], [Nested(depth - 1)]);
 }

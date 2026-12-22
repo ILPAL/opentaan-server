@@ -1,3 +1,4 @@
+using OpenTaan.GameServer.Accounts;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.SoulMates;
 using OpenTaan.Protocol.Results;
@@ -22,6 +23,20 @@ public sealed partial class InMemoryCharacterStore : ICharacterStore
     private uint _nextId = FirstCharacterId;
     private InMemorySoulMateStore? _soulMates;
 
+    /// <summary>Characters with no account store: a purchase for cash finds no cash to spend.</summary>
+    public InMemoryCharacterStore()
+    {
+    }
+
+    /// <summary>Characters whose purchases for cash spend the cash of their accounts in <paramref name="accounts"/>.</summary>
+    public InMemoryCharacterStore(InMemoryAccountStore accounts)
+    {
+        AccountStore = accounts ?? throw new ArgumentNullException(nameof(accounts));
+    }
+
+    // Where the cash of the characters' accounts is kept, if anywhere.
+    private InMemoryAccountStore? AccountStore { get; }
+
     // Social rows and the character lookups they depend on share one lock in memory.
     internal Lock SyncRoot => _lock;
 
@@ -43,7 +58,7 @@ public sealed partial class InMemoryCharacterStore : ICharacterStore
     {
         lock (_lock)
         {
-            return _characters.GetValueOrDefault(characterId);
+            return _characters.TryGetValue(characterId, out var character) ? Dressed(character) : null;
         }
     }
 
@@ -51,7 +66,7 @@ public sealed partial class InMemoryCharacterStore : ICharacterStore
     {
         lock (_lock)
         {
-            return _names.TryGetValue(name, out var characterId) ? _characters[characterId] : null;
+            return _names.TryGetValue(name, out var characterId) ? Dressed(_characters[characterId]) : null;
         }
     }
 
@@ -61,7 +76,7 @@ public sealed partial class InMemoryCharacterStore : ICharacterStore
         lock (_lock)
         {
             IReadOnlyList<Character> characters = _accounts.TryGetValue(accountId, out var characterId)
-                ? [_characters[characterId]]
+                ? [Dressed(_characters[characterId])]
                 : [];
             return ValueTask.FromResult(characters);
         }
@@ -137,6 +152,7 @@ public sealed partial class InMemoryCharacterStore : ICharacterStore
 
             _characters.Remove(characterId);
             _mailboxes.Remove(characterId);
+            _items.Remove(characterId);
             _names.Remove(character.Name);
             _accounts.Remove(accountId);
             return ValueTask.FromResult(CharacterDeletion.Deleted);

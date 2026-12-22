@@ -335,6 +335,27 @@ public sealed class FriendSystem
         }
     }
 
+    // A character online on session is known by its new name from now on, and no longer
+    // by the one it had. Friends' lists show the name they were sent until they are sent again.
+    internal void Rename(ClientSession session, uint characterId, string name)
+    {
+        lock (_lock)
+        {
+            if (!_online.TryGetValue(characterId, out var presence) || presence.Session != session)
+            {
+                return;
+            }
+
+            if (_onlineByName.TryGetValue(presence.Name, out var namedCharacterId) && namedCharacterId == characterId)
+            {
+                _onlineByName.Remove(presence.Name);
+            }
+
+            _online[characterId] = presence with { Name = name };
+            _onlineByName[name] = characterId;
+        }
+    }
+
     internal void Leave(ClientSession session, IReadOnlyList<uint> characterIds)
     {
         var changed = new List<uint>();

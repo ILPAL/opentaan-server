@@ -49,6 +49,13 @@ public static class CharacterNames
         return name.ToUpperInvariant();
     }
 
+    /// <summary>
+    /// Whether a character named <paramref name="current"/> would be renamed by taking
+    /// <paramref name="requested"/>: any other spelling is a new name, even one that differs
+    /// only in case and so stays the character's own, but the name it has is not.
+    /// </summary>
+    public static bool IsNewName(string current, string requested) => !string.Equals(current, requested, StringComparison.Ordinal);
+
     /// <summary>Whether <paramref name="name"/> is a name the client would send.</summary>
     public static bool IsValid(string? name) =>
         name is { Length: >= MinimumLength and <= MaximumLength } && name.All(IsAllowed);

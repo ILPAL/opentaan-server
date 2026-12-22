@@ -1,6 +1,8 @@
 using System.Net;
 using OpenTaan.GameServer;
+using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Friends;
+using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Messenger;
 using OpenTaan.Protocol;
 using OpenTaan.Protocol.Accounts;
@@ -10,6 +12,7 @@ using OpenTaan.Protocol.Characters;
 using OpenTaan.Protocol.Chat;
 using OpenTaan.Protocol.Connection;
 using OpenTaan.Protocol.Friends;
+using OpenTaan.Protocol.Items;
 using OpenTaan.Protocol.Lobby;
 using OpenTaan.Protocol.Mail;
 
@@ -227,6 +230,47 @@ public sealed partial class GameListenerTests
         await CheckMessengerQuietAsync(sender);
         await CheckMessengerQuietAsync(target);
         await CheckMessengerQuietAsync(other);
+    }
+
+    [Fact]
+    public async Task ARenamedCharacterIsWhisperedByItsNewNameAndWhispersByItButIsNoLongerFoundByItsOld()
+    {
+        var characters = new InMemoryCharacterStore();
+        await using var server = await RunningServer.StartAsync(new GameServerOptions(), requireRegistration: false, characterStore: characters);
+        await using var senderGame = await server.ConnectAsync();
+        await using var targetGame = await server.ConnectAsync();
+        var senderLogin = await EnterMessengerLobbyAsync(senderGame, "Linh");
+        var targetLogin = await EnterMessengerLobbyAsync(targetGame, "Hanh", channelId: 2);
+        await using var sender = await BindMessengerAndReadMailAsync(server, senderGame, senderLogin);
+        await using var target = await BindMessengerAndReadMailAsync(server, targetGame, targetLogin);
+        var card = Assert.Single((await characters.GrantAsync(
+            targetLogin.CharacterId, [new(SessionHarness.RenameItemId, 1, null, null, 0, 0, 0)], DateTimeOffset.UtcNow, TestContext.Current.CancellationToken)).Items);
+
+        await targetGame.SendAsync(new PqUseInventoryItem(
+            0, card.ItemUid, SessionHarness.RenameItemId, InventoryTypeIds.Of(0, InventoryKind.Items), "Nhung"));
+        await targetGame.ReceiveAsync(PcUpdateInventory.TryRead);
+        await targetGame.ReceiveAsync(PcLobbyUpdateUserList.TryRead);
+        await targetGame.ReceiveAsync(PcLobbyUpdateUserList.TryRead);
+        Assert.Equal(UseItemResult.Used, (await targetGame.ReceiveAsync(PrUseInventoryItem.TryRead)).Result);
+
+        await sender.SendAsync(new PcChatMsg(new ChatMsg(ChatType.WhisperTo, senderLogin.PlayerId, uint.MaxValue, "GM", "Chào", "Linh", "Hanh")));
+        Assert.Equal(new PcChatError(ChatError.NoSuchUser), await sender.ReceiveAsync(PcChatError.TryRead));
+
+        await sender.SendAsync(new PcChatMsg(new ChatMsg(ChatType.WhisperTo, senderLogin.PlayerId, uint.MaxValue, "GM", "Chào", "Linh", "nhung")));
+        var delivered = await target.ReceiveAsync(PcChatMsg.TryRead);
+        Assert.Equal((ChatType.WhisperFrom, "Linh"), (delivered.Message.Type, delivered.Message.SenderName));
+        var echo = (await sender.ReceiveAsync(PcChatMsg.TryRead)).Message;
+        Assert.Equal((ChatType.WhisperTo, "Nhung"), (echo.Type, echo.WhisperTargetName));
+
+        await target.SendAsync(new PcChatMsg(new ChatMsg(ChatType.WhisperTo, targetLogin.PlayerId, uint.MaxValue, "GM", "Ừ", "Hanh", "Linh")));
+        var answered = await sender.ReceiveAsync(PcChatMsg.TryRead);
+        Assert.Equal((ChatType.WhisperFrom, targetLogin.CharacterId, "Nhung"),
+            (answered.Message.Type, answered.Message.SenderCharacterId, answered.Message.SenderName));
+        Assert.Equal("Nhung", (await target.ReceiveAsync(PcChatMsg.TryRead)).Message.SenderName);
+        await CheckGameConnectionQuietAsync(senderGame);
+        await CheckGameConnectionQuietAsync(targetGame);
+        await CheckMessengerQuietAsync(sender);
+        await CheckMessengerQuietAsync(target);
     }
 
     [Fact]

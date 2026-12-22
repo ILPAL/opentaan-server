@@ -13,9 +13,11 @@ using OpenTaan.Protocol.Channels;
 using OpenTaan.Protocol.Characters;
 using OpenTaan.Protocol.Data;
 using OpenTaan.Protocol.GamePlay;
+using OpenTaan.Protocol.Items;
 using OpenTaan.Protocol.Lobby;
 using OpenTaan.Protocol.Matches;
 using OpenTaan.Protocol.Rooms;
+using OpenTaan.Protocol.Shop;
 using OpenTaan.Tests.GameServer;
 using OpenTaan.Transport;
 
@@ -69,6 +71,9 @@ namespace OpenTaan.Tests.Conformance;
 ///   carry 0, a placeholder of the server they were recorded from; the client draws a
 ///   character's default parts by that gender. So does every new character's, and every
 ///   character's in a room's slots, which the recordings carry the same way.</item>
+///   <item>A purchase this server refuses is answered with the client's message for an
+///   error it does not explain, where the recordings answer every refusal with its message
+///   for an item sold only in a PC room.</item>
 ///   <item>The channel list carries no level range, where the recordings carry one that
 ///   the server they were recorded from never applied: their new characters enter
 ///   channels below its minimum. This server advertises only what it applies.</item>
@@ -104,6 +109,12 @@ namespace OpenTaan.Tests.Conformance;
 /// automatic card picks are drawn as the recordings have them, 0 and the first card left,
 /// and the start of each turn lets no item box drop, as theirs do, nor does the server place
 /// any of its own before it, as theirs never do.
+/// </para>
+/// <para>
+/// One kind of recorded answer is not expected, as this server does not send it by design:
+/// an answer that no item has expired. The client keeps only the last such answer for a
+/// character, so an empty one could take the place of the items it is about to show the
+/// player; this server answers only when items have expired.
 /// </para>
 /// <para>
 /// One recorded request is sent as the client sends it: the request for a room's captains,
@@ -239,7 +250,7 @@ public sealed class SessionReplayTests
                 var body = Convert.FromHexString(inbound);
                 var expected = exchange.Frames
                     .Select(frame => (To: frame.To ?? participant, Body: frame.Body()))
-                    .Where(frame => IsImplemented(frame.Body) && !NotCompared.Contains(RegistryIdOf(frame.Body)))
+                    .Where(frame => IsImplemented(frame.Body) && !NotCompared.Contains(RegistryIdOf(frame.Body)) && !IsUnsentByDesign(frame.Body))
                     .ToArray();
 
                 if (!services.Dispatcher.Routes(RegistryIdOf(body)) || expected.Any(frame => !connections.ContainsKey(frame.To)))
@@ -400,6 +411,9 @@ public sealed class SessionReplayTests
         return options;
     }
 
+    private static bool IsUnsentByDesign(byte[] body) =>
+        RegistryIdOf(body) == PcExpiredItem.RegistryId && PcExpiredItem.TryRead(body).Packet is { Items.Count: 0 };
+
     private static bool IsThrottleRefusal(Exchange exchange) =>
         exchange.Frames.Count == 1
         && PrUserLogin.TryRead(exchange.Frames[0].Body()).Packet is PrUserLoginFailed { Reason: LoginRefusalReason.Penalty };
@@ -485,6 +499,13 @@ public sealed class SessionReplayTests
                         .Select((appearance, position) => appearance with { Gender = catalog.Characters[position].Gender })
                         .ToArray();
                     (answer with { Catalog = new CharacterCatalog(catalog.Characters, appearances) }).Write(adjusted);
+                    break;
+
+                // A refused purchase is answered with the client's message for an error it
+                // does not explain.
+                case var id when id == PrShopBuyItem.RegistryId
+                                 && PrShopBuyItem.TryRead(recorded).Packet is { Status: BuyStatus.PcRoomOnly } refused:
+                    (refused with { Status = BuyStatus.Failed }).Write(adjusted);
                     break;
 
                 case var id when id == PrGetChannelList.RegistryId

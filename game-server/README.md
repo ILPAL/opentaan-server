@@ -8,7 +8,7 @@
 |---|---|
 | `src/OpenTaan.Transport` | Framing, encryption and handshake keys. No game logic, no database, no hosting. |
 | `src/OpenTaan.Protocol` | Packet codecs: the bytes inside a frame, read and written by hand. No framing, no game logic, no database. |
-| `src/OpenTaan.GameServer` | The executable: the listener, one session per connection, the packet dispatcher, the handlers, and the stores. Accounts and characters, with whether each has finished the tutorial, are kept in PostgreSQL by the code in `Storage`. |
+| `src/OpenTaan.GameServer` | The executable: the listener, one session per connection, the packet dispatcher, the handlers, and the stores. Accounts and characters, with whether each has finished the tutorial, are kept in PostgreSQL by the code in `Storage`. The client's tables, in each form the server reads, and the commands that identify and convert them, are in `DataSub`, which depends on `OpenTaan.Protocol` alone. |
 | `tests/OpenTaan.Transport.Tests` | Framing, the packet cipher, the seed schedule and handshake keys, including hostile input. |
 | `tests/OpenTaan.Protocol.Tests` | Each codec's bytes, built from invented values, and hostile bodies: forged counts, broken text, leftover bytes. |
 | `tests/OpenTaan.GameServer.Tests` | Sessions on real loopback sockets: the login flows, and every way a connection is refused or closed. |
@@ -223,6 +223,49 @@ naming a character the account does not own is refused, and since a selection's
 answer cannot say no, that one closes the connection. A new character keeps only
 the appearance parts the client's creator offers (`Characters:CreatorParts`), so
 a modified client cannot give itself items or a partner at creation.
+
+## Items and the shop
+
+Each character's items are kept in PostgreSQL, in two inventories: what it wears, one
+item to each of the 16 parts of its appearance, and its items page of 80 places. The
+client is sent both when the player selects the character, with an empty bingo
+inventory, as this server keeps no bingo cards yet.
+
+- **Expiry.** An item bought for some days expires when they are over. The client
+  looks for expired items on its own clock when the player opens their information,
+  in the lobby, a room or the shop, and asks about them; the server takes them away
+  and tells the client which went.
+- **The shop.** A buy names a row of the client's shop table and the price the client
+  shows. The server sells what the row says, for gold or league money, which are the
+  character's, or for cash, which is the account's, and refuses a price that is not the
+  row's. Several of an item that never expires join a stack of that item on the items
+  page. The shop sells no row that gives a bingo material, and with no shop table
+  (`Shop:CatalogFile`) it sells nothing.
+- **Moving and throwing away.** The player drags items between the items page and the
+  parts they are worn as, puts them on and takes them off, and throws a whole stack
+  away. Everyone who sees the character is shown what it wears now.
+- **Using an item.** The one item that does something when used renames its owner's
+  character: the new name follows the rules of a new character's, and the item is used,
+  one of its stack, only if no other character has the name. Which item is which comes
+  from the client's item table (`Items:DefinitionsFile`). Without it every item a player
+  uses is refused, as is an item that has expired.
+
+The client decides which part of the appearance an item is worn as, both when it moves
+an item and when it buys one to wear, and the server takes its word for it until it
+checks it against the item table. Gifts, bingo cards and their materials, and lottery
+tickets are not there yet.
+
+The times the client is shown, such as when an item expires, are in the time zone of
+the host the server runs on: the client shows them as they are sent, and the protocol
+names no zone. A container keeps UTC unless its `TZ` is set, as
+[the client data README](../client-data/README.md#with-docker) shows. The server
+compares instants, so a change of the clocks, such as the end of summer time, never
+makes an item expire early; until the client connects again, only the times it shows
+are off.
+
+[`client-data/README.md`](../client-data/README.md) explains how to give the server the
+three tables it reads from the client's files, and the commands that identify and
+convert them.
 
 ## Channels and the lobby
 
@@ -703,6 +746,14 @@ OPENTAAN_TEST_POSTGRES="Host=127.0.0.1;Port=5432;Username=$USER;Database=postgre
 
 With neither, they skip and say why, except in CI, where they fail instead.
 
+The tests that read the client's own data files need a copy of them, which never comes
+with the repository. `OPENTAAN_TEST_CLIENT_DATA` names the full path of a folder that
+holds one, under any names; without it they skip, in CI too:
+
+```sh
+OPENTAAN_TEST_CLIENT_DATA="$PWD/../client-data" dotnet test --solution OpenTaan.GameServer.slnx
+```
+
 ## Run
 
 The server keeps its accounts and characters in PostgreSQL, and starts only on a database that
@@ -854,7 +905,7 @@ dotnet run --project src/OpenTaan.GameServer -- --GameServer:Port=2181 --PlayTim
 | `Matches:MostItemBoxes` | `28` | How many item boxes, the server's and the shooters', may be on the field of a match between teams at once. Once it is full, no more are placed or dropped until boxes are caught. |
 | `Matches:ItemBoxLowest`, `Matches:ItemBoxHighest` | `100`, `300` | How high above the character nearest to it the server places an item box: a height drawn from this range. Heights from 0 to 1000, the lowest first, or the server refuses to start. |
 | `Matches:ItemBoxItemIds` | 16 item IDs in `appsettings.json` | The pool for server-drawn ghost box catches and bonuses in team matches. Each distinct ID is equally likely. |
-| `Matches:ItemDropsFile` | none | Optional path to a local JSON item drop table. When set, the file supplies the pool in place of `Matches:ItemBoxItemIds`. See [`client-data/README.md`](../client-data/README.md). |
+| `Matches:ItemDropsFile` | none | Optional path to a local copy of the client's item drop table: the client's own file, its XML or the JSON of its rows, told apart by their content. When set, the file supplies the pool in place of `Matches:ItemBoxItemIds`. See [`client-data/README.md`](../client-data/README.md). |
 | `Matches:ItemDropQuality` | `20` | How good the items the clients draw are, from `0` to `100`, as the start of every turn tells them: higher makes the rarer items likelier. Above `100` the server refuses to start, since the client would hold it to `100`. The server's own draws, between teams, take every item as likely as another, whatever the quality. |
 | `Rewards:TeamMatchExperience`, `Rewards:TeamMatchGold` | `40`, `120` | Participation pay for characters who finish a match between teams, before adding pay for kills and damage. |
 | `Rewards:TeamMatchExperiencePerKill`, `Rewards:TeamMatchGoldPerKill` | `25`, `60` | EXP and gold added per kill in a match between teams. |
@@ -877,3 +928,5 @@ dotnet run --project src/OpenTaan.GameServer -- --GameServer:Port=2181 --PlayTim
 | `Rewards:PayoutAttempts`, `Rewards:PayoutRetryDelay` | `3`, `00:00:02` | How many times the server tries to keep a match payment or a picked card, and how long it waits between tries, before it gives up and logs the payment as lost. |
 | `Portraits:Folder` | none | Where the pictures clients send of their characters are kept. A relative path is taken from the content root. |
 | `Characters:CreatorParts` | `1, 3, 5, 8` | The appearance parts the client's character creator offers; a new character keeps only these. |
+| `Shop:CatalogFile` | none | Optional path to a local copy of the client's shop table: the client's own file, its XML or the JSON of its rows, told apart by their content. The client's buy requests name a row and the price it shows, so the server needs the same rows. A row that gives a bingo material is not sold, as the server keeps no bingo cards yet; it knows those items from `Items:DefinitionsFile`. Unset, the shop sells nothing; set to a file that is missing or not the shop's table, the server refuses to start. See [`client-data/README.md`](../client-data/README.md). |
+| `Items:DefinitionsFile` | none | Optional path to a local copy of the client's item table: the client's own file, its XML or the JSON of its items, told apart by their content. It says what kind of item each one is. A request to use an item names only the item, so the server needs the same table to know what using it does; today that is renaming the character, and the shop leaves out rows that give a bingo material. Unset, every item a player uses is refused; set to a file that is missing or not the item table, the server refuses to start. See [`client-data/README.md`](../client-data/README.md). |

@@ -130,7 +130,7 @@ public sealed partial class InMemoryCharacterStore : IMailStore
 
         var id = (uint)_nextMailId++;
         mailbox.Add(id, (MailRules.Letter(id, letter.SentAt, letter.Sender, letter.Kind, letter.Title, letter.Body,
-            amount: letter.Attachments.Count == 0 ? 0 : letter.Attachments[0].Amount), expiresAt));
+            amount: MailRules.GoldOf(letter)), expiresAt));
         return true;
     }
 

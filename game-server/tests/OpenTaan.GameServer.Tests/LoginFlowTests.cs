@@ -33,13 +33,16 @@ public sealed class LoginFlowTests
     }
 
     [Fact]
-    public async Task TheFirstPacketIsAnsweredWithoutBeingReadAndTheLoginFollows()
+    public async Task TheFirstPacketIsAnsweredWithoutBeingReadWithTheTimeOnTheHostsClockAndTheLoginFollows()
     {
-        await using var connection = await SessionHarness.ConnectAsync(SessionHarness.Services(requireRegistration: false), Cancel);
+        var zone = TimeZoneInfo.CreateCustomTimeZone("Test -03:00", TimeSpan.FromHours(-3), "Test -03:00", "Test -03:00");
+        var time = new FixedTime(new DateTimeOffset(2026, 12, 22, 1, 2, 7, TimeSpan.Zero), zone);
+        await using var connection = await SessionHarness.ConnectAsync(SessionHarness.Services(requireRegistration: false, time: time), Cancel);
 
         // Its contents are not read, so any body with its id is answered.
         await connection.Client.SendBodyAsync((byte[])[.. Encoded.UInt32(PqFirstPacket.RegistryId), 0x01, 0x02, 0x03]);
-        Assert.Equal(new PrFirstPacket(0, 1), await connection.Client.ReceiveAsync<PrFirstPacket>(PrFirstPacket.TryRead));
+        var shown = GameDateTime.FromDateTime(new DateTime(2026, 12, 21, 22, 2, 4, DateTimeKind.Unspecified));
+        Assert.Equal(new PrFirstPacket(0, shown), await connection.Client.ReceiveAsync<PrFirstPacket>(PrFirstPacket.TryRead));
 
         await connection.Client.SendAsync(Login(("player@example.test", RightPassword)));
         Assert.IsType<PrUserLoginSucceeded>(await connection.Client.ReceiveAsync<PrUserLogin>(PrUserLogin.TryRead));

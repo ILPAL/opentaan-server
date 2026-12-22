@@ -6,18 +6,30 @@ using OpenTaan.GameServer.Accounts;
 using OpenTaan.GameServer.Channels;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Chat;
+using OpenTaan.GameServer.DataSub;
 using OpenTaan.GameServer.Friends;
+using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Lobby;
 using OpenTaan.GameServer.Mail;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Messenger;
 using OpenTaan.GameServer.PlayTime;
 using OpenTaan.GameServer.Rooms;
+using OpenTaan.GameServer.Shop;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.GameServer.SoulMates;
 using OpenTaan.GameServer.Storage;
 using OpenTaan.Protocol.Characters;
 using OpenTaan.Transport;
+
+// A command on files of the client's data runs in place of the server, needing neither a
+// database nor settings. It finds the files it names as the server finds those its settings
+// name, from the folder the server starts in, its content root, up.
+if (ClientDataCommand.Names(args))
+{
+    var contentRoot = Directory.GetCurrentDirectory();
+    return ClientDataCommand.Run(args, Console.Out, Console.Error, path => LocalFiles.LocateFileOrFolder(path, contentRoot));
+}
 
 var builder = Host.CreateApplicationBuilder(args);
 
@@ -117,6 +129,66 @@ if (itemDrops is null)
     return 1;
 }
 
+var itemTable = ItemTable.LoadConfigured(
+    builder.Configuration.GetSection(ItemOptions.Section),
+    builder.Environment.ContentRootPath,
+    out var itemTableFound,
+    out var itemTableProblem);
+if (itemTable is null)
+{
+    Console.Error.WriteLine(itemTableProblem);
+    return 1;
+}
+
+builder.Services.AddSingleton(provider =>
+{
+    var log = provider.GetRequiredService<ILogger<ItemTable>>();
+    if (itemTableFound is null)
+    {
+        log.LogInformation("No item can be used: {Setting} names no file of the client's items",
+            $"{ItemOptions.Section}:{nameof(ItemOptions.DefinitionsFile)}");
+    }
+    else
+    {
+        log.LogInformation("The client's items are {Count}, from {Source}", itemTable.Count, itemTableFound);
+    }
+
+    return itemTable;
+});
+
+var shop = ShopCatalog.LoadConfigured(
+    builder.Configuration.GetSection(ShopOptions.Section),
+    builder.Environment.ContentRootPath,
+    itemTable,
+    out var shopFound,
+    out var shopProblem);
+if (shop is null)
+{
+    Console.Error.WriteLine(shopProblem);
+    return 1;
+}
+
+builder.Services.AddSingleton(provider =>
+{
+    var log = provider.GetRequiredService<ILogger<ShopCatalog>>();
+    if (shopFound is null)
+    {
+        log.LogInformation("The shop sells nothing: {Setting} names no file of its rows", $"{ShopOptions.Section}:{nameof(ShopOptions.CatalogFile)}");
+    }
+    else if (shop.WaitingForBingo == 0)
+    {
+        log.LogInformation("The shop sells {Count} rows, from {Source}", shop.Count, shopFound);
+    }
+    else
+    {
+        log.LogInformation(
+            "The shop sells {Count} rows, from {Source}, and not the {Waiting} that give bingo materials, which wait for bingo cards",
+            shop.Count, shopFound, shop.WaitingForBingo);
+    }
+
+    return shop;
+});
+
 builder.Services.AddSingleton(provider =>
 {
     provider.GetRequiredService<ILogger<ItemDrops>>().LogInformation(
@@ -156,8 +228,11 @@ builder.Services.AddHostedService(provider => provider.GetRequiredService<MatchP
 builder.Services.AddSingleton<RoomHandlers>();
 builder.Services.AddSingleton<MatchHandlers>();
 builder.Services.AddSingleton<ChatHandlers>();
+builder.Services.AddSingleton<InventoryHandlers>();
+builder.Services.AddSingleton<ShopHandlers>();
 builder.Services.AddSingleton(Random.Shared);
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<ClientClock>();
 builder.Services.AddSingleton<PlayTimeGrant>();
 builder.Services.AddSingleton<PacketDispatcher>();
 builder.Services.AddSingleton<MessengerDispatcher>();

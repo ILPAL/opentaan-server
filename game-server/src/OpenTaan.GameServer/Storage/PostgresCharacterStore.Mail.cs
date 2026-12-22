@@ -206,7 +206,7 @@ public sealed partial class PostgresCharacterStore : IMailStore
 
         await ExecuteAsync(connection, transaction, InsertLetterSql, cancellationToken,
             (long)ownerId, letter.Sender, (short)letter.Kind, letter.Title, letter.Body, (long)letter.SentAt,
-            letter.Attachments.Count == 0 ? 0L : (long)letter.Attachments[0].Amount,
+            (long)MailRules.GoldOf(letter),
             expiresAt is { } expiry ? (long)expiry : -1L).ConfigureAwait(false);
         return true;
     }

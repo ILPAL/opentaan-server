@@ -120,7 +120,8 @@ services:
       # setting named after the file, so db_password comes from the secret.
       ConnectionStrings__Game: Host=postgres;Port=5432;Database=opentaan;Username=opentaan
     secrets: [db_password]
-    # Read-only mount for deployments that set Matches:ItemDropsFile.
+    # Read-only mount for deployments that set Matches:ItemDropsFile, Shop:CatalogFile or Items:DefinitionsFile;
+    # client-data/README.md says how to name the files, and TZ, in docker-compose.override.yml.
     volumes:
       - ./client-data:/app/client-data:ro
     ports:

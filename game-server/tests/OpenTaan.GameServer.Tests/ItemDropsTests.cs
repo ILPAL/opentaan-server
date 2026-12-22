@@ -1,6 +1,8 @@
 using System.Text;
 using Microsoft.Extensions.Configuration;
+using OpenTaan.GameServer.DataSub;
 using OpenTaan.GameServer.Matches;
+using OpenTaan.Protocol.Data;
 
 namespace OpenTaan.Tests.GameServer;
 
@@ -129,6 +131,59 @@ public sealed class ItemDropsTests : IDisposable
 
         Assert.Null(ItemDrops.Load("item-drops.json", _root.FullName, out _, out var problem));
         Assert.Contains(path, problem, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheClientsOwnFileAndItsXmlServeAsItsJsonDoes()
+    {
+        var table = new ItemDropTable(
+            [new GameItemDef(Key: 2561, ObjectKey: 0, ItemId: 2561, Field0A: 3, Field0C: 2, Field10: 599, Field14: "damage", Field18: 0, Field1C: 0)],
+            [Row(2562), Row(2561), Row(2562)]);
+        var wrapping = new EnvelopeWrapping(Compressed: true, ScrambleKey: 0x0BADF00D);
+        File.WriteAllBytes(Path.Combine(_root.FullName, "own"), OriginalFile.Write(table.ToRecords(), wrapping));
+        File.WriteAllBytes(Path.Combine(_root.FullName, "table.xml"), ItemDropTableXml.Write(table, wrapping));
+        File.WriteAllBytes(Path.Combine(_root.FullName, "rows.json"), ItemDropTableJson.Write(table.Drops));
+
+        foreach (var file in new[] { "own", "table.xml", "rows.json" })
+        {
+            var drops = ItemDrops.Load(file, _root.FullName, out var found, out var problem);
+
+            Assert.Null(problem);
+            Assert.Equal(Path.Combine(_root.FullName, file), found);
+            Assert.Equal([2562, 2561], drops!.Items);
+        }
+    }
+
+    [Fact]
+    public void AFileWhoseFormatIsNotItsNamesIsReadByItsContent()
+    {
+        File.WriteAllText(Path.Combine(_root.FullName, "item-drops.xml"), ValidFile);
+
+        Assert.Equal([2561, 2562], ItemDrops.Load("item-drops.xml", _root.FullName, out _, out _)!.Items);
+    }
+
+    [Fact]
+    public void AFileLargerThanAnyTableIsRefusedUnread()
+    {
+        var path = Path.Combine(_root.FullName, "item-drops.json");
+        using (var file = File.Create(path))
+        {
+            file.SetLength(ClientDataFile.MaximumSize + 1L);
+        }
+
+        Assert.Null(ItemDrops.Load("item-drops.json", _root.FullName, out _, out var problem));
+        Assert.Equal($"The item drop table in {path} cannot be used: it is larger than {ClientDataFile.MaximumSize} bytes", problem);
+    }
+
+    [Fact]
+    public void TheClientsOwnFileOfAnotherTableIsRefusedSayingSo()
+    {
+        var shop = new ShopTable([new KeyedPlace<StockDef>(101, new ObjectPlace<StockDef>(0, new StockDef(101, 10, "Rose", string.Empty, string.Empty, 1, 0, [])))], []);
+        var path = Path.Combine(_root.FullName, "item-drops");
+        File.WriteAllBytes(path, OriginalFile.Write(shop.ToRecords(), default));
+
+        Assert.Null(ItemDrops.Load("item-drops", _root.FullName, out _, out var problem));
+        Assert.Equal($"The item drop table in {path} cannot be used: it holds the client's shop table, not the client's item drop table", problem);
     }
 
     public void Dispose() => _root.Delete(recursive: true);

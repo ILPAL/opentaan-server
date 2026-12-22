@@ -51,3 +51,5 @@ same transaction as the match's base payment. The match and character key in
 | `V10__soul_mate_award_weeks.sql` | The UTC week of each pair's weekly battle points |
 | `V11__match_soul_points.sql` | The Soul Points each character earned from a match, saved with the payment for safe retries |
 | `V12__character_mail.sql` | Character inboxes, read state, and claimable system gold |
+| `V13__character_items.sql` | The items each character owns, worn or on its items page, with ids unique across characters, positions and expiries the client can show, and one item to a position |
+| `V14__character_purchases.sql` | What each purchase from the shop cost, in which currency, the balance it left and the items it gave, kept when the character or account is deleted |

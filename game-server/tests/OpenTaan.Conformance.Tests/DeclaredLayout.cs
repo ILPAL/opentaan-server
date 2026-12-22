@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Collections;
 using System.Globalization;
 using System.Text;
+using OpenTaan.Protocol;
 
 namespace OpenTaan.Tests.Conformance;
 
@@ -128,6 +129,12 @@ internal static class DeclaredLayout
             gold.Number("u32", "Parameter");
             gold.Number("u32", "Amount");
         },
+        ["MailAttachItem"] = ItemAttachment,
+        ["Inventory"] = InventoryRecord,
+        ["PcExpiredItem"] = ExpiredItems,
+        ["PqShopBuyItem"] = ShopBuy,
+        ["PcShopGiftItem"] = ShopGift,
+        ["PrShopGiftItem"] = reply => reply.Number("u8", "Result"),
         ["PcFriendList"] = list => list.CountedEach("Friends", FriendRow),
         ["PcFriendState"] = FriendState,
         ["PrAddFriend"] = FriendAddReply,
@@ -495,6 +502,91 @@ internal static class DeclaredLayout
         });
     }
 
+    // An item attached to a letter: the head every attachment has, then the item.
+    private static void ItemAttachment(Walk item)
+    {
+        item.Number("u32", "AttachmentId");
+        item.Unpaired("u8");
+        item.Number("u32", "Parameter");
+        item.Number("u32", "ItemId");
+        item.Number("u16", "Quantity");
+        item.Number("u16", "Field1A");
+        item.Number("u16", "Variant1");
+        item.Number("u16", "Variant2");
+        item.Number("u16", "Variant3");
+    }
+
+    // An inventory: its type and two bytes, then its items, each written inline, with no id,
+    // and ending in a presence flag for options the codecs never carry.
+    private static void InventoryRecord(Walk inventory)
+    {
+        inventory.Number("u32", "InventoryTypeId");
+        inventory.Number("u8", "Category");
+        inventory.Number("u8", "SlotType");
+        inventory.CountedEach("Items", item =>
+        {
+            item.Number("u64", "ItemUid");
+            item.Number("u8", "Position");
+            item.Number("u32", "ItemId");
+            item.Number("u16", "Quantity");
+            item.Number("u8", "Field12");
+            item.Number("u32", "ExpiresAt");
+            item.Number("u16", "Variant1");
+            item.Number("u16", "Variant2");
+            item.Number("u16", "Variant3");
+            if (item.Unpaired("u8") != 0)
+            {
+                item.Fail("carries options, which no codec reads");
+            }
+        });
+    }
+
+    // The items that have expired: the slot, then every item's id, then every item's date.
+    private static void ExpiredItems(Walk expired)
+    {
+        expired.Number("u8", "CharacterSlot");
+        expired.CountedColumn("u32", "Items", "ItemId");
+        expired.CountedColumn("u32", "Items", "ExpiredAt");
+    }
+
+    // A buy: the slot, the character, the wear flag, the row and its price, then where each
+    // of the row's two items goes.
+    private static void ShopBuy(Walk buy)
+    {
+        buy.Number("u8", "CharacterSlot");
+        buy.Number("u32", "CharacterId");
+        buy.Number("u8", "WearsAfterBuying");
+        buy.Number("u32", "ShopItemId");
+        buy.Number("u32", "Price");
+        foreach (var property in (string[])["FirstItem", "SecondItem"])
+        {
+            buy.Into(property, target =>
+            {
+                target.Number("u32", "InventoryTypeId");
+                target.Number("u8", "PartPosition");
+                target.Number("u32", "ItemInventoryTypeId");
+                target.Number("u16", "Variant1");
+                target.Number("u16", "Variant2");
+                target.Number("u16", "Variant3");
+            });
+        }
+    }
+
+    // A gift: the slot, the sender and the recipient, each an id and a name, the two totals,
+    // the message, then the rows given, each an object of its own.
+    private static void ShopGift(Walk gift)
+    {
+        gift.Number("u8", "CharacterSlot");
+        gift.Number("u32", "SenderId");
+        gift.Text("SenderName");
+        gift.Number("u32", "RecipientId");
+        gift.Text("RecipientName");
+        gift.Number("u32", "GoldTotal");
+        gift.Number("u32", "CashTotal");
+        gift.Text("Message");
+        gift.Objects("Items");
+    }
+
     // A character's appearance: three fields, sixteen parts, and a presence flag for an
     // object the codecs never carry.
     private static void Appearance(Walk appearance)
@@ -739,6 +831,7 @@ internal static class DeclaredLayout
     private static ulong AsNumber(object? value) => value switch
     {
         bool flag => flag ? 1ul : 0ul,
+        GameDateTime time => time.Packed,
         int signed => unchecked((uint)signed),
         float single => BitConverter.SingleToUInt32Bits(single),
         Enum member => Convert.ToUInt64(member, CultureInfo.InvariantCulture),
@@ -841,6 +934,19 @@ internal static class DeclaredLayout
             {
                 failures.Add($"{path}.{property} is not what the layout puts there");
             }
+        }
+
+        // One part of every element of a list, behind a 32-bit count: the wire carries the
+        // list as one run of numbers for each part, each paired with that part of the
+        // property's elements in order.
+        public void CountedColumn(string type, string property, string part)
+        {
+            var read = Enumerable.Range(0, (int)cursor.UInt32()).Select(_ => cursor.Number(type)).ToArray();
+            var decodedParts = Elements(Property(property))
+                .Select(element => AsNumber(element!.GetType().GetProperty(part)?.GetValue(element)
+                    ?? throw new InvalidOperationException($"{path}.{property} has no part '{part}'")))
+                .ToArray();
+            Expect($"{path}.{property}.{part}", read, decodedParts, failures);
         }
 
         // Elements with no id of their own behind a 32-bit count, each paired with the property's elements in order.

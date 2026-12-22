@@ -179,9 +179,9 @@ public sealed class CharacterFlowTests
         var selection = await connection.Client.ReceiveAsync<PrSelectCharacter>(PrSelectCharacter.TryRead);
 
         Assert.Equal([first, second], selection.Characters);
-        Assert.Equal([new Inventory(2, 0, 0), new Inventory(5, 0, 0)], selection.ItemInventories);
-        Assert.Equal([new Inventory(1, 0, 0), new Inventory(4, 0, 0)], selection.EquipmentInventories);
-        Assert.Equal([new Inventory(3, 0, 0), new Inventory(6, 0, 0)], selection.BingoInventories);
+        Assert.Equal([new Inventory(2, 0, 0, []), new Inventory(5, 0, 0, [])], selection.ItemInventories);
+        Assert.Equal([new Inventory(1, 0, 0, []), new Inventory(4, 0, 0, [])], selection.EquipmentInventories);
+        Assert.Equal([new Inventory(3, 0, 0, []), new Inventory(6, 0, 0, [])], selection.BingoInventories);
         Assert.Equal([0, 0], selection.TutorialFlags);
         Assert.Equal([1, 1], selection.SlotUnlockFlags);
     }

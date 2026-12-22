@@ -3,7 +3,7 @@ namespace OpenTaan.Protocol.Mail;
 /// <summary>A letter as shown in the inbox, with its Unix timestamp in seconds.</summary>
 [WireClass("MailInfo")]
 public sealed record MailInfo(uint MailId, uint SentAt, string Sender, MailKind Kind, string Title, string Body,
-    uint AttachmentInfo, MailState State, IReadOnlyList<MailAttachGold> Attachments)
+    uint AttachmentInfo, MailState State, IReadOnlyList<MailAttachment> Attachments)
 {
     public static uint RegistryId => WireIdentity<MailInfo>.RegistryId;
 
@@ -12,7 +12,7 @@ public sealed record MailInfo(uint MailId, uint SentAt, string Sender, MailKind 
     internal const int MinimumSize = sizeof(uint) * 8 + sizeof(byte) * 2;
 
     public int WireSize => MinimumSize + sizeof(char) * (Sender.Length + Title.Length + Body.Length)
-        + Attachments.Count * MailAttachGold.WireSize;
+        + Attachments.Sum(attachment => attachment.WireSize);
 
     internal static MailInfo ReadFrom(ref PacketReader reader)
     {
@@ -25,7 +25,7 @@ public sealed record MailInfo(uint MailId, uint SentAt, string Sender, MailKind 
         var body = reader.ReadUtf16String();
         var attachmentInfo = reader.ReadUInt32();
         var state = (MailState)reader.ReadByte();
-        var attachments = reader.ReadList(MailAttachGold.WireSize, MailAttachGold.ReadFrom);
+        var attachments = reader.ReadList(MailAttachment.MinimumSize, MailAttachment.ReadAny);
         return new MailInfo(id, sentAt, sender, kind, title, body, attachmentInfo, state, attachments);
     }
 

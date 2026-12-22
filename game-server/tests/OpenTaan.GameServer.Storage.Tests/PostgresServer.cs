@@ -125,6 +125,21 @@ public sealed partial class PostgresServer : IAsyncLifetime
         return database;
     }
 
+    /// <summary>
+    /// Applies to <paramref name="database"/> every migration from <paramref name="version"/> on,
+    /// by hand and unrecorded, as a test of what one migration does to rows already there
+    /// applies it: the stores read the schema of every migration, not only of that one.
+    /// </summary>
+    public static async Task UpgradeFromAsync(TestDatabase database, int version, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(database);
+
+        foreach (var (_, _, file) in MigrationFiles().Where(migration => migration.Version >= version))
+        {
+            await database.ExecuteAsync(await File.ReadAllTextAsync(file, cancellationToken), cancellationToken);
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (_postgres is null && _server is not null && _template is not null)

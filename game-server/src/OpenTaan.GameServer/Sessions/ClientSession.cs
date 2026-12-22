@@ -142,6 +142,32 @@ public sealed partial class ClientSession
         }
     }
 
+    /// <summary>
+    /// Gives a character this connection plays the name it was renamed to, where the
+    /// connection and the friends online know it by name: the sender of its chat, and the
+    /// character a whisper to that name goes to. The selection itself stays as it was.
+    /// </summary>
+    internal void Rename(uint characterId, string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        lock (_selectionLock)
+        {
+            var selection = _selection;
+            if (!selection.Ids.Contains(characterId))
+            {
+                return;
+            }
+
+            // The same list of ids, so that what is sent for this selection is still sent.
+            _selection = selection with
+            {
+                Names = [.. selection.Names.Select(entry => entry.Id == characterId ? (entry.Id, name) : entry)],
+            };
+        }
+
+        _services.Friends.Rename(this, characterId, name);
+    }
+
     private void ReplaceSelection(CharacterSelection selection)
     {
         _services.Messenger.Withdraw(this);
@@ -177,6 +203,13 @@ public sealed partial class ClientSession
 
         return holder;
     }
+
+    /// <summary>
+    /// Keeps <paramref name="cash"/> as the cash of the account in <paramref name="accountSlot"/>,
+    /// once the store has it, so the client is told it when it asks.
+    /// </summary>
+    internal void KeepCash(int accountSlot, uint cash) =>
+        Accounts = [.. Accounts.Select((account, slot) => slot == accountSlot ? account with { Cash = cash } : account)];
 
     /// <summary>
     /// Queues <paramref name="packet"/> to be sent. Never blocks: a queue that is full

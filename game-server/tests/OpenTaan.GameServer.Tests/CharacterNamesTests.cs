@@ -100,4 +100,13 @@ public sealed class CharacterNamesTests
         Assert.False(CharacterNames.Comparer.Equals("Kimi", "Kimo"));
         Assert.NotEqual(0, CharacterNames.Comparer.Compare("Kimi", "Kimo"));
     }
+
+    [Theory]
+    [InlineData("Rồng", "Rông", true)]
+    [InlineData("Rồng", "RỒNG", true)]
+    [InlineData("Kiſi", "Kisi", true)]
+    [InlineData("rong", "Rong", true)]
+    [InlineData("Rồng", "Rồng", false)]
+    public void AnyOtherSpellingIsANewNameEvenOneOfCaseAloneButTheNameACharacterHasIsNot(string current, string requested, bool isNew) =>
+        Assert.Equal(isNew, CharacterNames.IsNewName(current, requested));
 }

@@ -544,6 +544,37 @@ public sealed partial class RoomDirectory(
     }
 
     /// <summary>
+    /// Puts <paramref name="character"/>, as it is kept now, in place of the character of
+    /// the same id that <paramref name="session"/> plays, and shows it to everyone who sees
+    /// it: those in its room, or else those in its lobby, the player itself included.
+    /// </summary>
+    /// <remarks>
+    /// A room that waits for a match sends everyone in it the character's slot again; the
+    /// client draws a slot it is sent over the one it shows. During a match only the room's
+    /// copy changes, so anyone who enters the room after it sees the character as it is.
+    /// </remarks>
+    public void Refresh(ClientSession session, Character character)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(character);
+
+        lock (_lock)
+        {
+            if (!_roomOf.TryGetValue(session, out var room))
+            {
+                lobbies.Refresh(session, character);
+                return;
+            }
+
+            if (room.Refresh(character) && room.Status == RoomStatus.Waiting && room.SlotOf(character.CharacterId) is { } slot)
+            {
+                SendToRoomLocked(room,
+                    recipient => new PcGameSessionUpdateSlot(SlotChange.Seated, room.SlotInfo(slot, recipient), TeamName: string.Empty));
+            }
+        }
+    }
+
+    /// <summary>
     /// Sends <paramref name="session"/> the rooms in the lobby of
     /// <paramref name="channelId"/>, then puts it in that lobby with
     /// <paramref name="characters"/>, which sends it the lobby's players and its friends.

@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 using OpenTaan.GameServer.Accounts;
+using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.Protocol.Characters;
 using OpenTaan.Protocol.Items;
@@ -23,6 +24,8 @@ namespace OpenTaan.GameServer.Characters;
 /// </remarks>
 public sealed partial class CharacterHandlers(
     ICharacterStore store,
+    IInventoryStore inventories,
+    ClientClock clock,
     IOptions<CharacterOptions> options,
     ILogger<CharacterHandlers> logger)
 {
@@ -115,8 +118,12 @@ public sealed partial class CharacterHandlers(
 
     /// <summary>
     /// Starts play with one character per logged-in account, each of which must belong
-    /// to the account in that position.
+    /// to the account in that position, and sends each one's items.
     /// </summary>
+    /// <remarks>
+    /// Items that have expired are sent as they are. The client finds them, asks about
+    /// them, and tells the player which went when they are taken away.
+    /// </remarks>
     public async ValueTask SelectCharacterAsync(ClientSession session, PqSelectCharacter request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(session);
@@ -145,12 +152,18 @@ public sealed partial class CharacterHandlers(
             selected.Add(character);
         }
 
+        var owned = new List<IReadOnlyList<StoredItem>>(selected.Count);
+        foreach (var character in selected)
+        {
+            owned.Add(await inventories.ReadItemsAsync(character.CharacterId, cancellationToken).ConfigureAwait(false));
+        }
+
         session.SelectCharacters(selected);
         session.Send(new PrSelectCharacter(
             Characters: [.. selected.Select(character => character.Info)],
-            ItemInventories: Inventories(selected.Count, InventoryKind.Items),
-            EquipmentInventories: Inventories(selected.Count, InventoryKind.Equipment),
-            BingoInventories: Inventories(selected.Count, InventoryKind.Bingo),
+            ItemInventories: Inventories(owned, InventoryKind.Items),
+            EquipmentInventories: Inventories(owned, InventoryKind.Equipment),
+            BingoInventories: Inventories(owned, InventoryKind.Bingo),
             TutorialFlags: [.. selected.Select(character => character.HasFinishedTutorial ? (byte)1 : (byte)0)],
             SlotUnlockFlags: [.. selected.Select(_ => (byte)1)]));
     }
@@ -262,17 +275,8 @@ public sealed partial class CharacterHandlers(
         return [.. requested.Select((slot, position) => parts.Contains(position) ? slot : default)];
     }
 
-    // Each of a character's inventories, numbered as the client is told them: three per
-    // account slot, in slot order.
-    private static Inventory[] Inventories(int count, InventoryKind kind) =>
-        [.. Enumerable.Range(0, count).Select(slot => new Inventory((uint)((slot * 3) + (int)kind), 0, 0))];
-
-    private enum InventoryKind
-    {
-        Equipment = 1,
-        Items = 2,
-        Bingo = 3,
-    }
+    private Inventory[] Inventories(List<IReadOnlyList<StoredItem>> owned, InventoryKind kind) =>
+        [.. owned.Select((items, slot) => ClientInventory.Of(slot, kind, items, clock))];
 
     [LoggerMessage(Level = LogLevel.Warning,
         Message = "Connection {ConnectionId} sent {Packet} for account slot {Slot}, which it does not hold; answered for slot 0")]

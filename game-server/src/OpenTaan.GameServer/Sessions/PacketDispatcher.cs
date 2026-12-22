@@ -4,10 +4,12 @@ using OpenTaan.GameServer.Accounts;
 using OpenTaan.GameServer.Channels;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Chat;
+using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Lobby;
 using OpenTaan.GameServer.Mail;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Rooms;
+using OpenTaan.GameServer.Shop;
 using OpenTaan.GameServer.SoulMates;
 using OpenTaan.Protocol;
 using OpenTaan.Protocol.Accounts;
@@ -16,11 +18,13 @@ using OpenTaan.Protocol.Characters;
 using OpenTaan.Protocol.Chat;
 using OpenTaan.Protocol.Connection;
 using OpenTaan.Protocol.GamePlay;
+using OpenTaan.Protocol.Items;
 using OpenTaan.Protocol.Lobby;
 using OpenTaan.Protocol.Mail;
 using OpenTaan.Protocol.Matches;
 using OpenTaan.Protocol.Results;
 using OpenTaan.Protocol.Rooms;
+using OpenTaan.Protocol.Shop;
 using OpenTaan.Protocol.SoulMates;
 
 namespace OpenTaan.GameServer.Sessions;
@@ -77,6 +81,8 @@ public sealed partial class PacketDispatcher
         RoomHandlers rooms,
         MatchHandlers matches,
         ChatHandlers chat,
+        InventoryHandlers inventories,
+        ShopHandlers shop,
         SoulMateSystem soulMates,
         MailSystem mail,
         PacketNames names,
@@ -90,6 +96,8 @@ public sealed partial class PacketDispatcher
         ArgumentNullException.ThrowIfNull(rooms);
         ArgumentNullException.ThrowIfNull(matches);
         ArgumentNullException.ThrowIfNull(chat);
+        ArgumentNullException.ThrowIfNull(inventories);
+        ArgumentNullException.ThrowIfNull(shop);
         ArgumentNullException.ThrowIfNull(soulMates);
         ArgumentNullException.ThrowIfNull(mail);
         ArgumentNullException.ThrowIfNull(options);
@@ -120,6 +128,12 @@ public sealed partial class PacketDispatcher
             [PqSetMailState.RegistryId] = Route.To<PqSetMailState>(PqSetMailState.TryRead, mail.ChangeStateAsync),
             [PqAcceptMail.RegistryId] = Route.To<PqAcceptMail>(PqAcceptMail.TryRead, mail.ClaimGoldAsync),
             [PqLobbyLeave.RegistryId] = Route.To<PqLobbyLeave>(PqLobbyLeave.TryRead, lobby.LeaveAsync),
+            [PqUpdateExpiredInventory.RegistryId] = Route.To<PqUpdateExpiredInventory>(
+                PqUpdateExpiredInventory.TryRead, inventories.UpdateExpiredInventoryAsync),
+            [PqMoveInventoryItem.RegistryId] = Route.To<PqMoveInventoryItem>(PqMoveInventoryItem.TryRead, inventories.MoveAsync),
+            [PqDropInventoryItem.RegistryId] = Route.To<PqDropInventoryItem>(PqDropInventoryItem.TryRead, inventories.DropAsync),
+            [PqUseInventoryItem.RegistryId] = Route.To<PqUseInventoryItem>(PqUseInventoryItem.TryRead, inventories.UseAsync),
+            [PqShopBuyItem.RegistryId] = Route.To<PqShopBuyItem>(PqShopBuyItem.TryRead, shop.BuyAsync),
             [PcChatMsg.RegistryId] = Route.To<PcChatMsg>(PcChatMsg.TryRead, chat.GeneralAsync),
             [PcUploadWebImage.RegistryId] = Route.To<PcUploadWebImage>(PcUploadWebImage.TryRead, lobby.UploadPortraitAsync),
             [PqLobbyViewRoomSimpleInfo.RegistryId] = Route.To<PqLobbyViewRoomSimpleInfo>(PqLobbyViewRoomSimpleInfo.TryRead, rooms.RoomInfoAsync),

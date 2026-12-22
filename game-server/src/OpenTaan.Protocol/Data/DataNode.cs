@@ -35,13 +35,20 @@ public sealed record DataNode(string Tag, string Text, IReadOnlyList<NamedValue>
     public static PacketError TryRead(ReadOnlySpan<byte> bytes, out DataNode node)
     {
         var reader = new PacketReader(bytes);
-        node = ReadFrom(ref reader, depth: 1);
+        node = Read(ref reader);
         var error = reader.Error != PacketError.None ? reader.Error
             : reader.Remaining != 0 ? PacketError.TrailingBytes
             : PacketError.None;
         node = error == PacketError.None ? node : Empty;
         return error;
     }
+
+    /// <summary>
+    /// Reads a tree from where <paramref name="reader"/> stands, as records that hold one
+    /// write it, and leaves the reader after it. A tree nested deeper than
+    /// <see cref="MaximumDepth"/> fails the reader with <see cref="PacketError.UnexpectedValue"/>.
+    /// </summary>
+    public static DataNode Read(ref PacketReader reader) => ReadFrom(ref reader, depth: 1);
 
     /// <summary>The tree's bytes.</summary>
     public byte[] ToBytes()
@@ -81,7 +88,8 @@ public sealed record DataNode(string Tag, string Text, IReadOnlyList<NamedValue>
     /// <summary>Writes the tree in an uncompressed <see cref="DataEnvelope"/> preceded by its 32-bit length.</summary>
     internal void WriteEnveloped(PacketWriter writer) => writer.WriteCountedBytes(DataEnvelope.Wrap(ToBytes()));
 
-    internal void WriteTo(PacketWriter writer)
+    /// <summary>Writes the tree as <see cref="Read"/> reads it.</summary>
+    public void WriteTo(PacketWriter writer)
     {
         writer.WriteUtf16String(Tag);
         writer.WriteUtf16String(Text);

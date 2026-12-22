@@ -1,0 +1,63 @@
+using OpenTaan.GameServer;
+using OpenTaan.Protocol;
+
+namespace OpenTaan.Tests.GameServer;
+
+public sealed class ClientClockTests
+{
+    // A zone ahead of UTC, so that a time shown in UTC by mistake shows.
+    private static readonly TimeZoneInfo Hanoi = TimeZoneInfo.CreateCustomTimeZone("Test +07:00", TimeSpan.FromHours(7), "Test +07:00", "Test +07:00");
+
+    [Fact]
+    public void TheTimeNowIsShownOnTheHostsClockToTheStepAtOrBeforeIt()
+    {
+        var clock = new ClientClock(new FixedTime(new DateTimeOffset(2026, 12, 22, 10, 15, 31, 999, TimeSpan.Zero), Hanoi));
+
+        Assert.Equal(Shown(2026, 12, 22, 17, 15, 28), clock.Now);
+    }
+
+    [Theory]
+    [InlineData(29, 0, 32)]
+    [InlineData(31, 999, 32)]
+    [InlineData(32, 0, 32)]
+    [InlineData(32, 1, 36)]
+    public void AnExpiryIsShownOnTheHostsClockToTheStepAtOrAfterIt(int second, int millisecond, int shownSecond)
+    {
+        var clock = new ClientClock(new FixedTime(DateTimeOffset.UnixEpoch, Hanoi));
+
+        var shown = clock.ExpiryOf(new DateTimeOffset(2026, 12, 22, 10, 15, second, millisecond, TimeSpan.Zero));
+
+        Assert.Equal(Shown(2026, 12, 22, 17, 15, shownSecond), shown);
+    }
+
+    [Fact]
+    public void AnExpiryInTheLastStepOfADayIsShownAtTheStartOfTheNext()
+    {
+        var clock = new ClientClock(new FixedTime(DateTimeOffset.UnixEpoch, Hanoi));
+
+        Assert.Equal(Shown(2026, 12, 23, 0, 0, 0), clock.ExpiryOf(new DateTimeOffset(2026, 12, 22, 16, 59, 57, TimeSpan.Zero)));
+    }
+
+    [Fact]
+    public void AnItemThatNeverExpiresIsShownNever()
+    {
+        var clock = new ClientClock(new FixedTime(DateTimeOffset.UnixEpoch, Hanoi));
+
+        Assert.Equal(GameDateTime.Never, clock.ExpiryOf(null));
+    }
+
+    [Theory]
+    [InlineData(-4_001)]
+    [InlineData(-1)]
+    public void TheClientNeverFindsAnItemExpiredBeforeItsExpiry(int millisecondsBefore)
+    {
+        var expiry = new DateTimeOffset(2026, 12, 22, 10, 15, 30, TimeSpan.Zero);
+        var clock = new ClientClock(new FixedTime(expiry.AddMilliseconds(millisecondsBefore), Hanoi));
+
+        // The client finds an item expired once its expiry is before the time it counts.
+        Assert.False(clock.ExpiryOf(expiry) < clock.Now);
+    }
+
+    private static GameDateTime Shown(int year, int month, int day, int hour, int minute, int second) =>
+        GameDateTime.FromDateTime(new DateTime(year, month, day, hour, minute, second, DateTimeKind.Unspecified));
+}

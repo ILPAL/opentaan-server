@@ -44,6 +44,31 @@ public sealed class DataEnvelopeTests
         Assert.Equal(Contents, contents);
     }
 
+    [Theory]
+    [InlineData(false, 0u)]
+    [InlineData(true, 0u)]
+    [InlineData(false, 0x1234ABCDu)]
+    [InlineData(true, 0x0BADF00Du)]
+    public void UnwrappingSaysHowTheEnvelopeWasWrappedSoItCanBeWrappedSoAgain(bool compress, uint scrambleKey)
+    {
+        var envelope = DataEnvelope.Wrap(Contents, compress, scrambleKey);
+
+        Assert.Equal(PacketError.None, DataEnvelope.TryUnwrap(envelope, Limit, out var contents, out var wrapping));
+        Assert.Equal(new EnvelopeWrapping(compress, scrambleKey), wrapping);
+        Assert.Equal(envelope, DataEnvelope.Wrap(contents, wrapping.Compressed, wrapping.ScrambleKey));
+    }
+
+    [Fact]
+    public void AnEnvelopeScrambledWithTheKeyZeroIsReportedAsNotScrambled()
+    {
+        // Empty, so the scrambling leaves no trace but its flag and its key.
+        byte[] envelope = [(byte)'S', 0x02, .. Encoded.UInt32(ZeroStartAdler32.Of([])), .. Encoded.UInt32(0)];
+
+        Assert.Equal(PacketError.None, DataEnvelope.TryUnwrap(envelope, Limit, out var contents, out var wrapping));
+        Assert.Empty(contents);
+        Assert.Equal(new EnvelopeWrapping(Compressed: false, ScrambleKey: 0), wrapping);
+    }
+
     [Fact]
     public void ACompressedEnvelopeCarriesItsFlagAndItsSizeAfterTheChecksum()
     {

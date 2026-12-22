@@ -8,7 +8,9 @@ using OpenTaan.GameServer.Accounts;
 using OpenTaan.GameServer.Channels;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Chat;
+using OpenTaan.GameServer.DataSub;
 using OpenTaan.GameServer.Friends;
+using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Lobby;
 using OpenTaan.GameServer.Mail;
 using OpenTaan.GameServer.Matches;
@@ -16,6 +18,7 @@ using OpenTaan.GameServer.Messenger;
 using OpenTaan.GameServer.PlayTime;
 using OpenTaan.GameServer.Rooms;
 using OpenTaan.GameServer.Sessions;
+using OpenTaan.GameServer.Shop;
 using OpenTaan.GameServer.SoulMates;
 using OpenTaan.Transport;
 
@@ -145,6 +148,27 @@ internal static class SessionHarness
         new ItemDropRow(0x0A03, MinQuality: 60, MaxQuality: 100, WeightAtMin: 1, WeightAtMax: 9),
     ]);
 
+    /// <summary>A shop of invented rows, in place of the client's, which the tests never read.</summary>
+    public static ShopCatalog TestShop { get; } = new(
+    [
+        new ShopRow(7001, ShopCurrency.Gold, 1_500, [new ShopRowItem(520_001, 1, Days: 7)]),
+        new ShopRow(7002, ShopCurrency.Gold, 300, [new ShopRowItem(530_001, 5)]),
+        new ShopRow(7003, ShopCurrency.Cash, 900, [new ShopRowItem(520_002, 1, Days: 30)]),
+        new ShopRow(7004, ShopCurrency.LeagueMoney, 200, [new ShopRowItem(520_003, 1)]),
+        new ShopRow(7005, ShopCurrency.Gold, 2_000, [new ShopRowItem(520_004, 1, Days: 7), new ShopRowItem(530_002, 2)]),
+    ]);
+
+    /// <summary>The id of an invented item that renames its owner's character, in <see cref="TestItems"/>.</summary>
+    public const uint RenameItemId = 590_001;
+
+    /// <summary>A table of invented items, in place of the client's, which the tests never read.</summary>
+    public static ItemTable TestItems { get; } = new(
+    [
+        new ItemDefinition(RenameItemId, ItemType.Rename),
+        new ItemDefinition(500_001, (ItemType)28),
+        new ItemDefinition(510_001, (ItemType)12),
+    ]);
+
     /// <summary>What sessions share, with stores and settings a test may choose.</summary>
     public static SessionServices Services(
         bool requireRegistration = true,
@@ -167,9 +191,13 @@ internal static class SessionHarness
         MatchPayouts? payouts = null,
         IFriendStore? friendStore = null,
         ISoulMateStore? soulMateStore = null,
-        Func<IPAddress>? detectAddress = null)
+        Func<IPAddress>? detectAddress = null,
+        ShopCatalog? shop = null,
+        ItemTable? items = null)
     {
-        var memoryCharacters = characterStore as InMemoryCharacterStore ?? new InMemoryCharacterStore();
+        store ??= new InMemoryAccountStore();
+        var memoryCharacters = characterStore as InMemoryCharacterStore
+            ?? (store is InMemoryAccountStore memoryAccounts ? new InMemoryCharacterStore(memoryAccounts) : new InMemoryCharacterStore());
         characterStore ??= memoryCharacters;
         friendStore ??= new InMemoryFriendStore(memoryCharacters);
         var friends = new FriendSystem();
@@ -181,14 +209,19 @@ internal static class SessionHarness
         payouts ??= new MatchPayouts(characterStore, rewards, time ?? TimeProvider.System, NullLogger<MatchPayouts>.Instance);
         var mail = new MailSystem(characterStore as IMailStore ?? memoryCharacters, logins, payouts,
             time ?? TimeProvider.System, NullLogger<MailSystem>.Instance);
+        var clock = new ClientClock(time ?? TimeProvider.System);
+        var inventoryStore = characterStore as IInventoryStore ?? memoryCharacters;
         var accounts = new AccountHandlers(
-            store ?? new InMemoryAccountStore(),
+            store,
             characterStore,
             Options.Create(new AccountOptions { RequireRegistration = requireRegistration, GameMasters = gameMasters ?? [] }),
             passwords ?? FastPasswords,
+            clock,
             NullLogger<AccountHandlers>.Instance);
         var characters = new CharacterHandlers(
             characterStore,
+            inventoryStore,
+            clock,
             Options.Create(characterOptions ?? ShippedCharacterOptions()),
             NullLogger<CharacterHandlers>.Instance);
 
@@ -242,6 +275,10 @@ internal static class SessionHarness
             new RoomHandlers(rooms, channels, characterStore, friendActions, roomSettings, NullLogger<RoomHandlers>.Instance),
             new MatchHandlers(rooms, channels, roomSettings, NullLogger<MatchHandlers>.Instance),
             chat,
+            new InventoryHandlers(inventoryStore, characterStore, items ?? TestItems, rooms, clock, time ?? TimeProvider.System,
+                NullLogger<InventoryHandlers>.Instance),
+            new ShopHandlers(shop ?? TestShop, characterStore as IShopStore ?? memoryCharacters, characterStore, rooms, clock,
+                time ?? TimeProvider.System, NullLogger<ShopHandlers>.Instance),
             soulMates,
             mail,
             names,
