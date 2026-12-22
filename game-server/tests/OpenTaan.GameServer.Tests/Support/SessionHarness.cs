@@ -8,6 +8,7 @@ using OpenTaan.GameServer.Accounts;
 using OpenTaan.GameServer.Channels;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Chat;
+using OpenTaan.GameServer.DataSub;
 using OpenTaan.GameServer.Friends;
 using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Lobby;

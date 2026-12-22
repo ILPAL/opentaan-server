@@ -1,18 +1,6 @@
-using System.Text.Json;
-using System.Text.Json.Serialization;
+using OpenTaan.GameServer.DataSub;
 
 namespace OpenTaan.GameServer.Matches;
-
-/// <summary>
-/// One row of the client's item drop table: an item, the drop qualities it drops at, and how
-/// likely it is at each end of them, as the client weighs its own draws.
-/// </summary>
-/// <param name="ItemId">The item.</param>
-/// <param name="MinQuality">The lowest drop quality the item drops at.</param>
-/// <param name="MaxQuality">The highest drop quality the item drops at.</param>
-/// <param name="WeightAtMin">How likely the item is at <paramref name="MinQuality"/>, against the other rows.</param>
-/// <param name="WeightAtMax">How likely the item is at <paramref name="MaxQuality"/>, against the other rows.</param>
-public sealed record ItemDropRow(ushort ItemId, int MinQuality, int MaxQuality, int WeightAtMin, int WeightAtMax);
 
 /// <summary>The items a box or a bonus gives in a match between teams, and the server's draw of one.</summary>
 /// <remarks>
@@ -24,14 +12,6 @@ public sealed class ItemDrops
 {
     /// <summary>The item the client gives for "no item", which no row may name.</summary>
     public const ushort NoItem = 0;
-
-    private static readonly JsonSerializerOptions Json = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        RespectRequiredConstructorParameters = true,
-        RespectNullableAnnotations = true,
-        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-    };
 
     /// <summary>The items of <paramref name="rows"/>, each once, in the order the rows have them.</summary>
     /// <exception cref="ArgumentException">There are no rows, or a row names no item.</exception>
@@ -95,7 +75,8 @@ public sealed class ItemDrops
 
     /// <summary>
     /// Reads the drop table from <paramref name="file"/>, found as <see cref="LocalFiles.Locate"/>
-    /// finds a file from <paramref name="contentRoot"/>.
+    /// finds a file from <paramref name="contentRoot"/>, in any <see cref="ClientDataFormat"/>:
+    /// the client's own file, its XML, or the JSON of its rows.
     /// </summary>
     /// <param name="file">The file the setting names, or null when it names none.</param>
     /// <param name="contentRoot">Where a relative <paramref name="file"/> is looked for first.</param>
@@ -108,7 +89,7 @@ public sealed class ItemDrops
         found = null;
         if (string.IsNullOrEmpty(file))
         {
-            problem = $"{Setting} must name the JSON file of the client's item drop table, which boxes and bonuses give their items from";
+            problem = $"{Setting} must name the client's item drop table, which boxes and bonuses give their items from";
             return null;
         }
 
@@ -119,20 +100,22 @@ public sealed class ItemDrops
             return null;
         }
 
-        try
+        IReadOnlyList<ItemDropRow> rows = [];
+        var refusal = ClientDataFile.TryRead(found, out var bytes) ?? ItemDropTable.TryReadDrops(bytes, out rows);
+        ItemDrops? drops = null;
+        if (refusal is null)
         {
-            var table = JsonSerializer.Deserialize<ItemDropTable>(File.ReadAllBytes(found), Json)
-                ?? throw new JsonException("The file holds null.");
-            problem = null;
-            return new ItemDrops(table.Drops);
+            try
+            {
+                drops = new ItemDrops(rows);
+            }
+            catch (ArgumentException exception)
+            {
+                refusal = exception.Message;
+            }
         }
-        catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            problem = $"The item drop table in {found} cannot be used: {exception.Message}";
-            return null;
-        }
-    }
 
-    // The file: the table's rows under "drops".
-    private sealed record ItemDropTable(IReadOnlyList<ItemDropRow> Drops);
+        problem = refusal is null ? null : $"The item drop table in {found} cannot be used: {refusal}";
+        return drops;
+    }
 }

@@ -14,15 +14,26 @@ server's container.
 
 | File | Used for | Setting |
 |---|---|---|
-| `item-drops.json` | Optional override for server-drawn ghost box catches and bonuses in team matches | `Matches:ItemDropsFile` |
+| The item drop table | Optional override for server-drawn ghost box catches and bonuses in team matches | `Matches:ItemDropsFile` |
 | `shop.json` | The rows of the shop, which the client's buy requests name | `Shop:CatalogFile` |
 | `items.json` | What kind of item each of the client's items is, for the items players use | `Items:DefinitionsFile` |
 
-## `item-drops.json`
+## The item drop table
 
-Set `Matches:ItemDropsFile` to `client-data/item-drops.json` to use a local table.
-The server draws each distinct item ID with equal odds. The file uses the full row
-format, including drop quality and weight fields.
+Set `Matches:ItemDropsFile` to a local copy of the client's item drop table, such as
+`client-data/item-drops.json`. The server reads the table in any of three forms and
+tells them apart by their content, whatever the file is called:
+
+- the client's own file of the table, copied as it is from the client's data;
+- its XML, which keeps every field of every record, and converts back to the client's
+  own file;
+- the JSON of its rows, which holds only what the server uses.
+
+A file in none of them, or the client's own file of another table, stops the server
+at start with a line that says so. The server draws each distinct item ID of the rows
+with equal odds.
+
+The JSON lists the rows under `drops`, each with every field the client gives a row:
 
 ```json
 {
@@ -33,7 +44,27 @@ format, including drop quality and weight fields.
 }
 ```
 
-This example uses invented item IDs for testing.
+The XML holds the item definitions the client's table starts with and then its rows,
+each field an attribute, in the client's order:
+
+```xml
+<ItemDropTable compressed="true" scrambleKey="0x0BADF00D">
+  <Items>
+    <Item itemId="2561" field0A="3" field0C="2" field10="599" field14="damage" field18="7" field1C="9" />
+  </Items>
+  <Drops>
+    <Drop itemId="2561" minQuality="0" maxQuality="100" weightAtMin="10" weightAtMax="20" />
+  </Drops>
+</ItemDropTable>
+```
+
+The root says how the client's own file wraps the records. A field named by an
+offset, such as `field0A`, is one whose order and width are known but not its meaning.
+An item's `key` and `objectKey` are written only where they differ from what the
+client's table gives them: its `itemId`, and its place among the items from 0. A
+number is decimal, or hexadecimal after `0x`.
+
+These examples use invented item IDs for testing.
 
 ## `shop.json`
 

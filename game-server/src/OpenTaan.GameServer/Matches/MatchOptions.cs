@@ -147,8 +147,9 @@ public sealed class MatchOptions
     public IReadOnlyList<ushort> ItemBoxItemIds { get; set; } = [];
 
     /// <summary>
-    /// An optional JSON drop table that overrides <see cref="ItemBoxItemIds"/>. A relative
-    /// path is looked for from the server's folder up. See <see cref="ItemDrops"/>.
+    /// An optional drop table that overrides <see cref="ItemBoxItemIds"/>: the client's own
+    /// file of it, its XML or the JSON of its rows. A relative path is looked for from the
+    /// server's folder up. See <see cref="ItemDrops"/>.
     /// </summary>
     public string? ItemDropsFile { get; set; }
 

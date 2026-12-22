@@ -1,0 +1,79 @@
+using OpenTaan.GameServer.DataSub;
+using OpenTaan.GameServer.Matches;
+using OpenTaan.Protocol.Data;
+
+namespace OpenTaan.Tests.GameServer;
+
+/// <summary>
+/// The client's own data files, where a copy of them is at hand: each table the server reads
+/// is found among them by its content alone, converts to XML and back byte for byte, and
+/// serves the server the same in every format.
+/// </summary>
+/// <remarks>
+/// <c>OPENTAAN_TEST_CLIENT_DATA</c> names a folder holding a copy of the client's data files,
+/// under any names. Without one the tests skip, in CI too: the files are the client's, never
+/// in the repository, so nothing there could supply them.
+/// </remarks>
+public sealed class ClientDataFilesTests : IDisposable
+{
+    private const string FolderVariable = "OPENTAAN_TEST_CLIENT_DATA";
+
+    private readonly DirectoryInfo _converted = Directory.CreateTempSubdirectory("client-data-");
+
+    [Fact]
+    public void TheItemDropTableIsFoundByItsContentAndConvertsToXmlAndBackByteForByte()
+    {
+        var (_, records, wrapping, table) = Assert.Single(OwnFilesOfTheItemDropTable());
+
+        Assert.Equal(records, table.ToRecords());
+
+        var xml = ItemDropTableXml.Write(table, wrapping);
+        Assert.Null(ItemDropTableXml.TryRead(xml, out var fromXml, out var wrappingFromXml));
+        Assert.Equal(records, fromXml.ToRecords());
+        Assert.Equal(wrapping, wrappingFromXml);
+
+        var rebuilt = OriginalFile.Write(fromXml.ToRecords(), wrappingFromXml);
+        Assert.Null(OriginalFile.TryRead(rebuilt, out var rebuiltRecords, out var rebuiltWrapping));
+        Assert.Equal(records, rebuiltRecords);
+        Assert.Equal(wrapping, rebuiltWrapping);
+    }
+
+    [Fact]
+    public void TheItemDropTableServesTheSameItemsInEveryFormat()
+    {
+        var (path, _, wrapping, table) = Assert.Single(OwnFilesOfTheItemDropTable());
+        var xml = Path.Combine(_converted.FullName, "drops.xml");
+        var json = Path.Combine(_converted.FullName, "drops.json");
+        File.WriteAllBytes(xml, ItemDropTableXml.Write(table, wrapping));
+        File.WriteAllBytes(json, ItemDropTableJson.Write(table.Drops));
+
+        var items = new[] { path, xml, json }
+            .Select(file => ItemDrops.Load(file, _converted.FullName, out _, out var problem)?.Items ?? throw new InvalidOperationException(problem))
+            .ToArray();
+
+        Assert.Equal(table.Drops.Select(row => row.ItemId).Distinct(), items[0]);
+        Assert.Equal(items[0], items[1]);
+        Assert.Equal(items[0], items[2]);
+    }
+
+    public void Dispose() => _converted.Delete(recursive: true);
+
+    // Every file of the folder that is the client's own and holds its item drop table.
+    private static IEnumerable<(string Path, byte[] Records, EnvelopeWrapping Wrapping, ItemDropTable Table)> OwnFilesOfTheItemDropTable()
+    {
+        var folder = Environment.GetEnvironmentVariable(FolderVariable);
+        Assert.SkipWhen(string.IsNullOrEmpty(folder), $"No copy of the client's data files: {FolderVariable} names no folder");
+        Assert.True(Directory.Exists(folder), $"{FolderVariable} names {folder}, which is no folder");
+
+        foreach (var path in Directory.EnumerateFiles(folder).Order(StringComparer.Ordinal))
+        {
+            if (ClientDataFile.TryRead(path, out var file) is null
+                && ClientDataFile.FormatOf(file) == ClientDataFormat.Original
+                && OriginalFile.TryRead(file, out var records, out var wrapping) is null
+                && ItemDropTable.TryRead(records, out var table) is null)
+            {
+                yield return (path, records, wrapping, table);
+            }
+        }
+    }
+}
