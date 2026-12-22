@@ -142,6 +142,32 @@ public sealed partial class ClientSession
         }
     }
 
+    /// <summary>
+    /// Gives a character this connection plays the name it was renamed to, where the
+    /// connection and the friends online know it by name: the sender of its chat, and the
+    /// character a whisper to that name goes to. The selection itself stays as it was.
+    /// </summary>
+    internal void Rename(uint characterId, string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        lock (_selectionLock)
+        {
+            var selection = _selection;
+            if (!selection.Ids.Contains(characterId))
+            {
+                return;
+            }
+
+            // The same list of ids, so that what is sent for this selection is still sent.
+            _selection = selection with
+            {
+                Names = [.. selection.Names.Select(entry => entry.Id == characterId ? (entry.Id, name) : entry)],
+            };
+        }
+
+        _services.Friends.Rename(this, characterId, name);
+    }
+
     private void ReplaceSelection(CharacterSelection selection)
     {
         _services.Messenger.Withdraw(this);

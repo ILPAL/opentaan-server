@@ -1,6 +1,8 @@
+using OpenTaan.GameServer.Characters;
+
 namespace OpenTaan.GameServer.Inventories;
 
-/// <summary>Keeps the items each character owns, and what it wears of them.</summary>
+/// <summary>Keeps the items each character owns, what it wears of them, and what using them changes.</summary>
 public interface IInventoryStore
 {
     /// <summary>The items a character owns, by inventory and then position; none for a character that does not exist.</summary>
@@ -43,6 +45,55 @@ public interface IInventoryStore
     /// <summary>Takes a whole stack from a character, if the character owns it as <paramref name="item"/> names it.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The place is one no inventory has.</exception>
     ValueTask<InventoryChange> DropAsync(uint characterId, SeenItem item, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Renames a character with one of its items, which it uses: one of the stack is taken,
+    /// and a stack of one goes. Nothing changes unless the character owns the item as
+    /// <paramref name="item"/> names it, the item has not expired by <paramref name="now"/>, and
+    /// <paramref name="name"/> is a new name for it that no other character has, compared as
+    /// <see cref="CharacterNames.Comparer"/> does; so of two renames to one name at once, at most
+    /// one takes it.
+    /// </summary>
+    /// <param name="characterId">The character.</param>
+    /// <param name="item">The item, as its owner's client names it.</param>
+    /// <param name="name">The new name. Its rules are checked by the caller.</param>
+    /// <param name="now">The moment the item is used at.</param>
+    /// <param name="cancellationToken">Stops waiting.</param>
+    ValueTask<RenameResult> RenameAsync(uint characterId, UsedItem item, string name, DateTimeOffset now,
+        CancellationToken cancellationToken);
+}
+
+/// <summary>What became of a rename with an item.</summary>
+public enum RenameOutcome : byte
+{
+    /// <summary>The character has the new name, and the item is used.</summary>
+    Renamed,
+
+    /// <summary>Another character has the name, or the character has it already, and nothing changed.</summary>
+    NameTaken,
+
+    /// <summary>The character owns no item as the request names it, and nothing changed.</summary>
+    NotAsSeen,
+
+    /// <summary>The item has expired, and nothing changed.</summary>
+    Expired,
+
+    /// <summary>There is no such character.</summary>
+    NoSuchCharacter,
+}
+
+/// <summary>What became of a rename with an item and, once renamed, everything the character owns after it.</summary>
+/// <param name="Outcome">What became of it.</param>
+/// <param name="Items">Every item the character owns after it, as <see cref="IInventoryStore.ReadItemsAsync"/> orders them; none unless renamed.</param>
+/// <param name="Changed">The inventories using the item changed, whose contents the client is to be sent again; none unless renamed.</param>
+public sealed record RenameResult(RenameOutcome Outcome, IReadOnlyList<StoredItem> Items, IReadOnlySet<InventoryKind> Changed)
+{
+    /// <summary>A rename that changed nothing, for <paramref name="outcome"/>.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="outcome"/> is <see cref="RenameOutcome.Renamed"/>.</exception>
+    public static RenameResult Refused(RenameOutcome outcome) =>
+        outcome == RenameOutcome.Renamed
+            ? throw new ArgumentOutOfRangeException(nameof(outcome), outcome, "A refusal gives a reason.")
+            : new(outcome, [], new HashSet<InventoryKind>());
 }
 
 /// <summary>What became of a move or a drop.</summary>

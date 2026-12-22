@@ -88,6 +88,47 @@ public sealed partial class InMemoryCharacterStore : IInventoryStore
         }
     }
 
+    public ValueTask<RenameResult> RenameAsync(uint characterId, UsedItem item, string name, DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+
+        lock (_lock)
+        {
+            if (!_characters.TryGetValue(characterId, out var character))
+            {
+                return ValueTask.FromResult(RenameResult.Refused(RenameOutcome.NoSuchCharacter));
+            }
+
+            var owned = ItemsOf(characterId);
+            if (InventoryRules.Use(owned, item) is not { } use)
+            {
+                return ValueTask.FromResult(RenameResult.Refused(RenameOutcome.NotAsSeen));
+            }
+
+            if (InventoryRules.HasExpired(use.Item.Details, now))
+            {
+                return ValueTask.FromResult(RenameResult.Refused(RenameOutcome.Expired));
+            }
+
+            if (!CharacterNames.IsNewName(character.Name, name) || (_names.TryGetValue(name, out var holder) && holder != characterId))
+            {
+                return ValueTask.FromResult(RenameResult.Refused(RenameOutcome.NameTaken));
+            }
+
+            _names.Remove(character.Name);
+            _names.Add(name, characterId);
+            _characters[characterId] = character with { Info = character.Info with { Name = name } };
+            _items[characterId] =
+            [
+                .. owned.Where(stored => stored.ItemUid != use.Item.ItemUid),
+                .. use.Left > 0 ? [use.Item with { Details = use.Item.Details with { Quantity = use.Left } }] : Array.Empty<StoredItem>(),
+            ];
+            return ValueTask.FromResult(new RenameResult(
+                RenameOutcome.Renamed, ItemsOf(characterId), new HashSet<InventoryKind> { item.Kind }));
+        }
+    }
+
     // Makes the changes of placement to owned, the items of an existing character.
     private void Apply(uint characterId, StoredItem[] owned, Placement placement)
     {

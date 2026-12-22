@@ -61,3 +61,14 @@ public readonly record struct SeenItem(ulong ItemUid, ItemPlace Place, uint Item
     /// <summary>Whether <paramref name="item"/> is this one, where the client shows it and as what.</summary>
     public bool Is(StoredItem item) => item.ItemUid == ItemUid && item.Place == Place && item.Details.ItemId == ItemId;
 }
+
+/// <summary>An item as a client names it to use it: by its id, the inventory it shows it in and what it is.</summary>
+/// <remarks>The client names no position for an item it uses.</remarks>
+/// <param name="ItemUid">The id the server gave it.</param>
+/// <param name="Kind">The inventory the client shows it in.</param>
+/// <param name="ItemId">What the client shows it is.</param>
+public readonly record struct UsedItem(ulong ItemUid, InventoryKind Kind, uint ItemId)
+{
+    /// <summary>Whether <paramref name="item"/> is this one, in the inventory the client shows it in and as what.</summary>
+    public bool Is(StoredItem item) => item.ItemUid == ItemUid && item.Place.Kind == Kind && item.Details.ItemId == ItemId;
+}

@@ -1,8 +1,10 @@
 using OpenTaan.GameServer;
 using OpenTaan.GameServer.Characters;
+using OpenTaan.GameServer.Inventories;
 using OpenTaan.Protocol.Agents;
 using OpenTaan.Protocol.Characters;
 using OpenTaan.Protocol.Friends;
+using OpenTaan.Protocol.Items;
 using OpenTaan.Protocol.Lobby;
 using OpenTaan.Protocol.Mail;
 
@@ -75,6 +77,32 @@ public sealed partial class GameListenerTests
         var afterDeletion = await sender.ReceiveAsync(PcUpdateMail.TryRead);
         Assert.Equal(0u, afterDeletion.Unread);
         Assert.DoesNotContain(afterDeletion.Letters, item => item.MailId == reply.MailId);
+    }
+
+    [Fact]
+    public async Task ARenamedCharacterIsStillSentItsMailboxWhenALetterComes()
+    {
+        var characters = new InMemoryCharacterStore();
+        await using var server = await RunningServer.StartAsync(new GameServerOptions(), requireRegistration: false,
+            characterStore: characters);
+        await using var reader = await server.ConnectAsync();
+        var readerLogin = await EnterMessengerLobbyAsync(reader, "Hanh", channelId: 2);
+        await using var readerAgent = await BindMessengerAsync(server, readerLogin);
+        Assert.Empty((await reader.ReceiveAsync(PcUpdateMail.TryRead)).Letters);
+        var card = Assert.Single((await characters.GrantAsync(
+            readerLogin.CharacterId, [new(SessionHarness.RenameItemId, 1, null, null, 0, 0, 0)], DateTimeOffset.UtcNow, MailTestCancellation)).Items);
+        await reader.SendAsync(new PqUseInventoryItem(
+            0, card.ItemUid, SessionHarness.RenameItemId, InventoryTypeIds.Of(0, InventoryKind.Items), "Nhung"));
+        await reader.ReceiveAsync(PcUpdateInventory.TryRead);
+        await reader.ReceiveAsync(PcLobbyUpdateUserList.TryRead);
+        await reader.ReceiveAsync(PcLobbyUpdateUserList.TryRead);
+        Assert.Equal(UseItemResult.Used, (await reader.ReceiveAsync(PrUseInventoryItem.TryRead)).Result);
+
+        Assert.True(await server.Services.Mail.DeliverGoldAsync(readerLogin.CharacterId, "Gold", "", 125, null, MailTestCancellation));
+
+        var live = await reader.ReceiveAsync(PcUpdateMail.TryRead);
+        Assert.Equal((0, 1u), ((int)live.Slot, live.Unread));
+        await CheckGameConnectionQuietAsync(reader);
     }
 
     [Fact]

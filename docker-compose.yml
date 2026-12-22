@@ -120,7 +120,7 @@ services:
       # setting named after the file, so db_password comes from the secret.
       ConnectionStrings__Game: Host=postgres;Port=5432;Database=opentaan;Username=opentaan
     secrets: [db_password]
-    # Read-only mount for deployments that set Matches:ItemDropsFile or Shop:CatalogFile.
+    # Read-only mount for deployments that set Matches:ItemDropsFile, Shop:CatalogFile or Items:DefinitionsFile.
     volumes:
       - ./client-data:/app/client-data:ro
     ports:

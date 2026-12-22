@@ -145,6 +145,33 @@ builder.Services.AddSingleton(provider =>
     return shop;
 });
 
+var itemTable = ItemTable.LoadConfigured(
+    builder.Configuration.GetSection(ItemOptions.Section),
+    builder.Environment.ContentRootPath,
+    out var itemTableFound,
+    out var itemTableProblem);
+if (itemTable is null)
+{
+    Console.Error.WriteLine(itemTableProblem);
+    return 1;
+}
+
+builder.Services.AddSingleton(provider =>
+{
+    var log = provider.GetRequiredService<ILogger<ItemTable>>();
+    if (itemTableFound is null)
+    {
+        log.LogInformation("No item can be used: {Setting} names no file of the client's items",
+            $"{ItemOptions.Section}:{nameof(ItemOptions.DefinitionsFile)}");
+    }
+    else
+    {
+        log.LogInformation("The client's items are {Count}, from {Source}", itemTable.Count, itemTableFound);
+    }
+
+    return itemTable;
+});
+
 builder.Services.AddSingleton(provider =>
 {
     provider.GetRequiredService<ILogger<ItemDrops>>().LogInformation(

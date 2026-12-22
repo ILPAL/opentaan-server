@@ -1,4 +1,5 @@
 using Npgsql;
+using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Inventories;
 
 namespace OpenTaan.GameServer.Storage;
@@ -6,7 +7,8 @@ namespace OpenTaan.GameServer.Storage;
 /// <remarks>
 /// Every change to a character's items locks its row, as a gold payment does, so that
 /// two changes, or a grant and the payment for it, read and place the items one after
-/// the other.
+/// the other. A rename with an item is one of them; which of two renames to one name
+/// takes it is the name's unique index to decide, as for two creations.
 /// </remarks>
 public sealed partial class PostgresCharacterStore : IInventoryStore
 {
@@ -25,8 +27,12 @@ public sealed partial class PostgresCharacterStore : IInventoryStore
 
     private const string DropItemSql = "DELETE FROM character_items WHERE character_id = $1 AND item_uid = $2";
 
-    private const string MergeItemSql =
+    private const string SetQuantitySql =
         "UPDATE character_items SET quantity = $3 WHERE character_id = $1 AND item_uid = $2";
+
+    private const string LockNamedItemOwnerSql = "SELECT name FROM characters WHERE character_id = $1 FOR UPDATE";
+
+    private const string RenameSql = "UPDATE characters SET name = $2, name_key = $3 WHERE character_id = $1";
 
     private const string InsertItemSql =
         "INSERT INTO character_items (character_id, kind, position, item_id, quantity, expires_at, variant1, variant2, variant3) " +
@@ -122,6 +128,62 @@ public sealed partial class PostgresCharacterStore : IInventoryStore
         return new InventoryChange(ChangeOutcome.Done, items, new HashSet<InventoryKind> { dropped.Place.Kind });
     }
 
+    public async ValueTask<RenameResult> RenameAsync(uint characterId, UsedItem item, string name, DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        if (await ScalarAsync(connection, transaction, LockNamedItemOwnerSql, cancellationToken, (long)characterId).ConfigureAwait(false)
+            is not string current)
+        {
+            return RenameResult.Refused(RenameOutcome.NoSuchCharacter);
+        }
+
+        var owned = await ReadLockedAsync(connection, transaction, characterId, cancellationToken).ConfigureAwait(false);
+        if (InventoryRules.Use(owned, item) is not { } use)
+        {
+            return RenameResult.Refused(RenameOutcome.NotAsSeen);
+        }
+
+        if (InventoryRules.HasExpired(use.Item.Details, now))
+        {
+            return RenameResult.Refused(RenameOutcome.Expired);
+        }
+
+        if (!CharacterNames.IsNewName(current, name))
+        {
+            return RenameResult.Refused(RenameOutcome.NameTaken);
+        }
+
+        try
+        {
+            await ExecuteAsync(connection, transaction, RenameSql, cancellationToken, (long)characterId, name, CharacterNames.KeyOf(name))
+                .ConfigureAwait(false);
+        }
+        catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.UniqueViolation && exception.ConstraintName == NameIndex)
+        {
+            // Another character has the name, or is taking it in a transaction still open,
+            // which the index waits for.
+            return RenameResult.Refused(RenameOutcome.NameTaken);
+        }
+
+        if (use.Left > 0)
+        {
+            await ExecuteAsync(connection, transaction, SetQuantitySql, cancellationToken,
+                (long)characterId, (long)use.Item.ItemUid, (int)use.Left).ConfigureAwait(false);
+        }
+        else
+        {
+            await ExecuteAsync(connection, transaction, DropItemSql, cancellationToken, (long)characterId, (long)use.Item.ItemUid).ConfigureAwait(false);
+        }
+
+        var items = await ReadLockedAsync(connection, transaction, characterId, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return new RenameResult(RenameOutcome.Renamed, items, new HashSet<InventoryKind> { item.Kind });
+    }
+
     // Makes the changes of placement to the items of a character whose row the transaction has locked.
     private static async Task ApplyLockedAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
         uint characterId, Placement placement, CancellationToken cancellationToken)
@@ -138,7 +200,7 @@ public sealed partial class PostgresCharacterStore : IInventoryStore
 
         foreach (var merge in placement.Merged)
         {
-            await ExecuteAsync(connection, transaction, MergeItemSql, cancellationToken,
+            await ExecuteAsync(connection, transaction, SetQuantitySql, cancellationToken,
                 (long)characterId, (long)merge.ItemUid, (int)merge.Quantity).ConfigureAwait(false);
         }
 

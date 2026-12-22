@@ -157,6 +157,17 @@ internal static class SessionHarness
         new ShopRow(7005, ShopCurrency.Gold, 2_000, [new ShopRowItem(520_004, 1, Days: 7), new ShopRowItem(530_002, 2)]),
     ]);
 
+    /// <summary>The id of an invented item that renames its owner's character, in <see cref="TestItems"/>.</summary>
+    public const uint RenameItemId = 590_001;
+
+    /// <summary>A table of invented items, in place of the client's, which the tests never read.</summary>
+    public static ItemTable TestItems { get; } = new(
+    [
+        new ItemDefinition(RenameItemId, ItemType.Rename),
+        new ItemDefinition(500_001, (ItemType)28),
+        new ItemDefinition(510_001, (ItemType)12),
+    ]);
+
     /// <summary>What sessions share, with stores and settings a test may choose.</summary>
     public static SessionServices Services(
         bool requireRegistration = true,
@@ -180,7 +191,8 @@ internal static class SessionHarness
         IFriendStore? friendStore = null,
         ISoulMateStore? soulMateStore = null,
         Func<IPAddress>? detectAddress = null,
-        ShopCatalog? shop = null)
+        ShopCatalog? shop = null,
+        ItemTable? items = null)
     {
         store ??= new InMemoryAccountStore();
         var memoryCharacters = characterStore as InMemoryCharacterStore
@@ -262,7 +274,8 @@ internal static class SessionHarness
             new RoomHandlers(rooms, channels, characterStore, friendActions, roomSettings, NullLogger<RoomHandlers>.Instance),
             new MatchHandlers(rooms, channels, roomSettings, NullLogger<MatchHandlers>.Instance),
             chat,
-            new InventoryHandlers(inventoryStore, characterStore, rooms, clock, time ?? TimeProvider.System, NullLogger<InventoryHandlers>.Instance),
+            new InventoryHandlers(inventoryStore, characterStore, items ?? TestItems, rooms, clock, time ?? TimeProvider.System,
+                NullLogger<InventoryHandlers>.Instance),
             new ShopHandlers(shop ?? TestShop, characterStore as IShopStore ?? memoryCharacters, characterStore, rooms, clock,
                 time ?? TimeProvider.System, NullLogger<ShopHandlers>.Instance),
             soulMates,

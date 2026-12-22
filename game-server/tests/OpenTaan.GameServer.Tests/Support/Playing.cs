@@ -2,6 +2,7 @@ using OpenTaan.GameServer;
 using OpenTaan.GameServer.Accounts;
 using OpenTaan.GameServer.Channels;
 using OpenTaan.GameServer.Characters;
+using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Rooms;
 using OpenTaan.GameServer.Sessions;
@@ -77,7 +78,8 @@ internal static class Playing
         Random? random = null,
         MatchOptions? matches = null,
         RewardOptions? rewards = null,
-        ICharacterStore? characters = null) =>
+        ICharacterStore? characters = null,
+        ItemTable? items = null) =>
         SessionHarness.Services(
             requireRegistration: false,
             store: new InMemoryAccountStore(0),
@@ -88,7 +90,8 @@ internal static class Playing
             roomOptions: rooms,
             matchOptions: matches,
             random: random,
-            rewardOptions: rewards);
+            rewardOptions: rewards,
+            items: items);
 
     /// <summary>
     /// Connects, logs in with one new account for each name, creates a character with that

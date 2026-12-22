@@ -4,8 +4,8 @@ using OpenTaan.Protocol.Characters;
 namespace OpenTaan.Tests.GameServer;
 
 /// <summary>
-/// Where granted items go, and how what a character wears changes its look: the rules
-/// both stores apply. Every value here is invented.
+/// Where granted items go, what using one leaves, and how what a character wears changes
+/// its look: the rules both stores apply. Every value here is invented.
 /// </summary>
 public sealed class InventoryRulesTests
 {
@@ -330,6 +330,30 @@ public sealed class InventoryRulesTests
             item => Assert.Null(InventoryRules.Drop(owned, item)));
     }
 
+    [Fact]
+    public void UsingAnItemTakesOneOfItsStackAndAStackOfOneGoes()
+    {
+        StoredItem[] owned = [Owned(41, InventoryKind.Items, 0, 590_001, quantity: 3), Owned(42, InventoryKind.Items, 7, 590_001)];
+
+        var fromStack = InventoryRules.Use(owned, Used(owned[0]))!.Value;
+        var last = InventoryRules.Use(owned, Used(owned[1]))!.Value;
+
+        Assert.Equal((owned[0], (ushort)2), (fromStack.Item, fromStack.Left));
+        Assert.Equal((owned[1], (ushort)0), (last.Item, last.Left));
+    }
+
+    [Fact]
+    public void AnItemIsUsedOnlyAsTheClientNamesItWhereverOnItsPageItIs()
+    {
+        StoredItem[] owned = [Owned(41, InventoryKind.Items, 9, 590_001), Owned(42, InventoryKind.Equipment, 3, 510_001)];
+        var used = Used(owned[0]);
+
+        Assert.Equal(owned[1], InventoryRules.Use(owned, Used(owned[1]))?.Item);
+        Assert.All(
+            [used with { ItemUid = 42 }, used with { Kind = InventoryKind.Equipment }, used with { ItemId = 590_002 }, used with { ItemUid = 43 }],
+            item => Assert.Null(InventoryRules.Use(owned, item)));
+    }
+
     private static StoredItem[] FullItemsPage() =>
         [.. Enumerable.Range(0, InventoryCapacity.Of(InventoryKind.Items))
             .Select(position => Owned((ulong)(100 + position), InventoryKind.Items, (byte)position, (uint)(500_100 + position)))];
@@ -344,4 +368,6 @@ public sealed class InventoryRulesTests
         new(uid, new ItemPlace(kind, position), Details(itemId, quantity));
 
     private static SeenItem Seen(StoredItem item) => new(item.ItemUid, item.Place, item.Details.ItemId);
+
+    private static UsedItem Used(StoredItem item) => new(item.ItemUid, item.Place.Kind, item.Details.ItemId);
 }

@@ -3,6 +3,7 @@ using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.Protocol;
 using OpenTaan.Protocol.Characters;
+using OpenTaan.Protocol.Chat;
 using OpenTaan.Protocol.Items;
 using OpenTaan.Protocol.Lobby;
 using OpenTaan.Protocol.Rooms;
@@ -12,8 +13,8 @@ namespace OpenTaan.Tests.GameServer;
 
 /// <summary>
 /// The items a selected character owns, through real sessions on loopback sockets: as
-/// they are sent, as they expire, and as their owner moves them and throws them away.
-/// Every value is invented.
+/// they are sent, as they expire, and as their owner moves them, throws them away and
+/// uses them. Every value is invented.
 /// </summary>
 public sealed class InventoryFlowTests
 {
@@ -351,6 +352,189 @@ public sealed class InventoryFlowTests
         Assert.Equal([item], await store.ReadItemsAsync(kimi, Cancel));
     }
 
+    [Fact]
+    public async Task RenamingInTheLobbyTakesOneOfTheItemShowsEveryoneTheNewNameAndAnswersWithItLast()
+    {
+        var (store, time, services) = Server();
+        await using var owner = await ArriveAsync(services, ChannelId, "Kimi");
+        var kimi = owner.CharacterIds[0];
+        var granted = await GrantAsync(store, time, kimi, Item(500_001), Item(SessionHarness.RenameItemId, quantity: 2));
+        await EnterLobbyAsync(owner);
+        await using var watcher = await ArriveAsync(services, ChannelId, "Rong");
+        await EnterListedLobbyAsync(watcher, owner);
+
+        await owner.SendAsync(Use(0, granted[1], "Phương"));
+
+        var left = granted[1] with { Details = granted[1].Details with { Quantity = 1 } };
+        Assert.Equal(
+            new PcUpdateInventory(0, Inventory(0, InventoryKind.Items, Sent(granted[0], GameDateTime.Never), Sent(left, GameDateTime.Never))),
+            await owner.ReceiveAsync<PcUpdateInventory>(PcUpdateInventory.TryRead));
+        foreach (var seer in new[] { owner, watcher })
+        {
+            Assert.Equal([kimi], (await seer.ReceiveAsync<PcLobbyUpdateUserList>(PcLobbyUpdateUserList.TryRead)).RemovedCharacterIds);
+            var added = await seer.ReceiveAsync<PcLobbyUpdateUserList>(PcLobbyUpdateUserList.TryRead);
+            Assert.Equal(owner.Characters[0] with { Name = "Phương" }, Assert.Single(added.Characters));
+            Assert.Equal(owner.Appearances, added.Appearances);
+        }
+
+        Assert.Equal(
+            new PrUseInventoryItem(0, SessionHarness.RenameItemId, UseItemResult.Used, "Phương"),
+            await owner.ReceiveAsync<PrUseInventoryItem>(PrUseInventoryItem.TryRead));
+        await QuietAsync(owner, watcher);
+        Assert.Equal("Phương", (await store.FindByIdAsync(kimi, Cancel))!.Name);
+        Assert.Equal([granted[0], left], await store.ReadItemsAsync(kimi, Cancel));
+
+        // What the player says is said by the new name.
+        await owner.SendAsync(new PcChatMsg(new ChatMsg(ChatType.Lobby, owner.PlayerId, uint.MaxValue, "GM", "Xin chào", "Kimi", string.Empty)));
+        var said = new PcChatMsg(new ChatMsg(ChatType.Lobby, owner.PlayerId, kimi, string.Empty, "Xin chào", "Phương", string.Empty));
+        foreach (var seer in new[] { owner, watcher })
+        {
+            var heard = await seer.ReceiveAsync<PcChatMsg>(PcChatMsg.TryRead);
+            Assert.Equal(said.Message with { SenderPlayerId = heard.Message.SenderPlayerId }, heard.Message);
+        }
+    }
+
+    [Fact]
+    public async Task RenamingInAWaitingRoomShowsEveryoneInItTheCharactersSlotWithTheNewName()
+    {
+        var (store, time, services) = Server();
+        await using var host = await ArriveAsync(services, ChannelId, "Kimi");
+        var kimi = host.CharacterIds[0];
+        var card = Assert.Single(await GrantAsync(store, time, kimi, Item(SessionHarness.RenameItemId)));
+        await EnterLobbyAsync(host);
+        var room = await CreatedAsync(host);
+        await using var guest = await ArriveAsync(services, ChannelId, "Rong");
+        await EnterLobbyAsync(guest);
+        var entered = await SeatedAsync(guest, room.Room.RoomNumber, host);
+
+        await host.SendAsync(Use(0, card, "Phương"));
+
+        Assert.Equal(new PcUpdateInventory(0, Inventory(0, InventoryKind.Items)), await host.ReceiveAsync<PcUpdateInventory>(PcUpdateInventory.TryRead));
+        foreach (var (seer, shown) in new[] { (host, room.Slots), (guest, entered.Slots) })
+        {
+            var seat = shown.Single(slot => slot.Occupant?.CharacterId == kimi);
+            var seated = seat.Occupant!;
+            var renamed = new SlotOccupant(
+                seated.PlayerId, seated.CharacterId, "Phương", seated.GuildName, seated.Level, seated.Team, seated.Appearance, seated.WeaponId);
+            Assert.Equal(
+                new PcGameSessionUpdateSlot(SlotChange.Seated, new GameSlotInfo(seat.SlotIndex, seat.Status, renamed), string.Empty),
+                await seer.ReceiveAsync<PcGameSessionUpdateSlot>(PcGameSessionUpdateSlot.TryRead));
+        }
+
+        Assert.Equal(
+            new PrUseInventoryItem(0, SessionHarness.RenameItemId, UseItemResult.Used, "Phương"),
+            await host.ReceiveAsync<PrUseInventoryItem>(PrUseInventoryItem.TryRead));
+        await QuietAsync(host, guest);
+    }
+
+    [Fact]
+    public async Task TheSecondAccountsCharacterIsRenamedInItsOwnSlot()
+    {
+        var (store, time, services) = Server();
+        await using var player = await ArriveAsync(services, 0, "Kimi", "Rong");
+        var rong = player.CharacterIds[1];
+        var card = Assert.Single(await GrantAsync(store, time, rong, Item(SessionHarness.RenameItemId)));
+
+        await player.SendAsync(Use(1, card, "Phương"));
+
+        Assert.Equal(new PcUpdateInventory(1, Inventory(1, InventoryKind.Items)), await player.ReceiveAsync<PcUpdateInventory>(PcUpdateInventory.TryRead));
+        Assert.Equal(
+            new PrUseInventoryItem(1, SessionHarness.RenameItemId, UseItemResult.Used, "Phương"),
+            await player.ReceiveAsync<PrUseInventoryItem>(PrUseInventoryItem.TryRead));
+        await QuietAsync(player);
+        Assert.Equal(("Kimi", "Phương"), ((await store.FindByIdAsync(player.CharacterIds[0], Cancel))!.Name, (await store.FindByIdAsync(rong, Cancel))!.Name));
+    }
+
+    [Fact]
+    public async Task ARenameToANameAnotherCharacterHasOrToTheOneItHasIsAnsweredSoAndKeepsTheItem()
+    {
+        var (store, time, services) = Server();
+        await using var player = await ArriveAsync(services, 0, "Kimi");
+        await using var other = await ArriveAsync(services, 0, "Rồng");
+        var kimi = player.CharacterIds[0];
+        var card = Assert.Single(await GrantAsync(store, time, kimi, Item(SessionHarness.RenameItemId)));
+
+        foreach (var name in new[] { "RỒNG", "Kimi" })
+        {
+            await player.SendAsync(Use(0, card, name));
+            Assert.Equal(
+                new PrUseInventoryItem(0, SessionHarness.RenameItemId, UseItemResult.NameTaken, string.Empty),
+                await player.ReceiveAsync<PrUseInventoryItem>(PrUseInventoryItem.TryRead));
+        }
+
+        await QuietAsync(player, other);
+        Assert.Equal("Kimi", (await store.FindByIdAsync(kimi, Cancel))!.Name);
+        Assert.Equal([card], await store.ReadItemsAsync(kimi, Cancel));
+    }
+
+    [Fact]
+    public async Task AUseNotOfACharacterTheConnectionPlaysOrOfAnItemNotUsedOrNotAsSeenOrWithANameTheClientRefusesIsAnsweredAsFailed()
+    {
+        var (store, time, services) = Server();
+        await using var player = await ArriveAsync(services, 0, "Kimi");
+        await using var other = await ArriveAsync(services, 0, "Rong");
+        var kimi = player.CharacterIds[0];
+        var granted = await GrantAsync(store, time, kimi, Item(SessionHarness.RenameItemId), Item(500_001), Item(SessionHarness.RenameItemId, days: 1));
+        var others = Assert.Single(await GrantAsync(store, time, other.CharacterIds[0], Item(SessionHarness.RenameItemId)));
+        var use = Use(0, granted[0], "Phương");
+        time.Advance(TimeSpan.FromDays(1));
+
+        PqUseInventoryItem[] refused =
+        [
+            use with { CharacterSlot = 1 },
+            use with { InventoryTypeId = InventoryTypeIds.Of(1, InventoryKind.Items) },
+            use with { CharacterSlot = 1, InventoryTypeId = InventoryTypeIds.Of(1, InventoryKind.Items) },
+            use with { InventoryTypeId = InventoryTypeIds.Of(0, InventoryKind.Bingo) },
+            use with { InventoryTypeId = 0 },
+            use with { InventoryTypeId = InventoryTypeIds.Of(0, InventoryKind.Equipment) },
+            use with { ItemUid = others.ItemUid },
+            use with { ItemUid = 0 },
+            Use(0, granted[1], "Phương"),
+            use with { ItemId = 500_001 },
+            use with { ItemId = SessionHarness.RenameItemId + 1 },
+            Use(0, granted[2], "Phương"),
+            use with { Text = string.Empty },
+            use with { Text = "Phu" },
+            use with { Text = "Phương Phương" },
+            use with { Text = "Phươngphươngphương" },
+            use with { Text = "Phương!" },
+        ];
+        foreach (var request in refused)
+        {
+            await player.SendAsync(request);
+            Assert.Equal(
+                new PrUseInventoryItem(request.CharacterSlot, request.ItemId, UseItemResult.Failed, string.Empty),
+                await player.ReceiveAsync<PrUseInventoryItem>(PrUseInventoryItem.TryRead));
+        }
+
+        await QuietAsync(player, other);
+        Assert.Equal("Kimi", (await store.FindByIdAsync(kimi, Cancel))!.Name);
+        Assert.Equal(granted, await store.ReadItemsAsync(kimi, Cancel));
+        Assert.Equal([others], await store.ReadItemsAsync(other.CharacterIds[0], Cancel));
+
+        await player.SendAsync(use);
+        await player.ReceiveAsync<PcUpdateInventory>(PcUpdateInventory.TryRead);
+        Assert.Equal(UseItemResult.Used, (await player.ReceiveAsync<PrUseInventoryItem>(PrUseInventoryItem.TryRead)).Result);
+    }
+
+    [Fact]
+    public async Task WithNoTableOfTheClientsItemsEveryUseIsAnsweredAsFailed()
+    {
+        var store = new InMemoryCharacterStore();
+        var time = new ManualTime();
+        var services = Services(time: time, characters: store, items: ItemTable.None);
+        await using var player = await ArriveAsync(services, 0, "Kimi");
+        var card = Assert.Single(await GrantAsync(store, time, player.CharacterIds[0], Item(SessionHarness.RenameItemId)));
+
+        await player.SendAsync(Use(0, card, "Phương"));
+
+        Assert.Equal(
+            new PrUseInventoryItem(0, SessionHarness.RenameItemId, UseItemResult.Failed, string.Empty),
+            await player.ReceiveAsync<PrUseInventoryItem>(PrUseInventoryItem.TryRead));
+        await QuietAsync(player);
+        Assert.Equal([card], await store.ReadItemsAsync(player.CharacterIds[0], Cancel));
+    }
+
     // The clock starts at 12:00:01.5 UTC on 15 January 2026, a moment between two steps.
     private static (InMemoryCharacterStore Store, ManualTime Time, SessionServices Services) Server()
     {
@@ -359,6 +543,10 @@ public sealed class InventoryFlowTests
         time.Advance(TimeSpan.FromMilliseconds(1_500));
         return (store, time, Services(time: time, characters: store));
     }
+
+    // A use of an item of the character in slot, as its client asks for it from the items page.
+    private static PqUseInventoryItem Use(byte slot, StoredItem item, string text) =>
+        new(slot, item.ItemUid, item.Details.ItemId, InventoryTypeIds.Of(slot, InventoryKind.Items), text);
 
     private static async Task<IReadOnlyList<StoredItem>> GrantAsync(IInventoryStore store, ManualTime time, uint characterId, params ItemGrant[] grants)
     {

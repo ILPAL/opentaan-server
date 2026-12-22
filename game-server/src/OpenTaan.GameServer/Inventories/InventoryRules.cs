@@ -2,7 +2,7 @@ using OpenTaan.Protocol.Characters;
 
 namespace OpenTaan.GameServer.Inventories;
 
-/// <summary>Where granted and moved items go, and how what a character wears changes its look: the rules every store applies.</summary>
+/// <summary>Where granted and moved items go, what using one leaves, and how what a character wears changes its look: the rules every store applies.</summary>
 internal static class InventoryRules
 {
     /// <summary>
@@ -83,8 +83,7 @@ internal static class InventoryRules
     /// </summary>
     /// <remarks>
     /// A move never joins two stacks: the client shows no way to, and the two swap instead.
-    /// Which items may be worn as which part is the client's to check: the server has no
-    /// table of them.
+    /// Which items may be worn as which part is the client's to check.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">A place is one no inventory has.</exception>
     internal static Placement? Move(IReadOnlyList<StoredItem> owned, SeenItem item, ItemPlace destination, uint destinationItemId)
@@ -118,6 +117,18 @@ internal static class InventoryRules
         CheckPlace(item.Place, nameof(item));
 
         return owned.Where(item.Is).Select(stored => (StoredItem?)stored).SingleOrDefault();
+    }
+
+    /// <summary>
+    /// How using one of the stack <paramref name="item"/> names among <paramref name="owned"/>
+    /// leaves it, or null if the character owns no such stack: using an item takes one of
+    /// it, and a stack of one goes.
+    /// </summary>
+    internal static ItemUse? Use(IReadOnlyList<StoredItem> owned, UsedItem item)
+    {
+        ArgumentNullException.ThrowIfNull(owned);
+
+        return owned.Where(item.Is).Select(stored => (ItemUse?)new ItemUse(stored)).SingleOrDefault();
     }
 
     /// <summary>Whether <paramref name="item"/> has expired by <paramref name="now"/>: it expires at the moment its expiry names.</summary>
@@ -248,6 +259,14 @@ internal sealed record Placement(
     IReadOnlyList<ItemMove> Moved,
     IReadOnlyList<ItemMerge> Merged,
     IReadOnlySet<InventoryKind> Changed);
+
+/// <summary>A stack one of which is used, and how many of it are left.</summary>
+/// <param name="Item">The stack.</param>
+internal readonly record struct ItemUse(StoredItem Item)
+{
+    /// <summary>How many of the stack are left once one is used: none when it goes.</summary>
+    public ushort Left => (ushort)(Item.Details.Quantity - 1);
+}
 
 /// <summary>An item to add, where it goes.</summary>
 internal readonly record struct NewItem(ItemPlace Place, ItemDetails Details);

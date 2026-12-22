@@ -182,6 +182,40 @@ public sealed class PostgresCharacterStoreTests(PostgresServer server) : Charact
     }
 
     [Fact]
+    public async Task ARenameWaitsForAChangeUnderWayToItsCharactersItemsAndJudgesTheItemsThatChangeLeaves()
+    {
+        var store = await NewStoreAsync();
+        var (kimi, _) = await TwoCharactersAsync(store);
+        var items = (IInventoryStore)store;
+        var card = Assert.Single((await items.GrantAsync(kimi, [new(590_001, 1, null, null, 0, 0, 0)], DateTimeOffset.UnixEpoch, Cancel)).Items);
+
+        var rename = await WhileUnderWayAsync(
+            [$"SELECT 1 FROM characters WHERE character_id = {kimi} FOR UPDATE", $"DELETE FROM character_items WHERE item_uid = {card.ItemUid}"],
+            () => items.RenameAsync(kimi, new(card.ItemUid, card.Place.Kind, card.Details.ItemId), "Phương", DateTimeOffset.UnixEpoch, Cancel).AsTask());
+
+        Assert.Equal(RenameOutcome.NotAsSeen, rename.Outcome);
+        Assert.Equal("Kimi", (await store.FindByIdAsync(kimi, Cancel))!.Name);
+    }
+
+    [Fact]
+    public async Task ARenameToANameAnotherCharacterIsTakingWaitsForItAndIsRefusedOnceItIsTaken()
+    {
+        var store = await NewStoreAsync();
+        var (kimi, rong) = await TwoCharactersAsync(store);
+        var items = (IInventoryStore)store;
+        var card = Assert.Single((await items.GrantAsync(kimi, [new(590_001, 1, null, null, 0, 0, 0)], DateTimeOffset.UnixEpoch, Cancel)).Items);
+
+        // Taken after the rename has found the name free, and before it writes it.
+        var rename = await WhileUnderWayAsync(
+            [$"UPDATE characters SET name = 'Phương', name_key = '{CharacterNames.KeyOf("Phương")}' WHERE character_id = {rong}"],
+            () => items.RenameAsync(kimi, new(card.ItemUid, card.Place.Kind, card.Details.ItemId), "Phương", DateTimeOffset.UnixEpoch, Cancel).AsTask());
+
+        Assert.Equal(RenameOutcome.NameTaken, rename.Outcome);
+        Assert.Equal(("Kimi", "Phương"), ((await store.FindByIdAsync(kimi, Cancel))!.Name, (await store.FindByIdAsync(rong, Cancel))!.Name));
+        Assert.Equal([card], await items.ReadItemsAsync(kimi, Cancel));
+    }
+
+    [Fact]
     public async Task APurchaseIsRecordedWithWhatItCostAndGaveAndStaysOnRecordOnceItsCharacterIsDeleted()
     {
         var store = await NewStoreAsync();
@@ -338,17 +372,23 @@ public sealed class PostgresCharacterStoreTests(PostgresServer server) : Charact
     // What a change to a character's items gives when it starts while another, which
     // holds the character's row as every change does and has moved item to place, is under
     // way: the other is committed once the change waits for it.
-    private async Task<InventoryChange> WhileAChangeIsUnderWayAsync(
-        uint characterId, StoredItem item, ItemPlace place, Func<Task<InventoryChange>> change)
+    private Task<InventoryChange> WhileAChangeIsUnderWayAsync(
+        uint characterId, StoredItem item, ItemPlace place, Func<Task<InventoryChange>> change) =>
+        WhileUnderWayAsync(
+            [
+                $"SELECT 1 FROM characters WHERE character_id = {characterId} FOR UPDATE",
+                $"UPDATE character_items SET kind = {(int)place.Kind}, position = {place.Position} WHERE item_uid = {item.ItemUid}",
+            ],
+            change);
+
+    // What a change gives when it starts while a transaction that has run underWay is
+    // still open: that transaction is committed once the change waits for a lock it holds.
+    private async Task<T> WhileUnderWayAsync<T>(IReadOnlyList<string> underWaySql, Func<Task<T>> change)
     {
         await using var other = _database!.Open();
         await using var connection = await other.OpenConnectionAsync(Cancel);
         await using var underWay = await connection.BeginTransactionAsync(Cancel);
-        foreach (var sql in new[]
-        {
-            $"SELECT 1 FROM characters WHERE character_id = {characterId} FOR UPDATE",
-            $"UPDATE character_items SET kind = {(int)place.Kind}, position = {place.Position} WHERE item_uid = {item.ItemUid}",
-        })
+        foreach (var sql in underWaySql)
         {
             await using var command = new NpgsqlCommand(sql, connection, underWay);
             await command.ExecuteNonQueryAsync(Cancel);

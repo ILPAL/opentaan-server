@@ -5,13 +5,15 @@ using OpenTaan.Protocol.Items;
 
 namespace OpenTaan.GameServer.Inventories;
 
-/// <summary>What a selected character's inventories hold, as their owner's client asks about them and changes them.</summary>
+/// <summary>What a selected character's inventories hold, as their owner's client asks about them, changes them and uses them.</summary>
 /// <remarks>
-/// When an item worn changes, everyone who sees the character is shown how it looks now.
+/// When an item worn changes, or the character's name, everyone who sees the character is
+/// shown it as it is now.
 /// </remarks>
 public sealed partial class InventoryHandlers(
     IInventoryStore store,
     ICharacterStore characters,
+    ItemTable itemTable,
     RoomDirectory rooms,
     ClientClock clock,
     TimeProvider time,
@@ -75,8 +77,8 @@ public sealed partial class InventoryHandlers(
     /// The client moves an item when the player drags it, or clicks it to put it on or take
     /// it off, to the place it picks; the item there, if any, takes the moved item's place.
     /// The client checks that every item ends in an equipment part it can be worn as, and
-    /// the server takes its word for it, having no table of the items. The move is made
-    /// only if the items are where the client shows them.
+    /// the server takes its word for it. The move is made only if the items are where the
+    /// client shows them.
     /// </para>
     /// <para>
     /// The request names the inventories by their type ids, which say whose they are, and
@@ -109,6 +111,79 @@ public sealed partial class InventoryHandlers(
 
         await DropItemAsync(session, request, cancellationToken).ConfigureAwait(false);
         session.Send(new PrDropInventoryItem());
+    }
+
+    /// <summary>Uses an item of a character the connection plays, as its client asks, and answers.</summary>
+    /// <remarks>
+    /// <para>
+    /// The client asks to use only the items its game data says are used, and an item that
+    /// renames the character is the only such item this server knows: the client asks for
+    /// the new name, checks it, and sends it with the item. The rename takes one of the
+    /// stack. Which item is which comes from <see cref="ItemTable"/>; with none, every item
+    /// is refused.
+    /// </para>
+    /// <para>
+    /// The client shows a message for every answer. On a rename it takes the answer's text
+    /// as the name of the character in the answer's slot, and the item used comes in the
+    /// inventory sent before it. The character's new name is shown to everyone who sees it
+    /// in the lobby or the room; friends' lists, and letters sent before, keep the name they
+    /// were sent until they are sent again.
+    /// </para>
+    /// </remarks>
+    public async ValueTask UseAsync(ClientSession session, PqUseInventoryItem request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(request);
+
+        var result = await UseItemAsync(session, request, cancellationToken).ConfigureAwait(false);
+        session.Send(new PrUseInventoryItem(request.CharacterSlot, request.ItemId, result,
+            result == UseItemResult.Used ? request.Text : string.Empty));
+    }
+
+    private async ValueTask<UseItemResult> UseItemAsync(ClientSession session, PqUseInventoryItem request, CancellationToken cancellationToken)
+    {
+        var slot = request.CharacterSlot;
+        if (slot >= session.SelectedCharacterIds.Count
+            || InventoryTypeIds.Find(request.InventoryTypeId) is not { } inventory
+            || inventory.CharacterSlot != slot
+            || !ClientInventory.Holds(inventory.Kind))
+        {
+            LogUseNotHeld(logger, session.Id, slot, request.InventoryTypeId);
+            return UseItemResult.Failed;
+        }
+
+        if (itemTable.Find(request.ItemId)?.Type != ItemType.Rename)
+        {
+            LogNotUsable(logger, session.Id, request.ItemId);
+            return UseItemResult.Failed;
+        }
+
+        if (!CharacterNames.IsValid(request.Text))
+        {
+            LogNameRefused(logger, session.Id);
+            return UseItemResult.Failed;
+        }
+
+        var characterId = session.SelectedCharacterIds[slot];
+        var used = new UsedItem(request.ItemUid, inventory.Kind, request.ItemId);
+        var rename = await store.RenameAsync(characterId, used, request.Text, time.GetUtcNow(), cancellationToken).ConfigureAwait(false);
+        switch (rename.Outcome)
+        {
+            case RenameOutcome.Renamed:
+                break;
+            case RenameOutcome.NameTaken:
+                LogNameTaken(logger, session.Id, characterId);
+                return UseItemResult.NameTaken;
+            default:
+                LogNotUsed(logger, session.Id, request.ItemUid, characterId, rename.Outcome);
+                return UseItemResult.Failed;
+        }
+
+        LogRenamed(logger, session.Id, characterId, request.ItemUid);
+        session.Rename(characterId, request.Text);
+        SendInventories(session, slot, rename.Items, rename.Changed);
+        await ShowLookAsync(session, characterId, cancellationToken).ConfigureAwait(false);
+        return UseItemResult.Used;
     }
 
     private async ValueTask<bool> MoveItemAsync(ClientSession session, PqMoveInventoryItem request, CancellationToken cancellationToken)
@@ -179,13 +254,25 @@ public sealed partial class InventoryHandlers(
     private async ValueTask ShowAsync(ClientSession session, byte slot, uint characterId, IReadOnlyList<StoredItem> items,
         IReadOnlySet<InventoryKind> changed, CancellationToken cancellationToken)
     {
+        SendInventories(session, slot, items, changed);
+        if (changed.Contains(InventoryKind.Equipment))
+        {
+            await ShowLookAsync(session, characterId, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private void SendInventories(ClientSession session, byte slot, IReadOnlyList<StoredItem> items, IReadOnlySet<InventoryKind> changed)
+    {
         foreach (var update in ClientInventory.UpdatesOf(slot, items, changed, clock))
         {
             session.Send(update);
         }
+    }
 
-        if (changed.Contains(InventoryKind.Equipment)
-            && await characters.FindByIdAsync(characterId, cancellationToken).ConfigureAwait(false) is { } character)
+    // Shows everyone who sees the character, in the lobby or a room, the character as it is kept now.
+    private async ValueTask ShowLookAsync(ClientSession session, uint characterId, CancellationToken cancellationToken)
+    {
+        if (await characters.FindByIdAsync(characterId, cancellationToken).ConfigureAwait(false) is { } character)
         {
             rooms.Refresh(session, character);
         }
@@ -210,6 +297,30 @@ public sealed partial class InventoryHandlers(
     [LoggerMessage(Level = LogLevel.Warning,
         Message = "Connection {ConnectionId} named item {ItemUid} of character {CharacterId} where or as what it is not ({Outcome}); refused")]
     private static partial void LogNotAsSeen(ILogger logger, long connectionId, ulong itemUid, uint characterId, ChangeOutcome outcome);
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "Connection {ConnectionId} asked to use an item of inventory {InventoryTypeId} in slot {Slot}, which is not one it holds; refused")]
+    private static partial void LogUseNotHeld(ILogger logger, long connectionId, byte slot, uint inventoryTypeId);
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "Connection {ConnectionId} asked to use item {ItemId}, which the table of the client's items does not say is used; refused")]
+    private static partial void LogNotUsable(ILogger logger, long connectionId, uint itemId);
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "Connection {ConnectionId} asked to rename a character to a name the client's rules refuse; refused")]
+    private static partial void LogNameRefused(ILogger logger, long connectionId);
+
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "Connection {ConnectionId} asked to rename character {CharacterId} to a name it or another character has; refused")]
+    private static partial void LogNameTaken(ILogger logger, long connectionId, uint characterId);
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "Connection {ConnectionId} could not use item {ItemUid} of character {CharacterId} ({Outcome}); refused")]
+    private static partial void LogNotUsed(ILogger logger, long connectionId, ulong itemUid, uint characterId, RenameOutcome outcome);
+
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "Connection {ConnectionId} renamed character {CharacterId} with item {ItemUid}")]
+    private static partial void LogRenamed(ILogger logger, long connectionId, uint characterId, ulong itemUid);
 
     [LoggerMessage(Level = LogLevel.Debug,
         Message = "Connection {ConnectionId}: item {ItemUid} of character {CharacterId} moved from {From} to {To}")]
