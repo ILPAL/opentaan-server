@@ -19,6 +19,9 @@ public sealed partial class PostgresCharacterStore : IInventoryStore
     private const string MoveItemSql =
         "UPDATE character_items SET kind = $3, position = $4 WHERE character_id = $1 AND item_uid = $2";
 
+    private const string MergeItemSql =
+        "UPDATE character_items SET quantity = $3 WHERE character_id = $1 AND item_uid = $2";
+
     private const string InsertItemSql =
         "INSERT INTO character_items (character_id, kind, position, item_id, quantity, expires_at, variant1, variant2, variant3) " +
         "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)";
@@ -27,7 +30,7 @@ public sealed partial class PostgresCharacterStore : IInventoryStore
     private const string RemoveExpiredSql =
         "WITH removed AS (DELETE FROM character_items WHERE character_id = $1 AND expires_at <= $2 " +
         "RETURNING item_uid, kind, position, item_id, quantity, expires_at, variant1, variant2, variant3) " +
-        "SELECT * FROM removed ORDER BY kind, position";
+        "SELECT item_uid, kind, position, item_id, quantity, expires_at, variant1, variant2, variant3 FROM removed ORDER BY kind, position";
 
     public async ValueTask<IReadOnlyList<StoredItem>> ReadItemsAsync(uint characterId, CancellationToken cancellationToken)
     {
@@ -45,10 +48,26 @@ public sealed partial class PostgresCharacterStore : IInventoryStore
             return GrantResult.Refused(GrantOutcome.NoSuchCharacter);
         }
 
+        if (await GiveLockedAsync(connection, transaction, characterId, grants, now, cancellationToken).ConfigureAwait(false) is not { } placement)
+        {
+            return GrantResult.Refused(GrantOutcome.InventoryFull);
+        }
+
+        await using var after = Command(connection, transaction, ItemsSql, [(long)characterId]);
+        var items = await ReadItemsAsync(after, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return new GrantResult(GrantOutcome.Granted, items, placement.Changed);
+    }
+
+    // Gives a character whose row the transaction has locked grants, or nothing when they
+    // do not all fit, and returns where they went.
+    private static async Task<Placement?> GiveLockedAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        uint characterId, IReadOnlyList<ItemGrant> grants, DateTimeOffset now, CancellationToken cancellationToken)
+    {
         await using var owned = Command(connection, transaction, ItemsSql, [(long)characterId]);
         if (InventoryRules.Place(await ReadItemsAsync(owned, cancellationToken).ConfigureAwait(false), grants, now) is not { } placement)
         {
-            return GrantResult.Refused(GrantOutcome.InventoryFull);
+            return null;
         }
 
         // Moved first: every place a move takes was free before the grant, and every new
@@ -59,6 +78,12 @@ public sealed partial class PostgresCharacterStore : IInventoryStore
                 (long)characterId, (long)move.ItemUid, (short)move.To.Kind, (short)move.To.Position).ConfigureAwait(false);
         }
 
+        foreach (var merge in placement.Merged)
+        {
+            await ExecuteAsync(connection, transaction, MergeItemSql, cancellationToken,
+                (long)characterId, (long)merge.ItemUid, (int)merge.Quantity).ConfigureAwait(false);
+        }
+
         foreach (var (place, details) in placement.Added)
         {
             await ExecuteAsync(connection, transaction, InsertItemSql, cancellationToken,
@@ -67,10 +92,7 @@ public sealed partial class PostgresCharacterStore : IInventoryStore
                 (int)details.Variant1, (int)details.Variant2, (int)details.Variant3).ConfigureAwait(false);
         }
 
-        await using var after = Command(connection, transaction, ItemsSql, [(long)characterId]);
-        var items = await ReadItemsAsync(after, cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return new GrantResult(GrantOutcome.Granted, items, placement.Changed);
+        return placement;
     }
 
     public async ValueTask<ExpiryResult> RemoveExpiredAsync(uint characterId, DateTimeOffset now, CancellationToken cancellationToken)

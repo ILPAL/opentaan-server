@@ -17,6 +17,7 @@ using OpenTaan.Protocol.Items;
 using OpenTaan.Protocol.Lobby;
 using OpenTaan.Protocol.Matches;
 using OpenTaan.Protocol.Rooms;
+using OpenTaan.Protocol.Shop;
 using OpenTaan.Tests.GameServer;
 using OpenTaan.Transport;
 
@@ -70,6 +71,9 @@ namespace OpenTaan.Tests.Conformance;
 ///   carry 0, a placeholder of the server they were recorded from; the client draws a
 ///   character's default parts by that gender. So does every new character's, and every
 ///   character's in a room's slots, which the recordings carry the same way.</item>
+///   <item>A purchase this server refuses is answered with the client's message for an
+///   error it does not explain, where the recordings answer every refusal with its message
+///   for an item sold only in a PC room.</item>
 ///   <item>The channel list carries no level range, where the recordings carry one that
 ///   the server they were recorded from never applied: their new characters enter
 ///   channels below its minimum. This server advertises only what it applies.</item>
@@ -495,6 +499,13 @@ public sealed class SessionReplayTests
                         .Select((appearance, position) => appearance with { Gender = catalog.Characters[position].Gender })
                         .ToArray();
                     (answer with { Catalog = new CharacterCatalog(catalog.Characters, appearances) }).Write(adjusted);
+                    break;
+
+                // A refused purchase is answered with the client's message for an error it
+                // does not explain.
+                case var id when id == PrShopBuyItem.RegistryId
+                                 && PrShopBuyItem.TryRead(recorded).Packet is { Status: BuyStatus.PcRoomOnly } refused:
+                    (refused with { Status = BuyStatus.Failed }).Write(adjusted);
                     break;
 
                 case var id when id == PrGetChannelList.RegistryId

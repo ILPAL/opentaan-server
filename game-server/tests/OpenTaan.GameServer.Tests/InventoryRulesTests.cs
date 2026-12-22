@@ -151,6 +151,66 @@ public sealed class InventoryRulesTests
         Assert.Equal(creator, InventoryRules.Look(creator, InventoryRules.Equipment([Owned(42, InventoryKind.Items, 5, 500_001)])));
     }
 
+    [Fact]
+    public void ItemsGivenSeveralAtATimeJoinTheLowestStackOfTheSameItemThatNeverExpires()
+    {
+        StoredItem[] owned =
+        [
+            Owned(41, InventoryKind.Items, 0, 530_002, quantity: 4),
+            Owned(42, InventoryKind.Items, 3, 530_001, quantity: 10),
+            Owned(43, InventoryKind.Items, 1, 530_001, quantity: 3),
+        ];
+
+        var placement = InventoryRules.Place(owned, [Grant(530_001, quantity: 5)], Now)!;
+
+        Assert.Empty(placement.Added);
+        Assert.Empty(placement.Moved);
+        Assert.Equal([new ItemMerge(43, 8)], placement.Merged);
+        Assert.Equal([InventoryKind.Items], placement.Changed);
+    }
+
+    [Fact]
+    public void ItemsGivenTogetherThatStackMakeOneStack()
+    {
+        var placement = InventoryRules.Place([], [Grant(530_001, quantity: 5), Grant(530_001, quantity: 2)], Now)!;
+
+        Assert.Equal([new NewItem(new(InventoryKind.Items, 0), Details(530_001, quantity: 7))], placement.Added);
+        Assert.Empty(placement.Merged);
+    }
+
+    [Fact]
+    public void ItemsThatExpireNeverStackEvenWhenTheyExpireTogether()
+    {
+        var placement = InventoryRules.Place([], [Grant(530_001, quantity: 5, days: 7), Grant(530_001, quantity: 2, days: 7)], Now)!;
+
+        Assert.Equal([5, 2], placement.Added.Select(item => (int)item.Details.Quantity));
+        Assert.Single(placement.Added.Select(item => item.Details.ExpiresAt).Distinct());
+        Assert.Empty(placement.Merged);
+    }
+
+    [Fact]
+    public void AnItemThatDoesNotStackTakesAPositionOfItsOwn()
+    {
+        var stack = Owned(41, InventoryKind.Items, 0, 530_001, quantity: 3);
+        (StoredItem Owned, ItemGrant Grant)[] apart =
+        [
+            (stack, Grant(530_001)),
+            (stack, Grant(530_001, quantity: 5, days: 7)),
+            (stack, Grant(530_001, quantity: 5) with { Variant2 = 9 }),
+            (stack with { Details = stack.Details with { ExpiresAt = Now.AddDays(1) } }, Grant(530_001, quantity: 5)),
+            (stack with { Details = stack.Details with { Quantity = ushort.MaxValue - 4 } }, Grant(530_001, quantity: 5)),
+            (stack with { Place = new(InventoryKind.Equipment, 0) }, Grant(530_001, quantity: 5)),
+        ];
+
+        foreach (var (owned, grant) in apart)
+        {
+            var placement = InventoryRules.Place([owned], [grant], Now)!;
+
+            Assert.Empty(placement.Merged);
+            Assert.Equal(new ItemPlace(InventoryKind.Items, (byte)(owned.Place.Kind == InventoryKind.Items ? 1 : 0)), Assert.Single(placement.Added).Place);
+        }
+    }
+
     private static StoredItem[] FullItemsPage() =>
         [.. Enumerable.Range(0, InventoryCapacity.Of(InventoryKind.Items))
             .Select(position => Owned((ulong)(100 + position), InventoryKind.Items, (byte)position, (uint)(500_100 + position)))];
@@ -161,6 +221,6 @@ public sealed class InventoryRulesTests
     // What a grant of the same item gives, with no expiry.
     private static ItemDetails Details(uint itemId, ushort quantity = 1) => new(itemId, quantity, null, (ushort)(itemId % 9), 2, 3);
 
-    private static StoredItem Owned(ulong uid, InventoryKind kind, byte position, uint itemId) =>
-        new(uid, new ItemPlace(kind, position), Details(itemId));
+    private static StoredItem Owned(ulong uid, InventoryKind kind, byte position, uint itemId, ushort quantity = 1) =>
+        new(uid, new ItemPlace(kind, position), Details(itemId, quantity));
 }

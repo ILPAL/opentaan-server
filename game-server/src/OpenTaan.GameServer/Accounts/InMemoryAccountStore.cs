@@ -51,7 +51,7 @@ public sealed class InMemoryAccountStore(uint startingCash = 0) : IAccountStore
 
         lock (_lock)
         {
-            if (_accounts.Values.FirstOrDefault(account => account.AccountId == accountId) is not { } account)
+            if (Find(accountId) is not { } account)
             {
                 return ValueTask.FromResult<Account?>(null);
             }
@@ -61,6 +61,30 @@ public sealed class InMemoryAccountStore(uint startingCash = 0) : IAccountStore
             return ValueTask.FromResult<Account?>(replaced);
         }
     }
+
+    // The cash of an account, or null when there is no such account.
+    internal uint? CashOf(uint accountId)
+    {
+        lock (_lock)
+        {
+            return Find(accountId)?.Cash;
+        }
+    }
+
+    // Takes amount from an account's cash, which must hold it, and returns what is left.
+    internal uint SpendCash(uint accountId, uint amount)
+    {
+        lock (_lock)
+        {
+            var account = Find(accountId) is { } found && found.Cash >= amount
+                ? found
+                : throw new InvalidOperationException($"Account {accountId} has less cash than {amount}.");
+            _accounts[account.EmailAddress] = account with { Cash = account.Cash - amount };
+            return account.Cash - amount;
+        }
+    }
+
+    private Account? Find(uint accountId) => _accounts.Values.FirstOrDefault(account => account.AccountId == accountId);
 
     private Account Add(string emailAddress, StoredPassword password, Gender gender)
     {

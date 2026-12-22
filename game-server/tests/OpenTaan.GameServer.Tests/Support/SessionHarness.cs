@@ -17,6 +17,7 @@ using OpenTaan.GameServer.Messenger;
 using OpenTaan.GameServer.PlayTime;
 using OpenTaan.GameServer.Rooms;
 using OpenTaan.GameServer.Sessions;
+using OpenTaan.GameServer.Shop;
 using OpenTaan.GameServer.SoulMates;
 using OpenTaan.Transport;
 
@@ -146,6 +147,16 @@ internal static class SessionHarness
         new ItemDropRow(0x0A03, MinQuality: 60, MaxQuality: 100, WeightAtMin: 1, WeightAtMax: 9),
     ]);
 
+    /// <summary>A shop of invented rows, in place of the client's, which the tests never read.</summary>
+    public static ShopCatalog TestShop { get; } = new(
+    [
+        new ShopRow(7001, ShopCurrency.Gold, 1_500, [new ShopRowItem(520_001, 1, Days: 7)]),
+        new ShopRow(7002, ShopCurrency.Gold, 300, [new ShopRowItem(530_001, 5)]),
+        new ShopRow(7003, ShopCurrency.Cash, 900, [new ShopRowItem(520_002, 1, Days: 30)]),
+        new ShopRow(7004, ShopCurrency.LeagueMoney, 200, [new ShopRowItem(520_003, 1)]),
+        new ShopRow(7005, ShopCurrency.Gold, 2_000, [new ShopRowItem(520_004, 1, Days: 7), new ShopRowItem(530_002, 2)]),
+    ]);
+
     /// <summary>What sessions share, with stores and settings a test may choose.</summary>
     public static SessionServices Services(
         bool requireRegistration = true,
@@ -168,9 +179,12 @@ internal static class SessionHarness
         MatchPayouts? payouts = null,
         IFriendStore? friendStore = null,
         ISoulMateStore? soulMateStore = null,
-        Func<IPAddress>? detectAddress = null)
+        Func<IPAddress>? detectAddress = null,
+        ShopCatalog? shop = null)
     {
-        var memoryCharacters = characterStore as InMemoryCharacterStore ?? new InMemoryCharacterStore();
+        store ??= new InMemoryAccountStore();
+        var memoryCharacters = characterStore as InMemoryCharacterStore
+            ?? (store is InMemoryAccountStore memoryAccounts ? new InMemoryCharacterStore(memoryAccounts) : new InMemoryCharacterStore());
         characterStore ??= memoryCharacters;
         friendStore ??= new InMemoryFriendStore(memoryCharacters);
         var friends = new FriendSystem();
@@ -185,7 +199,7 @@ internal static class SessionHarness
         var clock = new ClientClock(time ?? TimeProvider.System);
         var inventoryStore = characterStore as IInventoryStore ?? memoryCharacters;
         var accounts = new AccountHandlers(
-            store ?? new InMemoryAccountStore(),
+            store,
             characterStore,
             Options.Create(new AccountOptions { RequireRegistration = requireRegistration, GameMasters = gameMasters ?? [] }),
             passwords ?? FastPasswords,
@@ -249,6 +263,8 @@ internal static class SessionHarness
             new MatchHandlers(rooms, channels, roomSettings, NullLogger<MatchHandlers>.Instance),
             chat,
             new InventoryHandlers(inventoryStore, characterStore, rooms, clock, time ?? TimeProvider.System, NullLogger<InventoryHandlers>.Instance),
+            new ShopHandlers(shop ?? TestShop, characterStore as IShopStore ?? memoryCharacters, characterStore, rooms, clock,
+                time ?? TimeProvider.System, NullLogger<ShopHandlers>.Instance),
             soulMates,
             mail,
             names,

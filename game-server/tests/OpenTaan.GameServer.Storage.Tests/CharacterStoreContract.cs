@@ -28,8 +28,17 @@ public abstract partial class CharacterStoreContract
     /// <summary>The characters of <paramref name="store"/>, read afresh: through new connections, for a store that has any.</summary>
     protected abstract Task<ICharacterStore> ReopenAsync(ICharacterStore store);
 
-    /// <summary>Makes male accounts with these ids exist, for a store that keeps characters with their accounts.</summary>
+    /// <summary>The cash every account <see cref="GivenAccountsAsync"/> makes starts with.</summary>
+    protected const uint StartingCash = 20_000;
+
+    /// <summary>
+    /// Makes male accounts with these ids exist, each with <see cref="StartingCash"/>, given
+    /// once each and in rising order from 1001, as every test gives them.
+    /// </summary>
     protected abstract Task GivenAccountsAsync(params uint[] accountIds);
+
+    /// <summary>The cash of an account <see cref="GivenAccountsAsync"/> made, as it is kept now.</summary>
+    protected abstract Task<uint> CashOfAsync(uint accountId);
 
     [Fact]
     public async Task CharactersAreNumberedFromTheFirstIdTheReferenceSessionsRecord()

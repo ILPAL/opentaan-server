@@ -9,6 +9,7 @@ using OpenTaan.GameServer.Lobby;
 using OpenTaan.GameServer.Mail;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Rooms;
+using OpenTaan.GameServer.Shop;
 using OpenTaan.GameServer.SoulMates;
 using OpenTaan.Protocol;
 using OpenTaan.Protocol.Accounts;
@@ -23,6 +24,7 @@ using OpenTaan.Protocol.Mail;
 using OpenTaan.Protocol.Matches;
 using OpenTaan.Protocol.Results;
 using OpenTaan.Protocol.Rooms;
+using OpenTaan.Protocol.Shop;
 using OpenTaan.Protocol.SoulMates;
 
 namespace OpenTaan.GameServer.Sessions;
@@ -80,6 +82,7 @@ public sealed partial class PacketDispatcher
         MatchHandlers matches,
         ChatHandlers chat,
         InventoryHandlers inventories,
+        ShopHandlers shop,
         SoulMateSystem soulMates,
         MailSystem mail,
         PacketNames names,
@@ -94,6 +97,7 @@ public sealed partial class PacketDispatcher
         ArgumentNullException.ThrowIfNull(matches);
         ArgumentNullException.ThrowIfNull(chat);
         ArgumentNullException.ThrowIfNull(inventories);
+        ArgumentNullException.ThrowIfNull(shop);
         ArgumentNullException.ThrowIfNull(soulMates);
         ArgumentNullException.ThrowIfNull(mail);
         ArgumentNullException.ThrowIfNull(options);
@@ -126,6 +130,7 @@ public sealed partial class PacketDispatcher
             [PqLobbyLeave.RegistryId] = Route.To<PqLobbyLeave>(PqLobbyLeave.TryRead, lobby.LeaveAsync),
             [PqUpdateExpiredInventory.RegistryId] = Route.To<PqUpdateExpiredInventory>(
                 PqUpdateExpiredInventory.TryRead, inventories.UpdateExpiredInventoryAsync),
+            [PqShopBuyItem.RegistryId] = Route.To<PqShopBuyItem>(PqShopBuyItem.TryRead, shop.BuyAsync),
             [PcChatMsg.RegistryId] = Route.To<PcChatMsg>(PcChatMsg.TryRead, chat.GeneralAsync),
             [PcUploadWebImage.RegistryId] = Route.To<PcUploadWebImage>(PcUploadWebImage.TryRead, lobby.UploadPortraitAsync),
             [PqLobbyViewRoomSimpleInfo.RegistryId] = Route.To<PqLobbyViewRoomSimpleInfo>(PqLobbyViewRoomSimpleInfo.TryRead, rooms.RoomInfoAsync),

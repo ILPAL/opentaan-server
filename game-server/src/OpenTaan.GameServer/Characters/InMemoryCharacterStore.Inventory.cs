@@ -26,21 +26,35 @@ public sealed partial class InMemoryCharacterStore : IInventoryStore
                 return ValueTask.FromResult(GrantResult.Refused(GrantOutcome.NoSuchCharacter));
             }
 
-            var owned = ItemsOf(characterId);
-            if (InventoryRules.Place(owned, grants, now) is not { } placement)
-            {
-                return ValueTask.FromResult(GrantResult.Refused(GrantOutcome.InventoryFull));
-            }
-
-            var moves = placement.Moved.ToDictionary(move => move.ItemUid, move => move.To);
-            List<StoredItem> items =
-            [
-                .. owned.Select(item => moves.TryGetValue(item.ItemUid, out var to) ? item with { Place = to } : item),
-                .. placement.Added.Select(item => new StoredItem(_nextItemUid++, item.Place, item.Details)),
-            ];
-            _items[characterId] = items;
-            return ValueTask.FromResult(new GrantResult(GrantOutcome.Granted, ItemsOf(characterId), placement.Changed));
+            return ValueTask.FromResult(GiveLocked(characterId, grants, now) is { } placement
+                ? new GrantResult(GrantOutcome.Granted, ItemsOf(characterId), placement.Changed)
+                : GrantResult.Refused(GrantOutcome.InventoryFull));
         }
+    }
+
+    // Gives an existing character grants, or nothing when they do not all fit, and returns
+    // where they went.
+    private Placement? GiveLocked(uint characterId, IReadOnlyList<ItemGrant> grants, DateTimeOffset now)
+    {
+        var owned = ItemsOf(characterId);
+        if (InventoryRules.Place(owned, grants, now) is not { } placement)
+        {
+            return null;
+        }
+
+        var moves = placement.Moved.ToDictionary(move => move.ItemUid, move => move.To);
+        var merges = placement.Merged.ToDictionary(merge => merge.ItemUid, merge => merge.Quantity);
+        List<StoredItem> items =
+        [
+            .. owned
+                .Select(item => moves.TryGetValue(item.ItemUid, out var to) ? item with { Place = to } : item)
+                .Select(item => merges.TryGetValue(item.ItemUid, out var quantity)
+                    ? item with { Details = item.Details with { Quantity = quantity } }
+                    : item),
+            .. placement.Added.Select(item => new StoredItem(_nextItemUid++, item.Place, item.Details)),
+        ];
+        _items[characterId] = items;
+        return placement;
     }
 
     public ValueTask<ExpiryResult> RemoveExpiredAsync(uint characterId, DateTimeOffset now, CancellationToken cancellationToken)

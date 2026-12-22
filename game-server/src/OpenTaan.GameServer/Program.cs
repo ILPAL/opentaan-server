@@ -14,6 +14,7 @@ using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Messenger;
 using OpenTaan.GameServer.PlayTime;
 using OpenTaan.GameServer.Rooms;
+using OpenTaan.GameServer.Shop;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.GameServer.SoulMates;
 using OpenTaan.GameServer.Storage;
@@ -118,6 +119,32 @@ if (itemDrops is null)
     return 1;
 }
 
+var shop = ShopCatalog.LoadConfigured(
+    builder.Configuration.GetSection(ShopOptions.Section),
+    builder.Environment.ContentRootPath,
+    out var shopFound,
+    out var shopProblem);
+if (shop is null)
+{
+    Console.Error.WriteLine(shopProblem);
+    return 1;
+}
+
+builder.Services.AddSingleton(provider =>
+{
+    var log = provider.GetRequiredService<ILogger<ShopCatalog>>();
+    if (shopFound is null)
+    {
+        log.LogInformation("The shop sells nothing: {Setting} names no file of its rows", $"{ShopOptions.Section}:{nameof(ShopOptions.CatalogFile)}");
+    }
+    else
+    {
+        log.LogInformation("The shop sells {Count} rows, from {Source}", shop.Count, shopFound);
+    }
+
+    return shop;
+});
+
 builder.Services.AddSingleton(provider =>
 {
     provider.GetRequiredService<ILogger<ItemDrops>>().LogInformation(
@@ -158,6 +185,7 @@ builder.Services.AddSingleton<RoomHandlers>();
 builder.Services.AddSingleton<MatchHandlers>();
 builder.Services.AddSingleton<ChatHandlers>();
 builder.Services.AddSingleton<InventoryHandlers>();
+builder.Services.AddSingleton<ShopHandlers>();
 builder.Services.AddSingleton(Random.Shared);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<ClientClock>();

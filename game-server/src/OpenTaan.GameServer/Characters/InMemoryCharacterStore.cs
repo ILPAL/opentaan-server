@@ -1,3 +1,4 @@
+using OpenTaan.GameServer.Accounts;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.SoulMates;
 using OpenTaan.Protocol.Results;
@@ -21,6 +22,20 @@ public sealed partial class InMemoryCharacterStore : ICharacterStore
     private readonly Lock _lock = new();
     private uint _nextId = FirstCharacterId;
     private InMemorySoulMateStore? _soulMates;
+
+    /// <summary>Characters with no account store: a purchase for cash finds no cash to spend.</summary>
+    public InMemoryCharacterStore()
+    {
+    }
+
+    /// <summary>Characters whose purchases for cash spend the cash of their accounts in <paramref name="accounts"/>.</summary>
+    public InMemoryCharacterStore(InMemoryAccountStore accounts)
+    {
+        AccountStore = accounts ?? throw new ArgumentNullException(nameof(accounts));
+    }
+
+    // Where the cash of the characters' accounts is kept, if anywhere.
+    private InMemoryAccountStore? AccountStore { get; }
 
     // Social rows and the character lookups they depend on share one lock in memory.
     internal Lock SyncRoot => _lock;

@@ -2,6 +2,7 @@ using Npgsql;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Matches;
+using OpenTaan.GameServer.Shop;
 using OpenTaan.GameServer.Storage;
 using OpenTaan.Protocol.Accounts;
 using OpenTaan.Protocol.Characters;
@@ -148,6 +149,50 @@ public sealed class PostgresCharacterStoreTests(PostgresServer server) : Charact
         Assert.Equal([500_002u, 500_001u], (await items.ReadItemsAsync(kimi, Cancel)).Select(item => item.Details.ItemId));
     }
 
+    [Fact]
+    public async Task APurchaseIsRecordedWithWhatItCostAndGaveAndStaysOnRecordOnceItsCharacterIsDeleted()
+    {
+        var store = await NewStoreAsync();
+        await GivenAccountsAsync(1001);
+        var kimi = (await store.CreateAsync(1001, "Kimi", id => NewCharacter(id, 1001, "Kimi"), Cancel)).Character!.CharacterId;
+        var row = new ShopRow(7005, ShopCurrency.Cash, 1_250, [new ShopRowItem(520_004, 1, Days: 7), new ShopRowItem(530_002, 2)]);
+        ItemGrant[] grants = [new(520_004, 1, 7, null, 0, 0, 0), new(530_002, 2, null, null, 0, 0, 0)];
+
+        var bought = await ((IShopStore)store).BuyAsync(kimi, row, grants, new DateTimeOffset(2026, 12, 22, 10, 15, 30, TimeSpan.FromHours(7)), Cancel);
+        Assert.True(await store.DeleteAsync(1001, kimi, Cancel));
+
+        Assert.Equal(PurchaseOutcome.Bought, bought.Outcome);
+        Assert.Equal(
+            $"1001 {kimi} 7005 cash 1250 {StartingCash - 1_250} 2026-12-22 03:15:30",
+            await TextAsync("SELECT concat_ws(' ', account_id, character_id, shop_item_id, currency, price, balance_after, " +
+                "to_char(bought_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')) FROM character_purchases"));
+        Assert.Equal(
+            "0 520004 1 7, 1 530002 2 never",
+            await TextAsync("SELECT string_agg(concat_ws(' ', line, item_id, quantity, coalesce(days::text, 'never')), ', ' ORDER BY line) " +
+                "FROM character_purchase_items"));
+    }
+
+    [Fact]
+    public async Task ARefusedPurchaseIsNotRecorded()
+    {
+        var store = await NewStoreAsync();
+        await GivenAccountsAsync(1001);
+        var kimi = (await store.CreateAsync(1001, "Kimi", id => NewCharacter(id, 1001, "Kimi"), Cancel)).Character!.CharacterId;
+        var shop = (IShopStore)store;
+        var dear = new ShopRow(7001, ShopCurrency.Gold, 1, [new ShopRowItem(520_001, 1)]);
+        var free = new ShopRow(7002, ShopCurrency.Gold, 0, [new ShopRowItem(520_002, 1)]);
+        await ((IInventoryStore)store).GrantAsync(kimi,
+            [.. Enumerable.Range(0, InventoryCapacity.Of(InventoryKind.Items)).Select(index => new ItemGrant((uint)(500_100 + index), 1, null, null, 0, 0, 0))],
+            DateTimeOffset.UnixEpoch, Cancel);
+
+        var tooDear = await shop.BuyAsync(kimi, dear, [new(520_001, 1, null, null, 0, 0, 0)], DateTimeOffset.UnixEpoch, Cancel);
+        var full = await shop.BuyAsync(kimi, free, [new(520_002, 1, null, null, 0, 0, 0)], DateTimeOffset.UnixEpoch, Cancel);
+
+        Assert.Equal((PurchaseOutcome.NotEnoughMoney, PurchaseOutcome.InventoryFull), (tooDear.Outcome, full.Outcome));
+        Assert.Equal(0, await CountAsync("SELECT count(*) FROM character_purchases"));
+        Assert.Equal(0, await CountAsync("SELECT count(*) FROM character_purchase_items"));
+    }
+
     protected override async Task<ICharacterStore> NewStoreAsync()
     {
         _database = await server.NewDatabaseAsync(Cancel);
@@ -162,11 +207,14 @@ public sealed class PostgresCharacterStoreTests(PostgresServer server) : Charact
         foreach (var accountId in accountIds)
         {
             await _database!.ExecuteAsync(
-                "INSERT INTO accounts (account_id, player_id, email, hashed_password, gender) " +
-                $"VALUES ({accountId}, {accountId}, 'player{accountId}@example.test', 'x', 1)",
+                "INSERT INTO accounts (account_id, player_id, email, hashed_password, gender, cash) " +
+                $"VALUES ({accountId}, {accountId}, 'player{accountId}@example.test', 'x', 1, {StartingCash})",
                 Cancel);
         }
     }
+
+    protected override async Task<uint> CashOfAsync(uint accountId) =>
+        checked((uint)await CountAsync($"SELECT cash FROM accounts WHERE account_id = {accountId}"));
 
     public async ValueTask DisposeAsync()
     {

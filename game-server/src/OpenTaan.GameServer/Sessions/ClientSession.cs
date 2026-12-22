@@ -179,6 +179,13 @@ public sealed partial class ClientSession
     }
 
     /// <summary>
+    /// Keeps <paramref name="cash"/> as the cash of the account in <paramref name="accountSlot"/>,
+    /// once the store has it, so the client is told it when it asks.
+    /// </summary>
+    internal void KeepCash(int accountSlot, uint cash) =>
+        Accounts = [.. Accounts.Select((account, slot) => slot == accountSlot ? account with { Cash = cash } : account)];
+
+    /// <summary>
     /// Queues <paramref name="packet"/> to be sent. Never blocks: a queue that is full
     /// means the client has stopped reading, and the connection is closed.
     /// </summary>

@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using OpenTaan.GameServer.Accounts;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Inventories;
+using OpenTaan.GameServer.Shop;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.SoulMates;
 using OpenTaan.GameServer.Storage;
@@ -80,6 +81,10 @@ public sealed class SchemaCheckTests(PostgresServer server)
         Assert.Equal(granted.Items, await characters.ReadItemsAsync(created.Character.CharacterId, Cancel));
         Assert.Equal(new AppearanceSlot(510_001, 4, 5, 6),
             (await characters.FindByIdAsync(created.Character.CharacterId, Cancel))!.Appearance.Slots[1]);
+        var bought = await characters.BuyAsync(created.Character.CharacterId,
+            new ShopRow(7001, ShopCurrency.Cash, 0, [new ShopRowItem(520_001, 1, Days: 7)]),
+            [new ItemGrant(520_001, 1, 7, null, 0, 0, 0)], DateTimeOffset.UnixEpoch, Cancel);
+        Assert.Equal(PurchaseOutcome.Bought, bought.Outcome);
         Assert.True(await characters.DeleteAsync(account.AccountId, created.Character.CharacterId, Cancel));
     }
 

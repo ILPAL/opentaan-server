@@ -1,0 +1,176 @@
+using OpenTaan.GameServer.Characters;
+using OpenTaan.GameServer.Inventories;
+using OpenTaan.GameServer.Rooms;
+using OpenTaan.GameServer.Sessions;
+using OpenTaan.Protocol;
+using OpenTaan.Protocol.Accounts;
+using OpenTaan.Protocol.Characters;
+using OpenTaan.Protocol.Items;
+using OpenTaan.Protocol.Shop;
+
+namespace OpenTaan.GameServer.Shop;
+
+/// <summary>Buying from the shop.</summary>
+/// <remarks>
+/// <para>
+/// The client sends a request for each row in the player's cart and counts the answers,
+/// redrawing its balances once every row is answered. It never takes a price off a balance
+/// itself, so the server charges, and sends each balance it changes as it is now, then each
+/// inventory it changes, then the answer. A request is answered however it goes.
+/// </para>
+/// <para>
+/// A request names the row and the price the client shows for it; what the row sells and
+/// what it costs come from <see cref="ShopCatalog"/>. A price that is not the row's is
+/// refused rather than charged, so no player pays a price it was not shown.
+/// </para>
+/// <para>
+/// The player can ask to wear what it buys, and the client then names the part of the
+/// appearance each item is worn as: one of the 16, or one past them for an item that is not
+/// worn, which goes to the items page. The server has no table of which items are worn as
+/// which part, so it takes the client's.
+/// </para>
+/// </remarks>
+public sealed partial class ShopHandlers(
+    ShopCatalog catalog,
+    IShopStore store,
+    ICharacterStore characters,
+    RoomDirectory rooms,
+    ClientClock clock,
+    TimeProvider time,
+    ILogger<ShopHandlers> logger)
+{
+    /// <summary>Sells the character in the request's slot the row it names, if it can be sold.</summary>
+    public async ValueTask BuyAsync(ClientSession session, PqShopBuyItem request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(request);
+
+        var status = await SellAsync(session, request, cancellationToken).ConfigureAwait(false);
+        session.Send(new PrShopBuyItem(status, request.WearsAfterBuying, request.ShopItemId));
+    }
+
+    private async ValueTask<BuyStatus> SellAsync(ClientSession session, PqShopBuyItem request, CancellationToken cancellationToken)
+    {
+        var slot = request.CharacterSlot;
+        if (slot >= session.SelectedCharacterIds.Count || session.SelectedCharacterIds[slot] != request.CharacterId)
+        {
+            LogNotHeld(logger, session.Id, request.CharacterId, slot);
+            return BuyStatus.Failed;
+        }
+
+        if (catalog.Find(request.ShopItemId) is not { } row)
+        {
+            LogNoSuchRow(logger, session.Id, request.ShopItemId);
+            return BuyStatus.Failed;
+        }
+
+        if (request.Price != row.Price)
+        {
+            LogOtherPrice(logger, session.Id, request.ShopItemId, request.Price, row.Price);
+            return BuyStatus.Failed;
+        }
+
+        var now = time.GetUtcNow();
+        if (row.Items.Any(item => item.Days is { } days && now.AddDays(days) >= InventoryRules.LastExpiry))
+        {
+            LogTooLong(logger, session.Id, request.ShopItemId);
+            return BuyStatus.Failed;
+        }
+
+        if (GrantsOf(slot, request, row) is not { } grants)
+        {
+            LogNotItsInventory(logger, session.Id, request.ShopItemId, slot);
+            return BuyStatus.Failed;
+        }
+
+        var purchase = await store.BuyAsync(request.CharacterId, row, grants, now, cancellationToken).ConfigureAwait(false);
+        switch (purchase.Outcome)
+        {
+            case PurchaseOutcome.Bought:
+                break;
+            case PurchaseOutcome.NotEnoughMoney:
+                // The client's message for gold names league money when the row is paid in it.
+                return row.Currency == ShopCurrency.Cash ? BuyStatus.NotEnoughCash : BuyStatus.NotEnoughGold;
+            case PurchaseOutcome.InventoryFull:
+                return BuyStatus.InventoryFull;
+            default:
+                return BuyStatus.Failed;
+        }
+
+        LogBought(logger, session.Id, request.CharacterId, row.ShopItemId, row.Price, row.Currency);
+        IPacket balance = row.Currency switch
+        {
+            ShopCurrency.Gold => PcUpdateMoney.GoldOf(slot, purchase.Balance),
+            ShopCurrency.LeagueMoney => new PcUpdateMoney(slot, MoneyKind.LeagueMoney, purchase.Balance, LimitShown: 0, ShowsLimit: false),
+            _ => KeptCash(session, slot, purchase.Balance),
+        };
+        session.Send(balance);
+        foreach (var kind in new[] { InventoryKind.Equipment, InventoryKind.Items }.Where(purchase.Changed.Contains))
+        {
+            session.Send(new PcUpdateInventory(slot, ClientInventory.Of(slot, kind, purchase.Items, clock)));
+        }
+
+        if (purchase.Changed.Contains(InventoryKind.Equipment)
+            && await characters.FindByIdAsync(request.CharacterId, cancellationToken).ConfigureAwait(false) is { } character)
+        {
+            rooms.Refresh(session, character);
+        }
+
+        return BuyStatus.Bought;
+    }
+
+    // Where each of the row's items goes, or null when the request names an inventory that
+    // is not this character's. An item is worn only when the player asked to wear what it
+    // buys and the client names a part of the appearance for it in the equipment.
+    private static ItemGrant[]? GrantsOf(byte slot, PqShopBuyItem request, ShopRow row)
+    {
+        var equipment = InventoryTypeIds.Of(slot, InventoryKind.Equipment);
+        var items = InventoryTypeIds.Of(slot, InventoryKind.Items);
+        var grants = new ItemGrant[row.Items.Count];
+        for (var line = 0; line < row.Items.Count; line++)
+        {
+            var target = line == 0 ? request.FirstItem : request.SecondItem;
+            if (target.ItemInventoryTypeId != items || (target.InventoryTypeId != equipment && target.InventoryTypeId != items))
+            {
+                return null;
+            }
+
+            var worn = request.WearsAfterBuying && target.InventoryTypeId == equipment && target.PartPosition < AppearanceSlot.Count;
+            var item = row.Items[line];
+            grants[line] = new ItemGrant(item.ItemId, item.Quantity, item.Days, worn ? target.PartPosition : null,
+                target.Variant1, target.Variant2, target.Variant3);
+        }
+
+        return grants;
+    }
+
+    private static PcUpdateCash KeptCash(ClientSession session, byte slot, uint cash)
+    {
+        session.KeepCash(slot, cash);
+        return new PcUpdateCash(cash, slot);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "Connection {ConnectionId} asked to buy for character {CharacterId} in slot {Slot}, which it does not play there; refused")]
+    private static partial void LogNotHeld(ILogger logger, long connectionId, uint characterId, byte slot);
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "Connection {ConnectionId} asked to buy shop row {ShopItemId}, which the shop does not sell; refused")]
+    private static partial void LogNoSuchRow(ILogger logger, long connectionId, uint shopItemId);
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "Connection {ConnectionId} was shown {Shown} for shop row {ShopItemId}, which costs {Price}; refused")]
+    private static partial void LogOtherPrice(ILogger logger, long connectionId, uint shopItemId, uint shown, uint price);
+
+    [LoggerMessage(Level = LogLevel.Error,
+        Message = "Connection {ConnectionId} asked to buy shop row {ShopItemId}, whose items last past any day the client can show; refused")]
+    private static partial void LogTooLong(ILogger logger, long connectionId, uint shopItemId);
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "Connection {ConnectionId} asked for shop row {ShopItemId} to go to an inventory not of the character in slot {Slot}; refused")]
+    private static partial void LogNotItsInventory(ILogger logger, long connectionId, uint shopItemId, byte slot);
+
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "Connection {ConnectionId}: character {CharacterId} bought shop row {ShopItemId} for {Price} {Currency}")]
+    private static partial void LogBought(ILogger logger, long connectionId, uint characterId, uint shopItemId, uint price, ShopCurrency currency);
+}

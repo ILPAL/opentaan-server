@@ -15,8 +15,15 @@ internal static class InventoryRules
     /// <summary>
     /// Where <paramref name="grants"/> go among <paramref name="owned"/>, in the order given, or
     /// null if they do not all fit. An item worn as a part takes it, and the item there moves
-    /// to the lowest free position of the items page; any other item takes that position.
+    /// to the lowest free position of the items page. Any other item joins a stack of the
+    /// same item on the items page, if it stacks, or takes that position.
     /// </summary>
+    /// <remarks>
+    /// An item stacks when more than one of it is given at once and it never expires: it
+    /// then joins the stack lowest on the page that has the same item, the same variants,
+    /// no expiry and room for it in 16 bits. The server has no table of the items the
+    /// client stacks, and an item given one at a time, such as one to wear, is kept alone.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">A grant is of no item, of none of it, or one no inventory can hold.</exception>
     internal static Placement? Place(IReadOnlyList<StoredItem> owned, IReadOnlyList<ItemGrant> grants, DateTimeOffset now)
     {
@@ -44,6 +51,14 @@ internal static class InventoryRules
                     items[worn] = items[worn] with { Place = free };
                 }
             }
+            else if (StackFor(items, details) is { } stack)
+            {
+                items[stack] = items[stack] with
+                {
+                    Details = items[stack].Details with { Quantity = (ushort)(items[stack].Details.Quantity + details.Quantity) },
+                };
+                continue;
+            }
             else if (FreeItemsPosition(items) is { } free)
             {
                 place = free;
@@ -56,14 +71,17 @@ internal static class InventoryRules
             items.Add((null, place, details));
         }
 
-        var was = owned.ToDictionary(item => item.ItemUid, item => item.Place);
+        var was = owned.ToDictionary(item => item.ItemUid);
         NewItem[] added = [.. items.Where(item => item.Uid is null).Select(item => new NewItem(item.Place, item.Details))];
-        ItemMove[] moved = [.. items.Where(item => item.Uid is { } uid && was[uid] != item.Place)
+        ItemMove[] moved = [.. items.Where(item => item.Uid is { } uid && was[uid].Place != item.Place)
             .Select(item => new ItemMove(item.Uid!.Value, item.Place))];
+        ItemMerge[] merged = [.. items.Where(item => item.Uid is { } uid && was[uid].Details.Quantity != item.Details.Quantity)
+            .Select(item => new ItemMerge(item.Uid!.Value, item.Details.Quantity))];
         var changed = added.Select(item => item.Place.Kind)
-            .Concat(moved.SelectMany(move => new[] { was[move.ItemUid].Kind, move.To.Kind }))
+            .Concat(moved.SelectMany(move => new[] { was[move.ItemUid].Place.Kind, move.To.Kind }))
+            .Concat(merged.Select(merge => was[merge.ItemUid].Place.Kind))
             .ToHashSet();
-        return new Placement(added, moved, changed);
+        return new Placement(added, moved, merged, changed);
     }
 
     /// <summary>Whether <paramref name="item"/> has expired by <paramref name="now"/>: it expires at the moment its expiry names.</summary>
@@ -123,6 +141,25 @@ internal static class InventoryRules
             : new ItemDetails(grant.ItemId, grant.Quantity, expiresAt, grant.Variant1, grant.Variant2, grant.Variant3);
     }
 
+    // The stack lowest on the items page that an item given with these details joins, if
+    // it stacks at all.
+    private static int? StackFor(List<(ulong? Uid, ItemPlace Place, ItemDetails Details)> items, ItemDetails details)
+    {
+        if (details.Quantity <= 1 || details.ExpiresAt is not null)
+        {
+            return null;
+        }
+
+        var stacks = items
+            .Select((item, index) => (item, index))
+            .Where(entry => entry.item.Place.Kind == InventoryKind.Items
+                && entry.item.Details with { Quantity = details.Quantity } == details
+                && entry.item.Details.Quantity + details.Quantity <= ushort.MaxValue)
+            .OrderBy(entry => entry.item.Place.Position)
+            .Select(entry => (int?)entry.index);
+        return stacks.FirstOrDefault();
+    }
+
     private static ItemPlace? FreeItemsPosition(List<(ulong? Uid, ItemPlace Place, ItemDetails Details)> items)
     {
         var taken = items.Where(item => item.Place.Kind == InventoryKind.Items).Select(item => item.Place.Position).ToHashSet();
@@ -138,14 +175,22 @@ internal static class InventoryRules
     }
 }
 
-/// <summary>Where a grant's items go, and which items already owned move to make room.</summary>
+/// <summary>Where a grant's items go: the new items, the items already owned that move to make room, and the stacks they join.</summary>
 /// <param name="Added">The new items, each with its place.</param>
 /// <param name="Moved">The items already owned that move, each to its new place.</param>
+/// <param name="Merged">The stacks already owned that items join, each with its new quantity.</param>
 /// <param name="Changed">The inventories that change.</param>
-internal sealed record Placement(IReadOnlyList<NewItem> Added, IReadOnlyList<ItemMove> Moved, IReadOnlySet<InventoryKind> Changed);
+internal sealed record Placement(
+    IReadOnlyList<NewItem> Added,
+    IReadOnlyList<ItemMove> Moved,
+    IReadOnlyList<ItemMerge> Merged,
+    IReadOnlySet<InventoryKind> Changed);
 
 /// <summary>An item to add, where it goes.</summary>
 internal readonly record struct NewItem(ItemPlace Place, ItemDetails Details);
 
 /// <summary>An item already owned, and where it moves to.</summary>
 internal readonly record struct ItemMove(ulong ItemUid, ItemPlace To);
+
+/// <summary>A stack already owned, and how many it holds once items join it.</summary>
+internal readonly record struct ItemMerge(ulong ItemUid, ushort Quantity);
