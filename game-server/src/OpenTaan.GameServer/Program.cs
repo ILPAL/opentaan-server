@@ -119,32 +119,6 @@ if (itemDrops is null)
     return 1;
 }
 
-var shop = ShopCatalog.LoadConfigured(
-    builder.Configuration.GetSection(ShopOptions.Section),
-    builder.Environment.ContentRootPath,
-    out var shopFound,
-    out var shopProblem);
-if (shop is null)
-{
-    Console.Error.WriteLine(shopProblem);
-    return 1;
-}
-
-builder.Services.AddSingleton(provider =>
-{
-    var log = provider.GetRequiredService<ILogger<ShopCatalog>>();
-    if (shopFound is null)
-    {
-        log.LogInformation("The shop sells nothing: {Setting} names no file of its rows", $"{ShopOptions.Section}:{nameof(ShopOptions.CatalogFile)}");
-    }
-    else
-    {
-        log.LogInformation("The shop sells {Count} rows, from {Source}", shop.Count, shopFound);
-    }
-
-    return shop;
-});
-
 var itemTable = ItemTable.LoadConfigured(
     builder.Configuration.GetSection(ItemOptions.Section),
     builder.Environment.ContentRootPath,
@@ -170,6 +144,39 @@ builder.Services.AddSingleton(provider =>
     }
 
     return itemTable;
+});
+
+var shop = ShopCatalog.LoadConfigured(
+    builder.Configuration.GetSection(ShopOptions.Section),
+    builder.Environment.ContentRootPath,
+    itemTable,
+    out var shopFound,
+    out var shopProblem);
+if (shop is null)
+{
+    Console.Error.WriteLine(shopProblem);
+    return 1;
+}
+
+builder.Services.AddSingleton(provider =>
+{
+    var log = provider.GetRequiredService<ILogger<ShopCatalog>>();
+    if (shopFound is null)
+    {
+        log.LogInformation("The shop sells nothing: {Setting} names no file of its rows", $"{ShopOptions.Section}:{nameof(ShopOptions.CatalogFile)}");
+    }
+    else if (shop.WaitingForBingo == 0)
+    {
+        log.LogInformation("The shop sells {Count} rows, from {Source}", shop.Count, shopFound);
+    }
+    else
+    {
+        log.LogInformation(
+            "The shop sells {Count} rows, from {Source}, and not the {Waiting} that give bingo materials, which wait for bingo cards",
+            shop.Count, shopFound, shop.WaitingForBingo);
+    }
+
+    return shop;
 });
 
 builder.Services.AddSingleton(provider =>

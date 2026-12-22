@@ -1,5 +1,6 @@
 using Npgsql;
 using OpenTaan.GameServer.Characters;
+using OpenTaan.GameServer.DataSub;
 using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Shop;

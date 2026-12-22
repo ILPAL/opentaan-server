@@ -23,7 +23,8 @@ namespace OpenTaan.GameServer.DataSub;
 /// <param name="drops">The rows, in order.</param>
 public sealed class ItemDropTable(IReadOnlyList<GameItemDef> items, IReadOnlyList<ItemDropRow> drops)
 {
-    private const string NotThisTable = "it does not hold the client's item drop table: its first record is not one of the table's item definitions";
+    /// <summary>The table, as a refusal names it.</summary>
+    internal const string Name = "the client's item drop table";
 
     /// <summary>The item definitions, in order.</summary>
     public IReadOnlyList<GameItemDef> Items { get; } = items ?? throw new ArgumentNullException(nameof(items));
@@ -40,7 +41,7 @@ public sealed class ItemDropTable(IReadOnlyList<GameItemDef> items, IReadOnlyLis
         table = new ItemDropTable([], []);
         if (!Holds(records))
         {
-            return NotThisTable;
+            return ClientTables.NotHeld(Name, records);
         }
 
         var reader = new PacketReader(records);
@@ -51,7 +52,7 @@ public sealed class ItemDropTable(IReadOnlyList<GameItemDef> items, IReadOnlyLis
             : PacketError.None;
         if (error != PacketError.None)
         {
-            return $"its records cannot be read as the client's item drop table: {RecordObject.Describe(error, records.Length - reader.Remaining)}";
+            return $"its records cannot be read as {Name}: {RecordObject.Describe(error, records.Length - reader.Remaining)}";
         }
 
         table = new ItemDropTable(items, drops);
@@ -89,7 +90,7 @@ public sealed class ItemDropTable(IReadOnlyList<GameItemDef> items, IReadOnlyLis
             case ClientDataFormat.Json:
                 return ItemDropTableJson.TryRead(file, out drops);
             default:
-                return "it is not the client's own file, nor XML, nor JSON";
+                return ClientDataFile.InNoFormat;
         }
 
         drops = table.Drops;
@@ -107,7 +108,7 @@ public sealed class ItemDropTable(IReadOnlyList<GameItemDef> items, IReadOnlyLis
     }
 
     // The count, then either no definitions or a first one of the right class after its key.
-    private static bool Holds(ReadOnlySpan<byte> records)
+    internal static bool Holds(ReadOnlySpan<byte> records)
     {
         const int FirstHeader = sizeof(uint) + sizeof(ushort);
         return (records.Length >= sizeof(uint) && BinaryPrimitives.ReadUInt32LittleEndian(records) == 0)

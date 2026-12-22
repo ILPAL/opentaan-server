@@ -1,5 +1,5 @@
-using System.Text.Json;
-using System.Text.Json.Serialization;
+using OpenTaan.GameServer.DataSub;
+using OpenTaan.GameServer.Inventories;
 
 namespace OpenTaan.GameServer.Shop;
 
@@ -9,73 +9,55 @@ public sealed class ShopOptions
     public const string Section = "Shop";
 
     /// <summary>
-    /// The JSON file of the shop's rows, kept beside the server: the rows of the client's
-    /// own shop, which a request names but does not describe. A relative path is looked for
-    /// from the server's folder up. Unset, the shop sells nothing. See <see cref="ShopCatalog"/>.
+    /// The client's shop table, kept beside the server: its own file, its XML or the JSON of
+    /// its rows, told apart by their content. The rows are the client's own, which a request
+    /// names but does not describe. A relative path is looked for from the server's folder
+    /// up. Unset, the shop sells nothing. See <see cref="ShopCatalog"/>.
     /// </summary>
     public string? CatalogFile { get; set; }
 }
 
-/// <summary>What a row of the shop is paid in.</summary>
-[JsonConverter(typeof(JsonStringEnumConverter<ShopCurrency>))]
-public enum ShopCurrency
-{
-    /// <summary>The character's gold.</summary>
-    Gold,
-
-    /// <summary>The account's cash.</summary>
-    Cash,
-
-    /// <summary>The character's league money.</summary>
-    LeagueMoney,
-}
-
-/// <summary>One item a row of the shop sells.</summary>
-/// <param name="ItemId">What it is; never 0.</param>
-/// <param name="Quantity">How many; at least 1.</param>
-/// <param name="Days">The days it lasts from when it is bought, at least 1, or null if it never expires.</param>
-public sealed record ShopRowItem(uint ItemId, ushort Quantity, ushort? Days = null);
-
-/// <summary>One row of the shop: what it sells, for how much, in which currency.</summary>
-/// <param name="ShopItemId">The id the client names the row by; never 0.</param>
-/// <param name="Currency">What it is paid in.</param>
-/// <param name="Price">What it costs.</param>
-/// <param name="Items">What it sells: one item or two, as the client's rows do.</param>
-public sealed record ShopRow(uint ShopItemId, ShopCurrency Currency, uint Price, IReadOnlyList<ShopRowItem> Items);
-
 /// <summary>The rows the shop sells, as the client has them in its own game data.</summary>
 /// <remarks>
+/// <para>
 /// A request to buy names a row and the price the client shows for it, never what the
 /// row sells, so the server must have the same rows. They come from a file whoever runs
 /// the server keeps beside it, named by <see cref="ShopOptions.CatalogFile"/>; without one
 /// the shop is closed and sells nothing.
+/// </para>
+/// <para>
+/// A bingo material goes in the bingo inventory, and this server keeps no bingo cards yet,
+/// so the shop does not sell a row that gives one. It knows which items are bingo materials
+/// from the client's items, when it has them.
+/// </para>
 /// </remarks>
 public sealed class ShopCatalog
 {
     // The client fills two items in a row, the second of them optional.
     private const int MostItems = 2;
 
-    private static readonly JsonSerializerOptions Json = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        RespectRequiredConstructorParameters = true,
-        RespectNullableAnnotations = true,
-        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-    };
-
     private readonly Dictionary<uint, ShopRow> _rows;
 
-    /// <summary>A shop selling <paramref name="rows"/>.</summary>
+    /// <summary>A shop selling <paramref name="rows"/>, knowing no item.</summary>
     /// <exception cref="ArgumentException">There are no rows, two share an id, or one sells nothing a character could be given.</exception>
     public ShopCatalog(IReadOnlyList<ShopRow> rows)
+        : this(rows, ItemTable.None)
+    {
+    }
+
+    /// <summary>A shop selling <paramref name="rows"/>, but none that gives an item <paramref name="items"/> say is a bingo material.</summary>
+    /// <exception cref="ArgumentException">There are no rows, two share an id, or one sells nothing a character could be given.</exception>
+    public ShopCatalog(IReadOnlyList<ShopRow> rows, ItemTable items)
     {
         ArgumentNullException.ThrowIfNull(rows);
+        ArgumentNullException.ThrowIfNull(items);
         if (rows.Count == 0)
         {
             throw new ArgumentException("A shop must sell at least one row.", nameof(rows));
         }
 
         _rows = [];
+        var ids = new HashSet<uint>();
         foreach (var row in rows)
         {
             if (Problem(row) is { } problem)
@@ -83,9 +65,18 @@ public sealed class ShopCatalog
                 throw new ArgumentException($"Row {row.ShopItemId} cannot be sold: {problem}.", nameof(rows));
             }
 
-            if (!_rows.TryAdd(row.ShopItemId, row))
+            if (!ids.Add(row.ShopItemId))
             {
                 throw new ArgumentException($"Two rows have the id {row.ShopItemId}.", nameof(rows));
+            }
+
+            if (row.Items.Any(item => items.Find(item.ItemId)?.Type == ItemType.BingoMaterial))
+            {
+                WaitingForBingo++;
+            }
+            else
+            {
+                _rows.Add(row.ShopItemId, row);
             }
         }
     }
@@ -101,22 +92,27 @@ public sealed class ShopCatalog
     /// <summary>The rows it sells.</summary>
     public int Count => _rows.Count;
 
+    /// <summary>The rows it was given that it does not sell, as they give a bingo material.</summary>
+    public int WaitingForBingo { get; }
+
     /// <summary>The row with <paramref name="shopItemId"/>, or null when the shop sells none.</summary>
     public ShopRow? Find(uint shopItemId) => _rows.GetValueOrDefault(shopItemId);
 
     /// <summary>
     /// The configured shop: the rows of the file <paramref name="shop"/> names, found as
-    /// <see cref="LocalFiles.Locate"/> finds a file from <paramref name="contentRoot"/>, or
-    /// <see cref="Closed"/> when it names none.
+    /// <see cref="LocalFiles.Locate"/> finds a file from <paramref name="contentRoot"/>, in
+    /// any <see cref="ClientDataFormat"/>, or <see cref="Closed"/> when it names none.
     /// </summary>
     /// <param name="shop">The shop's settings.</param>
     /// <param name="contentRoot">Where a relative file is looked for first.</param>
+    /// <param name="items">The client's items, which say which items are bingo materials.</param>
     /// <param name="found">Where the file was found, once it is.</param>
     /// <param name="problem">Why the named file cannot be used, for the message the server refuses to start with.</param>
     /// <returns>The shop, or null when the named file cannot be used.</returns>
-    public static ShopCatalog? LoadConfigured(IConfigurationSection shop, string contentRoot, out string? found, out string? problem)
+    public static ShopCatalog? LoadConfigured(IConfigurationSection shop, string contentRoot, ItemTable items, out string? found, out string? problem)
     {
         ArgumentNullException.ThrowIfNull(shop);
+        ArgumentNullException.ThrowIfNull(items);
         const string Setting = $"{ShopOptions.Section}:{nameof(ShopOptions.CatalogFile)}";
 
         found = null;
@@ -134,17 +130,23 @@ public sealed class ShopCatalog
             return null;
         }
 
-        try
+        IReadOnlyList<ShopRow> rows = [];
+        var refusal = ClientDataFile.TryRead(found, out var bytes) ?? ShopTable.TryReadRows(bytes, out rows);
+        ShopCatalog? catalog = null;
+        if (refusal is null)
         {
-            var table = JsonSerializer.Deserialize<ShopTable>(File.ReadAllBytes(found), Json)
-                ?? throw new JsonException("The file holds null.");
-            return new ShopCatalog(table.Rows);
+            try
+            {
+                catalog = new ShopCatalog(rows, items);
+            }
+            catch (ArgumentException exception)
+            {
+                refusal = exception.Message;
+            }
         }
-        catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            problem = $"The shop's rows in {found} cannot be used: {exception.Message}";
-            return null;
-        }
+
+        problem = refusal is null ? null : $"The shop's rows in {found} cannot be used: {refusal}";
+        return catalog;
     }
 
     private static string? Problem(ShopRow row) => row switch
@@ -157,7 +159,4 @@ public sealed class ShopCatalog
         _ when !Enum.IsDefined(row.Currency) => "it is paid in no currency the client has",
         _ => null,
     };
-
-    // The file: the rows under "rows".
-    private sealed record ShopTable(IReadOnlyList<ShopRow> Rows);
 }

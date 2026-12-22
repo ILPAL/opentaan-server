@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using OpenTaan.GameServer.Accounts;
 using OpenTaan.GameServer.Characters;
+using OpenTaan.GameServer.DataSub;
 using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Shop;
 using OpenTaan.GameServer.Matches;

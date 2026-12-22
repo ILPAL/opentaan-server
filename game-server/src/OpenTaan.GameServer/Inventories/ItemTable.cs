@@ -25,6 +25,12 @@ public sealed class ItemOptions
 /// <remarks>Only the kinds the server acts on are named; the rest stay numbers.</remarks>
 public enum ItemType : ushort
 {
+    /// <summary>
+    /// A material that fills the cells of a bingo card, kept in the bingo inventory. This
+    /// server keeps no bingo cards yet, so its shop sells no row that gives one.
+    /// </summary>
+    BingoMaterial = 28,
+
     /// <summary>Renames its owner's character: the client asks for the new name when the player uses it.</summary>
     Rename = 40,
 }

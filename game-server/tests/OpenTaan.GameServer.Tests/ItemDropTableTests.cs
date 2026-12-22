@@ -87,7 +87,7 @@ public sealed class ItemDropTableTests
 
         var problem = ItemDropTable.TryRead(records, out var table);
 
-        Assert.Equal("it does not hold the client's item drop table: its first record is not one of the table's item definitions", problem);
+        Assert.Equal("it does not hold the client's item drop table, nor another table this server reads: its first record starts none of them", problem);
         Assert.Empty(table.Items);
     }
 
@@ -117,9 +117,9 @@ public sealed class ItemDropTableTests
     }
 
     [Theory]
-    [InlineData(20, "the count or length at byte 4 is larger than the rest of them could hold")]
-    [InlineData(46, "they end at byte 44, before their last record does")]
-    [InlineData(50, "they end at byte 48, before their last record does")]
+    [InlineData(20, "the count or length that ends at byte 4 is larger than the rest of them could hold")]
+    [InlineData(46, "the field at byte 44 runs past their end")]
+    [InlineData(50, "the field at byte 48 runs past their end")]
     public void RecordsThatEndEarlyAreRefused(int length, string expected)
     {
         var records = OneOfEach.AsSpan(0, length).ToArray();

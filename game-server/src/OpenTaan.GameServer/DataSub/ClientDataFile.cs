@@ -23,6 +23,9 @@ public static class ClientDataFile
     /// <summary>The most bytes a file may have, and the most its records may have once taken out of the client's own file.</summary>
     public const int MaximumSize = 16 << 20;
 
+    /// <summary>The refusal of a file in none of the forms.</summary>
+    internal const string InNoFormat = "it is not the client's own file, nor XML, nor JSON";
+
     /// <summary>The form of <paramref name="file"/>, or null when it is in none of them.</summary>
     /// <remarks>
     /// The client's own file starts with the size of the rest of it; XML and JSON with

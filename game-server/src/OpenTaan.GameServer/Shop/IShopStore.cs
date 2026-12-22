@@ -1,3 +1,4 @@
+using OpenTaan.GameServer.DataSub;
 using OpenTaan.GameServer.Inventories;
 
 namespace OpenTaan.GameServer.Shop;

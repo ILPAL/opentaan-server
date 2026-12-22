@@ -178,13 +178,12 @@ public sealed class ItemDropsTests : IDisposable
     [Fact]
     public void TheClientsOwnFileOfAnotherTableIsRefusedSayingSo()
     {
-        // Its first record files under a 32-bit key, as other tables of the client do.
-        byte[] records = [.. Encoded.UInt32(1), .. Encoded.UInt32(2561), .. Encoded.UInt16(0x47AA), .. Encoded.UInt32(0x12345678), .. Encoded.UInt16(0)];
+        var shop = new ShopTable([new KeyedPlace<StockDef>(101, new ObjectPlace<StockDef>(0, new StockDef(101, 10, "Rose", string.Empty, string.Empty, 1, 0, [])))], []);
         var path = Path.Combine(_root.FullName, "item-drops");
-        File.WriteAllBytes(path, OriginalFile.Write(records, default));
+        File.WriteAllBytes(path, OriginalFile.Write(shop.ToRecords(), default));
 
         Assert.Null(ItemDrops.Load("item-drops", _root.FullName, out _, out var problem));
-        Assert.Equal($"The item drop table in {path} cannot be used: it does not hold the client's item drop table: its first record is not one of the table's item definitions", problem);
+        Assert.Equal($"The item drop table in {path} cannot be used: it holds the client's shop table, not the client's item drop table", problem);
     }
 
     public void Dispose() => _root.Delete(recursive: true);

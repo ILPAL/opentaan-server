@@ -1,7 +1,7 @@
 # Client data
 
 This folder can hold a local item drop table for a server that sets
-`Matches:ItemDropsFile`, the rows of the shop for a server that sets
+`Matches:ItemDropsFile`, the client's shop table for a server that sets
 `Shop:CatalogFile`, and the client's items for a server that sets
 `Items:DefinitionsFile`. The default item pool comes from `Matches:ItemBoxItemIds` in
 `appsettings.json`; with no shop file, the shop sells nothing; with no items file, no
@@ -15,7 +15,7 @@ server's container.
 | File | Used for | Setting |
 |---|---|---|
 | The item drop table | Optional override for server-drawn ghost box catches and bonuses in team matches | `Matches:ItemDropsFile` |
-| `shop.json` | The rows of the shop, which the client's buy requests name | `Shop:CatalogFile` |
+| The shop table | The rows of the shop, which the client's buy requests name | `Shop:CatalogFile` |
 | `items.json` | What kind of item each of the client's items is, for the items players use | `Items:DefinitionsFile` |
 
 ## The item drop table
@@ -66,11 +66,33 @@ number is decimal, or hexadecimal after `0x`.
 
 These examples use invented item IDs for testing.
 
-## `shop.json`
+## The shop table
 
-Set `Shop:CatalogFile` to `client-data/shop.json` to open the shop. The rows must be
-the client's own: a buy request names only a row and the price the client shows for
-it, so the server sells what the row says and refuses a request whose price differs.
+Set `Shop:CatalogFile` to a local copy of the client's shop table, such as
+`client-data/shop.json`, to open the shop. The server reads the table in any of three
+forms and tells them apart by their content, whatever the file is called:
+
+- the client's own file of the table, copied as it is from the client's data;
+- its XML, which keeps every field of every record, and converts back to the client's
+  own file;
+- the JSON of the rows the server sells, which holds only what the server uses.
+
+A file in none of them, or the client's own file of another table, stops the server
+at start with a line that says so. The rows must be the client's own: a buy request
+names only a row and the price the client shows for it, so the server sells what the
+row says and refuses a request whose price differs.
+
+The client's table holds stocks, each a thing the shop shows, and their rows, each a
+way to buy one. From the client's own file or its XML, the server sells every row of a
+stock the shop lists that gives an item and sells no bingo card. An item that lasts
+some days and has a quantity of 0 gives one, as the client shows such an item by its
+days alone. A row the shop lists nowhere is not sold.
+
+A row that gives a bingo material is not sold in any form, as the server keeps no bingo
+cards yet. The server knows those items from `Items:DefinitionsFile`; without it, it
+cannot tell them, and sells such rows like any other.
+
+The JSON lists the rows under `rows`:
 
 ```json
 {
@@ -86,7 +108,34 @@ a `price`, and one or two `items`. An item has an `itemId`, a `quantity` from 1 
 65535 and, if it lasts a number of days from its purchase, `days`; without it, the item
 never expires. Gold and league money are the character's, cash is the account's.
 
-This example uses invented IDs for testing.
+The XML holds the stocks the shop lists, each with its rows, and then every row by its
+id, in the client's order, each field an attribute:
+
+```xml
+<ShopTable compressed="true" scrambleKey="0x0BADF00D">
+  <Stocks>
+    <Stock id="7000" field18="10" field1C="Rose" field20="rose" field24="A red rose" field28="1" field2A="0">
+      <Row id="7001" firstItemId="520001" firstQuantity="1" firstDays="7" secondItemId="0" secondQuantity="0" secondDays="0" bingoCardId="0" field24="0" currency="0" price="1500" field30="0" field34="" field38="1" />
+    </Stock>
+  </Stocks>
+  <Rows>
+    <RowRef id="7001" />
+    <Row id="7003" stock="7000" firstItemId="520003" firstQuantity="1" firstDays="0" secondItemId="0" secondQuantity="0" secondDays="0" bingoCardId="0" field24="0" currency="1" price="200" field30="0" field34="" field38="0" />
+  </Rows>
+</ShopTable>
+```
+
+The root says how the client's own file wraps the records. A `Row` in a `Stock` is a
+row of that stock; one anywhere else names its stock by its id in `stock`, or holds the
+`Stock` where the client's file writes it first. A `RowRef` or a `StockRef` names a row
+or a stock written before it, by its `id`. A row's `currency` is 0 for gold, 1 for cash
+and 2 for league money, and an item of id 0 is none. A field named by an offset, such
+as `field18`, is one whose order and width are known but not its meaning. A `key` and
+an `objectKey` are written only where they differ from what the client's table gives
+them: the object's `id`, and its place among the objects written, from 0. A number is
+decimal, or hexadecimal after `0x`.
+
+These examples use invented IDs for testing.
 
 ## `items.json`
 
@@ -104,8 +153,9 @@ using it does depends on the kind of item the client's game data says it is.
 ```
 
 Each item has a unique `itemId` and the `type` the client's game data gives it. The
-server acts on one type: `40`, an item that renames its owner's character. Using one
+server acts on two types. `40` is an item that renames its owner's character: using one
 takes one of the stack, as long as it has not expired and no other character has the
-new name. Every other item a player uses is refused.
+new name. Every other item a player uses is refused. `28` is a bingo material, and the
+shop sells no row that gives one, as the server keeps no bingo cards yet.
 
 This example uses invented IDs for testing.

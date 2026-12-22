@@ -23,7 +23,7 @@ public sealed class ClientDataFilesTests : IDisposable
     [Fact]
     public void TheItemDropTableIsFoundByItsContentAndConvertsToXmlAndBackByteForByte()
     {
-        var (_, records, wrapping, table) = Assert.Single(OwnFilesOfTheItemDropTable());
+        var (_, records, wrapping, table) = Assert.Single(OwnFilesOf<ItemDropTable>(ItemDropTable.TryRead));
 
         Assert.Equal(records, table.ToRecords());
 
@@ -41,7 +41,7 @@ public sealed class ClientDataFilesTests : IDisposable
     [Fact]
     public void TheItemDropTableServesTheSameItemsInEveryFormat()
     {
-        var (path, _, wrapping, table) = Assert.Single(OwnFilesOfTheItemDropTable());
+        var (path, _, wrapping, table) = Assert.Single(OwnFilesOf<ItemDropTable>(ItemDropTable.TryRead));
         var xml = Path.Combine(_converted.FullName, "drops.xml");
         var json = Path.Combine(_converted.FullName, "drops.json");
         File.WriteAllBytes(xml, ItemDropTableXml.Write(table, wrapping));
@@ -56,10 +56,43 @@ public sealed class ClientDataFilesTests : IDisposable
         Assert.Equal(items[0], items[2]);
     }
 
+    [Fact]
+    public void TheShopTableIsFoundByItsContentAndConvertsToXmlAndBackByteForByte()
+    {
+        var (_, records, wrapping, table) = Assert.Single(OwnFilesOf<ShopTable>(ShopTable.TryRead));
+
+        Assert.Equal(records, table.ToRecords());
+
+        var xml = ShopTableXml.Write(table, wrapping);
+        Assert.Null(ShopTableXml.TryRead(xml, out var fromXml, out var wrappingFromXml));
+        Assert.Equal(records, fromXml.ToRecords());
+        Assert.Equal(wrapping, wrappingFromXml);
+
+        var rebuilt = OriginalFile.Write(fromXml.ToRecords(), wrappingFromXml);
+        Assert.Null(OriginalFile.TryRead(rebuilt, out var rebuiltRecords, out var rebuiltWrapping));
+        Assert.Equal(records, rebuiltRecords);
+        Assert.Equal(wrapping, rebuiltWrapping);
+    }
+
+    [Fact]
+    public void TheShopTableSellsTheSameRowsInEveryFormat()
+    {
+        var (path, _, wrapping, table) = Assert.Single(OwnFilesOf<ShopTable>(ShopTable.TryRead));
+        Assert.Null(table.TryGetListedRows(out var listed));
+        Assert.NotEmpty(listed);
+        byte[][] files = [File.ReadAllBytes(path), ShopTableXml.Write(table, wrapping), ShopTableJson.Write(listed)];
+
+        foreach (var file in files)
+        {
+            Assert.Null(ShopTable.TryReadRows(file, out var rows));
+            Assert.Equal(ShopTableJson.Write(listed), ShopTableJson.Write(rows));
+        }
+    }
+
     public void Dispose() => _converted.Delete(recursive: true);
 
-    // Every file of the folder that is the client's own and holds its item drop table.
-    private static IEnumerable<(string Path, byte[] Records, EnvelopeWrapping Wrapping, ItemDropTable Table)> OwnFilesOfTheItemDropTable()
+    // Every file of the folder that is the client's own and holds the table `tryRead` reads.
+    private static IEnumerable<(string Path, byte[] Records, EnvelopeWrapping Wrapping, T Table)> OwnFilesOf<T>(TableReader<T> tryRead)
     {
         var folder = Environment.GetEnvironmentVariable(FolderVariable);
         Assert.SkipWhen(string.IsNullOrEmpty(folder), $"No copy of the client's data files: {FolderVariable} names no folder");
@@ -70,10 +103,12 @@ public sealed class ClientDataFilesTests : IDisposable
             if (ClientDataFile.TryRead(path, out var file) is null
                 && ClientDataFile.FormatOf(file) == ClientDataFormat.Original
                 && OriginalFile.TryRead(file, out var records, out var wrapping) is null
-                && ItemDropTable.TryRead(records, out var table) is null)
+                && tryRead(records, out var table) is null)
             {
                 yield return (path, records, wrapping, table);
             }
         }
     }
+
+    private delegate string? TableReader<T>(ReadOnlySpan<byte> records, out T table);
 }
