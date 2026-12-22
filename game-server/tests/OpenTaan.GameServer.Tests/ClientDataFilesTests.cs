@@ -122,6 +122,23 @@ public sealed class ClientDataFilesTests : IDisposable
         }
     }
 
+    [Fact]
+    public void TheIdentifyCommandNamesEachTableTheServerReadsInExactlyOneOfTheClientsFiles()
+    {
+        var folder = Environment.GetEnvironmentVariable(FolderVariable);
+        Assert.SkipWhen(string.IsNullOrEmpty(folder), $"No copy of the client's data files: {FolderVariable} names no folder");
+        using var output = new StringWriter();
+
+        var code = ClientDataCommand.Run([ClientDataCommand.IdentifyName, folder], output, TextWriter.Null, path => Directory.Exists(path) ? path : null);
+
+        Assert.Equal(ClientDataCommand.Done, code);
+        var lines = output.ToString().Split(Environment.NewLine);
+        foreach (var table in new[] { "the client's item drop table", "the client's shop table", "the client's item table" })
+        {
+            Assert.Single(lines, line => line.EndsWith($": the client's own file of {table}", StringComparison.Ordinal));
+        }
+    }
+
     public void Dispose() => _converted.Delete(recursive: true);
 
     // Every file of the folder that is the client's own and holds the table `tryRead` reads.

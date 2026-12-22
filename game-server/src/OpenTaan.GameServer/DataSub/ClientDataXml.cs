@@ -108,6 +108,24 @@ internal static class ClientDataXml
         }
     }
 
+    /// <summary>The name of the root of <paramref name="xml"/>, read as every table's XML is read.</summary>
+    /// <param name="xml">The whole file.</param>
+    /// <param name="name">The root's name, or empty when the file is refused.</param>
+    /// <returns>Why the file is refused, or null when it is not.</returns>
+    public static string? TryReadRootName(ReadOnlySpan<byte> xml, out string name)
+    {
+        name = string.Empty;
+        try
+        {
+            name = Load(xml).Root!.Name.ToString();
+            return null;
+        }
+        catch (XmlException exception)
+        {
+            return $"it is not well-formed XML: {exception.Message}";
+        }
+    }
+
     /// <summary>The elements in <paramref name="parent"/>, every one named one of <paramref name="names"/> unless there are none; text is refused.</summary>
     public static List<XElement> Children(XElement parent, params string[] names)
     {

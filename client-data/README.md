@@ -12,16 +12,123 @@ The server finds this folder by looking up from where it starts, so `dotnet run`
 finds it from the repository. `docker-compose.yml` mounts it read-only into the game
 server's container.
 
-| File | Used for | Setting |
-|---|---|---|
-| The item drop table | Optional override for server-drawn ghost box catches and bonuses in team matches | `Matches:ItemDropsFile` |
-| The shop table | The rows of the shop, which the client's buy requests name | `Shop:CatalogFile` |
-| The item table | What kind of item each of the client's items is, for the items players use | `Items:DefinitionsFile` |
+| Table | The client's file | Used for | Setting |
+|---|---|---|---|
+| The item drop table | `data06.0m` | Optional override for server-drawn ghost box catches and bonuses in team matches | `Matches:ItemDropsFile` |
+| The shop table | `data01.0m` | The rows of the shop, which the client's buy requests name | `Shop:CatalogFile` |
+| The item table | `data00.0m` | What kind of item each of the client's items is, for the items players use | `Items:DefinitionsFile` |
+
+## Using the client's files
+
+The server reads its three tables from copies of the client's own data files, kept in
+this folder. They are the client's files, so they stay on your machine: this folder's
+`.gitignore` keeps everything but this README out of the repository.
+
+1. Copy `data00.0m`, `data01.0m` and `data06.0m` from the `DataSub` folder of your
+   client into this folder, as they are; the table above says which holds which.
+   Those are the files of the client this server is built against. The server tells
+   each table by its content, not by its name, so a client that names or numbers its
+   files otherwise works too: copy its whole `DataSub` folder, and step 2 finds them.
+2. Check which file holds which table, from `game-server/`:
+
+   ```sh
+   dotnet run --project src/OpenTaan.GameServer -- identify client-data
+   ```
+
+   It prints a line for each file, such as `…/client-data/data01.0m: the client's own
+   file of the client's shop table`, and then stops: it needs no database and no
+   settings. It says any other file holds no table the server reads.
+3. Name each file in its setting. The server reads no file a setting does not name:
+   without these settings it leaves the folder alone, the shop sells nothing, no item
+   can be used, and item boxes give the items of `Matches:ItemBoxItemIds`. Leave
+   `appsettings.json` as it is, as the repository keeps it, and give the settings where
+   your way of running the server reads them:
+
+   - **From a clone, with `dotnet run`,** as user secrets, which stay outside the
+     repository and which `dotnet run` reads, as it runs the server in Development:
+
+     ```sh
+     dotnet user-secrets set Matches:ItemDropsFile client-data/data06.0m --project src/OpenTaan.GameServer
+     dotnet user-secrets set Shop:CatalogFile client-data/data01.0m --project src/OpenTaan.GameServer
+     dotnet user-secrets set Items:DefinitionsFile client-data/data00.0m --project src/OpenTaan.GameServer
+     ```
+
+     Environment variables, such as `Shop__CatalogFile=client-data/data01.0m`, do the
+     same for one run.
+   - **A published server** reads them from `appsettings.Production.json` beside it:
+
+     ```json
+     {
+       "Matches": { "ItemDropsFile": "client-data/data06.0m" },
+       "Shop": { "CatalogFile": "client-data/data01.0m" },
+       "Items": { "DefinitionsFile": "client-data/data00.0m" }
+     }
+     ```
+
+   - **With Docker,** from `docker-compose.override.yml`, as the next section shows.
+
+   A relative path, in a setting or a command, is looked for from the folder the
+   server starts in and then in each folder above it, so `client-data/…` is found from
+   anywhere in the repository. At start the server logs how many rows or items it read
+   from each file. A file that does not hold the table of its setting stops it, with a
+   line that names the table the file holds.
+
+Use the tables as the players' clients have them. A request names only a row of the
+shop or an item, so a table that differs from theirs makes the server and their
+clients disagree.
+
+### With Docker
+
+`docker-compose.yml` mounts this folder read-only at `/app/client-data` in the game
+server's container. Name the files in a `docker-compose.override.yml` beside it:
+
+```yaml
+services:
+  game-server:
+    environment:
+      Matches__ItemDropsFile: client-data/data06.0m
+      Shop__CatalogFile: client-data/data01.0m
+      Items__DefinitionsFile: client-data/data00.0m
+      TZ: Asia/Ho_Chi_Minh
+```
+
+`TZ` sets the time zone of the times the client is shown, which a container keeps in
+UTC without it; see [Items and the shop](../game-server/README.md#items-and-the-shop).
+The commands run in the container too, without the database:
+
+```sh
+docker compose run --rm --no-deps game-server identify client-data
+```
+
+### Converting a table
+
+`convert` writes the table a file holds in another form, here as XML:
+
+```sh
+dotnet run --project src/OpenTaan.GameServer -- convert client-data/data01.0m client-data/shop.xml --to xml
+```
+
+`--to` takes `original`, for the client's own file, `xml` or `json`. The client's own
+file and its XML convert to each other and keep every record. Either converts to the
+JSON of what the server uses, which holds nothing else and so converts to no other
+form. Before writing, a conversion reads back what it would write, and it never writes
+over a file that is there already. The JSON of the shop table holds every row the shop
+lists; the server still leaves out those that give a bingo material when it has the
+item table.
+
+In Docker the folder is read-only, so give a conversion a folder it can write in for
+that one run. On Linux, also add `--user "$(id -u):$(id -g)"` before `game-server`, so
+that the container may write in your folder:
+
+```sh
+docker compose run --rm --no-deps -v ./client-data:/app/converted game-server \
+  convert client-data/data01.0m converted/shop.xml --to xml
+```
 
 ## The item drop table
 
 Set `Matches:ItemDropsFile` to a local copy of the client's item drop table, such as
-`client-data/item-drops.json`. The server reads the table in any of three forms and
+`client-data/data06.0m`. The server reads the table in any of three forms and
 tells them apart by their content, whatever the file is called:
 
 - the client's own file of the table, copied as it is from the client's data;
@@ -69,7 +176,7 @@ These examples use invented item IDs for testing.
 ## The shop table
 
 Set `Shop:CatalogFile` to a local copy of the client's shop table, such as
-`client-data/shop.json`, to open the shop. The server reads the table in any of three
+`client-data/data01.0m`, to open the shop. The server reads the table in any of three
 forms and tells them apart by their content, whatever the file is called:
 
 - the client's own file of the table, copied as it is from the client's data;
@@ -140,7 +247,7 @@ These examples use invented IDs for testing.
 ## The item table
 
 Set `Items:DefinitionsFile` to a local copy of the client's item table, such as
-`client-data/items.json`, to let players use items. The server reads the table in any
+`client-data/data00.0m`, to let players use items. The server reads the table in any
 of three forms and tells them apart by their content, whatever the file is called:
 
 - the client's own file of the table, copied as it is from the client's data;

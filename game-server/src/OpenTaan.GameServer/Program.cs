@@ -6,6 +6,7 @@ using OpenTaan.GameServer.Accounts;
 using OpenTaan.GameServer.Channels;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Chat;
+using OpenTaan.GameServer.DataSub;
 using OpenTaan.GameServer.Friends;
 using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Lobby;
@@ -20,6 +21,15 @@ using OpenTaan.GameServer.SoulMates;
 using OpenTaan.GameServer.Storage;
 using OpenTaan.Protocol.Characters;
 using OpenTaan.Transport;
+
+// A command on files of the client's data runs in place of the server, needing neither a
+// database nor settings. It finds the files it names as the server finds those its settings
+// name, from the folder the server starts in, its content root, up.
+if (ClientDataCommand.Names(args))
+{
+    var contentRoot = Directory.GetCurrentDirectory();
+    return ClientDataCommand.Run(args, Console.Out, Console.Error, path => LocalFiles.LocateFileOrFolder(path, contentRoot));
+}
 
 var builder = Host.CreateApplicationBuilder(args);
 
