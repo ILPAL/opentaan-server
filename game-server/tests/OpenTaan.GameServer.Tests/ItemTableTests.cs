@@ -1,10 +1,12 @@
 using System.Text;
 using Microsoft.Extensions.Configuration;
+using OpenTaan.GameServer.DataSub;
 using OpenTaan.GameServer.Inventories;
+using OpenTaan.Protocol.Data;
 
 namespace OpenTaan.Tests.GameServer;
 
-/// <summary>The table of the client's items, and reading it from the file a setting names. Every item and file is invented.</summary>
+/// <summary>The table of the client's items, and reading it from the file a setting names, in any form. Every item and file is invented.</summary>
 public sealed class ItemTableTests : IDisposable
 {
     private const string ValidFile = """
@@ -72,6 +74,7 @@ public sealed class ItemTableTests : IDisposable
     [InlineData("""{ "items": [ { "itemId": 1, "type": "Rename" } ] }""")]
     [InlineData("""{ "items": [ { "itemId": 1, "type": 12, "name": "Hat" } ] }""")]
     [InlineData("""{ "items": [ { "itemId": 1, "type": 12 }, { "itemId": 1, "type": 40 } ] }""")]
+    [InlineData("""{ "items": [ null ] }""")]
     public void AFileThatIsNoTableOfItemsIsRefusedNamingIt(string contents)
     {
         var path = Path.Combine(_root.FullName, "items.json");
@@ -81,7 +84,61 @@ public sealed class ItemTableTests : IDisposable
         Assert.Contains(path, problem, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void TheClientsOwnFileOfTheTableOrItsXmlGivesTheItemsUnderTheKeysTheClientFindsThemBy()
+    {
+        var records = new ItemDefTable(
+        [
+            new ItemEntry(590_001, 0, Item(590_001, ItemType.Rename)),
+            new ItemEntry(7, 1, new ItemDefPart(Item(510_001, (ItemType)12), 1, 0, 0, 0)),
+        ]);
+        var wrapping = new EnvelopeWrapping(Compressed: true, ScrambleKey: 0x0BADF00D);
+        File.WriteAllBytes(Path.Combine(_root.FullName, "items"), OriginalFile.Write(records.ToRecords(), wrapping));
+        File.WriteAllBytes(Path.Combine(_root.FullName, "items.xml"), ItemDefTableXml.Write(records, wrapping));
+
+        foreach (var file in new[] { "items", "items.xml" })
+        {
+            var items = ItemTable.LoadConfigured(ItemsWith(file), _root.FullName, out _, out var problem);
+
+            Assert.Null(problem);
+            Assert.Equal(2, items!.Count);
+            Assert.Equal(new ItemDefinition(590_001, ItemType.Rename), items.Find(590_001));
+            Assert.Equal(new ItemDefinition(7, (ItemType)12), items.Find(7));
+            Assert.Null(items.Find(510_001));
+        }
+    }
+
+    [Fact]
+    public void TheClientsOwnFileOfAnotherTableIsRefusedNamingTheTableItHolds()
+    {
+        // A shop table whose first stock starts: the client's stock class, by the checksum of its name.
+        var path = Path.Combine(_root.FullName, "shop");
+        byte[] records = [.. Encoded.UInt32(1), .. Encoded.UInt32(101), .. Encoded.UInt16(0x47AA), .. Encoded.UInt32(0x0DF50313), .. Encoded.UInt16(0)];
+        File.WriteAllBytes(path, OriginalFile.Write(records, default));
+
+        Assert.Null(ItemTable.LoadConfigured(ItemsWith("shop"), _root.FullName, out _, out var problem));
+        Assert.Equal($"The client's items in {path} cannot be used: it holds the client's shop table, not the client's item table", problem);
+    }
+
     public void Dispose() => _root.Delete(recursive: true);
+
+    private static ItemDef Item(uint id, ItemType type) => new(
+        Id: id,
+        Name: string.Empty,
+        Field10: 0,
+        Type: (ushort)type,
+        Field14: 0,
+        Field18: 0,
+        Field1C: 1,
+        Field1E: 0,
+        Field1F: 0,
+        Field20: string.Empty,
+        Field30: string.Empty,
+        SoulPoints: 0,
+        Field28: 0,
+        Field2C: string.Empty,
+        OptionGroups: [],
+        Tree: null);
 
     private static IConfigurationSection ItemsWith(string? file)
     {

@@ -29,14 +29,28 @@ internal static class RecordObject
     public static ushort ReadHeader<T>(ref PacketReader reader)
         where T : class
     {
+        if (ReadClass(ref reader) != WireIdentity<T>.RegistryId)
+        {
+            reader.Fail(PacketError.WrongRegistryId);
+        }
+
+        return reader.ReadUInt16();
+    }
+
+    /// <summary>
+    /// Reads the start of the header of a new object, of a class the caller then checks
+    /// before it reads the object's key: the marker, and the class's registry id.
+    /// </summary>
+    /// <returns>The registry id of the object's class.</returns>
+    public static uint ReadClass(ref PacketReader reader)
+    {
         var marker = reader.ReadUInt16();
         if (reader.Error == PacketError.None && marker != NewObject)
         {
             reader.Fail(marker == ObjectReadBefore ? PacketError.Unsupported : PacketError.UnexpectedValue);
         }
 
-        reader.ExpectRegistryId(WireIdentity<T>.RegistryId);
-        return reader.ReadUInt16();
+        return reader.ReadUInt32();
     }
 
     /// <summary>
@@ -88,10 +102,13 @@ internal static class RecordObject
 
     /// <summary>Writes the header of a new object of the class <typeparamref name="T"/>.</summary>
     public static void WriteHeader<T>(PacketWriter writer, ushort objectKey)
-        where T : class
+        where T : class => WriteHeader(writer, WireIdentity<T>.RegistryId, objectKey);
+
+    /// <summary>Writes the header of a new object of the class whose registry id is <paramref name="registryId"/>.</summary>
+    public static void WriteHeader(PacketWriter writer, uint registryId, ushort objectKey)
     {
         writer.WriteUInt16(NewObject);
-        writer.WriteUInt32(WireIdentity<T>.RegistryId);
+        writer.WriteUInt32(registryId);
         writer.WriteUInt16(objectKey);
     }
 

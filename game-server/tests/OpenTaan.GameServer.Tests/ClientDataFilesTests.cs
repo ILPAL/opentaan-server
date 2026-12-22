@@ -89,6 +89,39 @@ public sealed class ClientDataFilesTests : IDisposable
         }
     }
 
+    [Fact]
+    public void TheItemTableIsFoundByItsContentAndConvertsToXmlAndBackByteForByte()
+    {
+        var (_, records, wrapping, table) = Assert.Single(OwnFilesOf<ItemDefTable>(ItemDefTable.TryRead));
+
+        Assert.Equal(records, table.ToRecords());
+
+        var xml = ItemDefTableXml.Write(table, wrapping);
+        Assert.Null(ItemDefTableXml.TryRead(xml, out var fromXml, out var wrappingFromXml));
+        Assert.Equal(records, fromXml.ToRecords());
+        Assert.Equal(wrapping, wrappingFromXml);
+
+        var rebuilt = OriginalFile.Write(fromXml.ToRecords(), wrappingFromXml);
+        Assert.Null(OriginalFile.TryRead(rebuilt, out var rebuiltRecords, out var rebuiltWrapping));
+        Assert.Equal(records, rebuiltRecords);
+        Assert.Equal(wrapping, rebuiltWrapping);
+    }
+
+    [Fact]
+    public void TheItemTableGivesTheSameItemsInEveryFormat()
+    {
+        var (path, _, wrapping, table) = Assert.Single(OwnFilesOf<ItemDefTable>(ItemDefTable.TryRead));
+        var items = table.ToDefinitions();
+        Assert.NotEmpty(items);
+        byte[][] files = [File.ReadAllBytes(path), ItemDefTableXml.Write(table, wrapping), ItemDefTableJson.Write(items)];
+
+        foreach (var file in files)
+        {
+            Assert.Null(ItemDefTable.TryReadDefinitions(file, out var read));
+            Assert.Equal(ItemDefTableJson.Write(items), ItemDefTableJson.Write(read));
+        }
+    }
+
     public void Dispose() => _converted.Delete(recursive: true);
 
     // Every file of the folder that is the client's own and holds the table `tryRead` reads.

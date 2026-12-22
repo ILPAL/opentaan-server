@@ -2,7 +2,7 @@
 
 This folder can hold a local item drop table for a server that sets
 `Matches:ItemDropsFile`, the client's shop table for a server that sets
-`Shop:CatalogFile`, and the client's items for a server that sets
+`Shop:CatalogFile`, and the client's item table for a server that sets
 `Items:DefinitionsFile`. The default item pool comes from `Matches:ItemBoxItemIds` in
 `appsettings.json`; with no shop file, the shop sells nothing; with no items file, no
 item can be used. See [ADR 0010](../docs/adr/0010-no-game-client-files.md) for the
@@ -16,7 +16,7 @@ server's container.
 |---|---|---|
 | The item drop table | Optional override for server-drawn ghost box catches and bonuses in team matches | `Matches:ItemDropsFile` |
 | The shop table | The rows of the shop, which the client's buy requests name | `Shop:CatalogFile` |
-| `items.json` | What kind of item each of the client's items is, for the items players use | `Items:DefinitionsFile` |
+| The item table | What kind of item each of the client's items is, for the items players use | `Items:DefinitionsFile` |
 
 ## The item drop table
 
@@ -137,11 +137,23 @@ decimal, or hexadecimal after `0x`.
 
 These examples use invented IDs for testing.
 
-## `items.json`
+## The item table
 
-Set `Items:DefinitionsFile` to `client-data/items.json` to let players use items. The
-items must be the client's own: a request to use an item names only the item, and what
-using it does depends on the kind of item the client's game data says it is.
+Set `Items:DefinitionsFile` to a local copy of the client's item table, such as
+`client-data/items.json`, to let players use items. The server reads the table in any
+of three forms and tells them apart by their content, whatever the file is called:
+
+- the client's own file of the table, copied as it is from the client's data;
+- its XML, which keeps every field of every record, and converts back to the client's
+  own file;
+- the JSON of its items, which holds only what the server uses.
+
+A file in none of them, or the client's own file of another table, stops the server
+at start with a line that says so. The items must be the client's own: a request to use
+an item names only the item, and what using it does depends on the kind of item the
+client's game data says it is.
+
+The JSON lists the items under `items`:
 
 ```json
 {
@@ -158,4 +170,47 @@ takes one of the stack, as long as it has not expired and no other character has
 new name. Every other item a player uses is refused. `28` is a bingo material, and the
 shop sells no row that gives one, as the server keeps no bingo cards yet.
 
-This example uses invented IDs for testing.
+The XML holds the items in the client's order, each an element named by its class and
+each field an attribute:
+
+```xml
+<ItemDefTable compressed="true" scrambleKey="0x0BADF00D">
+  <Items>
+    <ItemDef id="590001" name="Rename card" field10="0" type="40" field14="0" field18="0" field1C="1" field1E="0" field1F="0" field20="rename" field30="Renames a character" soulPoints="0" field28="0" field2C="" />
+    <ItemDefPart id="510001" name="Red cap" field10="1" type="12" field14="0" field18="0" field1C="1" field1E="0" field1F="0" field20="redcap" field30="" soulPoints="0" field28="0" field2C="" field44="1" field46="411" field48="0" field4A="0">
+      <OptionGroup objectKey="2">
+        <Entry field00="9" field04="1084227584" field08="1094713344" />
+      </OptionGroup>
+      <Tree>
+        <option>
+          <bonus>
+            <alive exp="0.072" gold="0.5" />
+          </bonus>
+        </option>
+      </Tree>
+    </ItemDefPart>
+    <ItemDefCostume id="530001" name="Idol" field10="4" type="22" field14="0" field18="0" field1C="1" field1E="0" field1F="0" field20="" field30="" soulPoints="0" field28="0" field2C="" field44="0" field46="0" field48="0" field4A="0">
+      <OptionGroupRef objectKey="2" />
+      <Costume field08="11" field0C="head_a" field10="skin_a" field14="" field18="" />
+    </ItemDefCostume>
+  </Items>
+</ItemDefTable>
+```
+
+The root says how the client's own file wraps the records. An item is an `ItemDef`, an
+`ItemDefPart` for an item a character wears, an `ItemDefCostume` for one that dresses a
+character in a whole costume, or an `ItemDefPartner`. It holds its option groups, then
+its tree, then, for the last two classes, the pieces of its costume, in that order. A
+tree is written as plain XML: each node is an element named by its tag, with its
+attributes and either its text or its child nodes. An `OptionGroupRef`, a `CostumeRef`
+or a `TreeRef` names an option group, a piece of costume or a tree written before it,
+by its `objectKey` or its `treeKey`.
+
+A field named by an offset, such as `field10`, is one whose order and width are known
+but not its meaning. An item's `key`, which the client finds the item by and the server
+names it by, is written only where it differs from its `id`. An `objectKey` or a
+`treeKey` is written where it differs from the object's or the tree's place among those
+written, from 0, and wherever a reference names it. A number is decimal, or hexadecimal
+after `0x`.
+
+These examples use invented IDs for testing.

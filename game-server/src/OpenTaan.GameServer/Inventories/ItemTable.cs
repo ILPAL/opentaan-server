@@ -1,5 +1,4 @@
-using System.Text.Json;
-using System.Text.Json.Serialization;
+using OpenTaan.GameServer.DataSub;
 
 namespace OpenTaan.GameServer.Inventories;
 
@@ -9,36 +8,13 @@ public sealed class ItemOptions
     public const string Section = "Items";
 
     /// <summary>
-    /// The JSON file of the client's items, kept beside the server: what kind of item each
-    /// item id is, as the client's own game data says. A relative path is looked for from
-    /// the server's folder up. Unset, the server knows no item, and refuses every item a
-    /// player uses. See <see cref="ItemTable"/>.
+    /// A local copy of the client's item table, kept beside the server, in any
+    /// <see cref="ClientDataFormat"/>: what kind of item each item id is, as the client's own
+    /// game data says. A relative path is looked for from the server's folder up. Unset, the
+    /// server knows no item, and refuses every item a player uses. See <see cref="ItemTable"/>.
     /// </summary>
     public string? DefinitionsFile { get; set; }
 }
-
-/// <summary>
-/// What kind of item an item is, as the client's game data numbers it. The client decides
-/// by it what an item does, such as which part of the appearance it is worn as, or what
-/// using it does.
-/// </summary>
-/// <remarks>Only the kinds the server acts on are named; the rest stay numbers.</remarks>
-public enum ItemType : ushort
-{
-    /// <summary>
-    /// A material that fills the cells of a bingo card, kept in the bingo inventory. This
-    /// server keeps no bingo cards yet, so its shop sells no row that gives one.
-    /// </summary>
-    BingoMaterial = 28,
-
-    /// <summary>Renames its owner's character: the client asks for the new name when the player uses it.</summary>
-    Rename = 40,
-}
-
-/// <summary>One item of the client's game data.</summary>
-/// <param name="ItemId">The item's id; never 0.</param>
-/// <param name="Type">What kind of item it is.</param>
-public sealed record ItemDefinition(uint ItemId, ItemType Type);
 
 /// <summary>The client's items, as its own game data has them.</summary>
 /// <remarks>
@@ -49,14 +25,6 @@ public sealed record ItemDefinition(uint ItemId, ItemType Type);
 /// </remarks>
 public sealed class ItemTable
 {
-    private static readonly JsonSerializerOptions Json = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        RespectRequiredConstructorParameters = true,
-        RespectNullableAnnotations = true,
-        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-    };
-
     private readonly Dictionary<uint, ItemDefinition> _items;
 
     /// <summary>A table of <paramref name="items"/>.</summary>
@@ -100,8 +68,8 @@ public sealed class ItemTable
 
     /// <summary>
     /// The configured table: the items of the file <paramref name="items"/> names, found as
-    /// <see cref="LocalFiles.Locate"/> finds a file from <paramref name="contentRoot"/>, or
-    /// <see cref="None"/> when it names none.
+    /// <see cref="LocalFiles.Locate"/> finds a file from <paramref name="contentRoot"/>, in
+    /// any <see cref="ClientDataFormat"/>, or <see cref="None"/> when it names none.
     /// </summary>
     /// <param name="items">The items' settings.</param>
     /// <param name="contentRoot">Where a relative file is looked for first.</param>
@@ -128,19 +96,22 @@ public sealed class ItemTable
             return null;
         }
 
-        try
+        IReadOnlyList<ItemDefinition> definitions = [];
+        var refusal = ClientDataFile.TryRead(found, out var bytes) ?? ItemDefTable.TryReadDefinitions(bytes, out definitions);
+        ItemTable? table = null;
+        if (refusal is null)
         {
-            var table = JsonSerializer.Deserialize<ItemFile>(File.ReadAllBytes(found), Json)
-                ?? throw new JsonException("The file holds null.");
-            return new ItemTable(table.Items);
+            try
+            {
+                table = new ItemTable(definitions);
+            }
+            catch (ArgumentException exception)
+            {
+                refusal = exception.Message;
+            }
         }
-        catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            problem = $"The client's items in {found} cannot be used: {exception.Message}";
-            return null;
-        }
-    }
 
-    // The file: the items under "items".
-    private sealed record ItemFile(IReadOnlyList<ItemDefinition> Items);
+        problem = refusal is null ? null : $"The client's items in {found} cannot be used: {refusal}";
+        return table;
+    }
 }
