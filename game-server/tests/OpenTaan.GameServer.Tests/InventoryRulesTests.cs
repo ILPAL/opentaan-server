@@ -111,6 +111,74 @@ public sealed class InventoryRulesTests
     }
 
     [Fact]
+    public void ABingoMaterialTakesTheLowestFreeBingoPositionWhateverThePagesHold()
+    {
+        var owned = FullItemsPage().Append(Owned(41, InventoryKind.Bingo, 0, 906)).ToArray();
+
+        var placement = InventoryRules.Place(owned, [Bingo(907, 3), Bingo(909)], Now)!;
+
+        Assert.Equal(
+            [
+                new NewItem(new(InventoryKind.Bingo, 1), new ItemDetails(907, 3, null, 0, 0, 0)),
+                new NewItem(new(InventoryKind.Bingo, 2), new ItemDetails(909, 1, null, 0, 0, 0)),
+            ],
+            placement.Added);
+        Assert.Equal([InventoryKind.Bingo], placement.Changed);
+    }
+
+    [Fact]
+    public void ABingoMaterialJoinsTheStackOfTheSameItemHoweverFewAreGiven()
+    {
+        StoredItem[] owned = [new(41, new ItemPlace(InventoryKind.Bingo, 4), new ItemDetails(906, 10, null, 0, 0, 0))];
+
+        var placement = InventoryRules.Place(owned, [Bingo(906), Bingo(906, 2)], Now)!;
+
+        Assert.Empty(placement.Added);
+        Assert.Equal([new ItemMerge(41, 13)], placement.Merged);
+        Assert.Equal([InventoryKind.Bingo], placement.Changed);
+    }
+
+    [Fact]
+    public void AnItemAndTheBingoMaterialGivenWithItGoToTheirOwnInventories()
+    {
+        var placement = InventoryRules.Place([], [Grant(520_005, days: 7), Bingo(909, 3)], Now)!;
+
+        Assert.Equal([new(InventoryKind.Items, 0), new(InventoryKind.Bingo, 0)], placement.Added.Select(item => item.Place));
+        Assert.Equal([InventoryKind.Items, InventoryKind.Bingo], placement.Changed.Order());
+    }
+
+    [Fact]
+    public void ABingoMaterialWhoseStackHasNoRoomForItInSixteenBitsDoesNotFit()
+    {
+        StoredItem[] owned = [new(41, new ItemPlace(InventoryKind.Bingo, 0), new ItemDetails(906, ushort.MaxValue - 2, null, 0, 0, 0))];
+
+        Assert.NotNull(InventoryRules.Place(owned, [Bingo(906, 2)], Now));
+        Assert.Null(InventoryRules.Place(owned, [Bingo(906, 3)], Now));
+    }
+
+    [Fact]
+    public void ABingoMaterialDoesNotFitAFullBingoInventory()
+    {
+        StoredItem[] owned =
+        [.. Enumerable.Range(0, InventoryCapacity.Of(InventoryKind.Bingo))
+            .Select(position => new StoredItem((ulong)(100 + position), new ItemPlace(InventoryKind.Bingo, (byte)position), new ItemDetails((uint)(600_000 + position), 1, null, 0, 0, 0)))];
+
+        Assert.Equal(256, owned.Length);
+        Assert.Null(InventoryRules.Place(owned, [Bingo(906)], Now));
+        Assert.NotNull(InventoryRules.Place(owned, [Bingo(600_000)], Now));
+    }
+
+    [Theory]
+    [InlineData((ushort)7, null, InventoryKind.Bingo)]
+    [InlineData(null, (byte)3, InventoryKind.Bingo)]
+    [InlineData(null, null, InventoryKind.Equipment)]
+    public void ABingoMaterialThatExpiresOrIsWornOrAGrantIntoTheEquipmentIsRefused(ushort? days, byte? wornAs, InventoryKind into)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => InventoryRules.Place([], [new ItemGrant(906, 1, days, wornAs, 0, 0, 0, into)], Now));
+    }
+
+    [Fact]
     public void AnItemThatWouldOutlastTheClientsCalendarIsRefused()
     {
         var late = new DateTimeOffset(2079, 5, 30, 0, 0, 0, TimeSpan.Zero);
@@ -306,7 +374,7 @@ public sealed class InventoryRulesTests
     [Theory]
     [InlineData(InventoryKind.Items, 80)]
     [InlineData(InventoryKind.Equipment, 16)]
-    [InlineData(InventoryKind.Bingo, 0)]
+    [InlineData((InventoryKind)4, 0)]
     public void AMoveToOrFromAPlaceNoInventoryHasIsAMistake(InventoryKind kind, byte position)
     {
         StoredItem[] owned = [Owned(41, InventoryKind.Items, 0, 500_001)];
@@ -360,6 +428,8 @@ public sealed class InventoryRulesTests
 
     private static ItemGrant Grant(uint itemId, ushort quantity = 1, ushort? days = null, byte? wornAs = null) =>
         new(itemId, quantity, days, wornAs, (ushort)(itemId % 9), 2, 3);
+
+    private static ItemGrant Bingo(uint itemId, ushort quantity = 1) => new(itemId, quantity, null, null, 0, 0, 0, InventoryKind.Bingo);
 
     // What a grant of the same item gives, with no expiry.
     private static ItemDetails Details(uint itemId, ushort quantity = 1) => new(itemId, quantity, null, (ushort)(itemId % 9), 2, 3);

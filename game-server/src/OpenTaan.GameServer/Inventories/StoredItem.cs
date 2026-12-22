@@ -39,10 +39,14 @@ public readonly record struct StoredItem(ulong ItemUid, ItemPlace Place, ItemDet
 /// <param name="ItemId">What it is; never 0.</param>
 /// <param name="Quantity">How many; at least 1.</param>
 /// <param name="Days">The days it lasts from when it is given, at least 1, or null if it never expires.</param>
-/// <param name="WornAs">The part of the appearance to wear it as, or null to put it on the items page.</param>
+/// <param name="WornAs">The part of the appearance to wear it as, or null to put it in <paramref name="Into"/>.</param>
 /// <param name="Variant1">The first variant.</param>
 /// <param name="Variant2">The second variant.</param>
 /// <param name="Variant3">The third variant.</param>
+/// <param name="Into">
+/// The inventory it goes in when it is not worn: the items page, or the bingo inventory for
+/// a bingo material, which is never worn and never expires.
+/// </param>
 public readonly record struct ItemGrant(
     uint ItemId,
     ushort Quantity,
@@ -50,7 +54,8 @@ public readonly record struct ItemGrant(
     byte? WornAs,
     ushort Variant1,
     ushort Variant2,
-    ushort Variant3);
+    ushort Variant3,
+    InventoryKind Into = InventoryKind.Items);
 
 /// <summary>An item as a client names it: by its id, where the client shows it and what it is.</summary>
 /// <param name="ItemUid">The id the server gave it.</param>

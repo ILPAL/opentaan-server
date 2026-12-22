@@ -11,7 +11,7 @@ public enum InventoryKind : byte
     /// <summary>Everything else it owns.</summary>
     Items = 2,
 
-    /// <summary>Its bingo cards.</summary>
+    /// <summary>Its bingo materials, such as the gems a purchase from the shop gives with an item.</summary>
     Bingo = 3,
 }
 
@@ -22,14 +22,19 @@ public static class InventoryCapacity
     // position names without checking it against them, so no item may be past them.
     private const int ItemsPage = 80;
 
+    // The client lists a bingo inventory's items in the order it is sent them and keeps no
+    // places for them, so a position only has to fit in the byte it is sent in.
+    private const int BingoList = byte.MaxValue + 1;
+
     /// <summary>The positions of an inventory of <paramref name="kind"/>, numbered from 0.</summary>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="kind"/> is not an inventory this server keeps items in.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="kind"/> is no inventory.</exception>
     public static int Of(InventoryKind kind) => kind switch
     {
         // One to a part of the appearance it dresses.
         InventoryKind.Equipment => AppearanceSlot.Count,
         InventoryKind.Items => ItemsPage,
-        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "This server keeps no items in that inventory."),
+        InventoryKind.Bingo => BingoList,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "There is no such inventory."),
     };
 }
 

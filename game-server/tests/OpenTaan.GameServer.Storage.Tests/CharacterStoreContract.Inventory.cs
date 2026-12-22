@@ -51,6 +51,28 @@ public abstract partial class CharacterStoreContract
     }
 
     [Fact]
+    public async Task BingoMaterialsAreKeptInTheBingoInventoryAndJoinTheStackOfTheSameItemOnceReopened()
+    {
+        var store = await NewStoreAsync();
+        var (kimi, _) = await TwoCharactersAsync(store);
+        var items = (IInventoryStore)store;
+
+        var first = await items.GrantAsync(kimi, [Grant(520_005, days: 7), Bingo(909, 3)], GrantedAt, Cancel);
+        var again = await ((IInventoryStore)await ReopenAsync(store)).GrantAsync(kimi, [Bingo(909, 20), Bingo(906)], GrantedAt, Cancel);
+
+        Assert.Equal([InventoryKind.Items, InventoryKind.Bingo], first.Changed.Order());
+        Assert.Equal([InventoryKind.Bingo], again.Changed);
+        var kept = await ((IInventoryStore)await ReopenAsync(store)).ReadItemsAsync(kimi, Cancel);
+        Assert.Equal(
+            [
+                (new ItemPlace(InventoryKind.Bingo, 0), new ItemDetails(909, 23, null, 0, 0, 0)),
+                (new ItemPlace(InventoryKind.Bingo, 1), new ItemDetails(906, 1, null, 0, 0, 0)),
+            ],
+            kept.Where(item => item.Place.Kind == InventoryKind.Bingo).Select(item => (item.Place, item.Details)).OrderBy(item => item.Place.Position));
+        Assert.Equal(again.Items.OrderBy(item => item.ItemUid), kept.OrderBy(item => item.ItemUid));
+    }
+
+    [Fact]
     public async Task AWornItemShowsOverItsCreatorPartAndTheItemWornThereMovesToTheItemsPageOnceReopened()
     {
         var store = await NewStoreAsync();
@@ -353,6 +375,8 @@ public abstract partial class CharacterStoreContract
 
     private static ItemGrant Grant(uint itemId, ushort quantity = 1, ushort? days = null, byte? wornAs = null) =>
         new(itemId, quantity, days, wornAs, (ushort)(itemId % 9), 2, 3);
+
+    private static ItemGrant Bingo(uint itemId, ushort quantity = 1) => new(itemId, quantity, null, null, 0, 0, 0, InventoryKind.Bingo);
 
     // What a grant of the same item gives, with no expiry.
     private static ItemDetails Details(uint itemId, ushort quantity = 1) => new(itemId, quantity, null, (ushort)(itemId % 9), 2, 3);

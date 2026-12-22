@@ -113,8 +113,7 @@ file and its XML convert to each other and keep every record. Either converts to
 JSON of what the server uses, which holds nothing else and so converts to no other
 form. Before writing, a conversion reads back what it would write, and it never writes
 over a file that is there already. The JSON of the shop table holds every row the shop
-lists; the server still leaves out those that give a bingo material when it has the
-item table.
+lists.
 
 In Docker the folder is read-only, so give a conversion a folder it can write in for
 that one run. On Linux, also add `--user "$(id -u):$(id -g)"` before `game-server`, so
@@ -195,9 +194,10 @@ stock the shop lists that gives an item and sells no bingo card. An item that la
 some days and has a quantity of 0 gives one, as the client shows such an item by its
 days alone. A row the shop lists nowhere is not sold.
 
-A row that gives a bingo material is not sold in any form, as the server keeps no bingo
-cards yet. The server knows those items from `Items:DefinitionsFile`; without it, it
-cannot tell them, and sells such rows like any other.
+A bingo material a row gives, such as the gems most rows paid in cash give with their
+item, goes in the buyer's bingo inventory. The server tells those items from the item
+table, so `Shop:CatalogFile` needs `Items:DefinitionsFile` too: with one and not the
+other, the server does not start.
 
 The JSON lists the rows under `rows`:
 
@@ -274,8 +274,8 @@ The JSON lists the items under `items`:
 Each item has a unique `itemId` and the `type` the client's game data gives it. The
 server acts on two types. `40` is an item that renames its owner's character: using one
 takes one of the stack, as long as it has not expired and no other character has the
-new name. Every other item a player uses is refused. `28` is a bingo material, and the
-shop sells no row that gives one, as the server keeps no bingo cards yet.
+new name. Every other item a player uses is refused. `28` is a bingo material, which a
+purchase from the shop puts in the buyer's bingo inventory.
 
 The XML holds the items in the client's order, each an element named by its class and
 each field an attribute:

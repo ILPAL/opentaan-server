@@ -30,7 +30,8 @@ public sealed class InventoryFlowTests
         await using var player = await ArriveAsync(services, 0, "Kimi", "Rong");
         var rong = player.CharacterIds[1];
         var granted = await GrantAsync(store, time, rong,
-            Item(510_001, days: 7, wornAs: 2), Item(500_001, quantity: 3), Item(500_002, days: 1));
+            Item(510_001, days: 7, wornAs: 2), Item(500_001, quantity: 3), Item(500_002, days: 1),
+            new ItemGrant(SessionHarness.BingoMaterialId, 24, null, null, 0, 0, 0, InventoryKind.Bingo));
 
         await player.SendAsync(new PqSelectCharacter(player.CharacterIds));
         var selected = await player.ReceiveAsync<PrSelectCharacter>(PrSelectCharacter.TryRead);
@@ -42,7 +43,7 @@ public sealed class InventoryFlowTests
         Assert.Equal(
             [Inventory(0, InventoryKind.Equipment), Inventory(1, InventoryKind.Equipment, Sent(granted[0], Shown(22)))],
             selected.EquipmentInventories);
-        Assert.Equal([Inventory(0, InventoryKind.Bingo), Inventory(1, InventoryKind.Bingo)], selected.BingoInventories);
+        Assert.Equal([Inventory(0, InventoryKind.Bingo), Inventory(1, InventoryKind.Bingo, Sent(granted[3], GameDateTime.Never))], selected.BingoInventories);
     }
 
     [Fact]
