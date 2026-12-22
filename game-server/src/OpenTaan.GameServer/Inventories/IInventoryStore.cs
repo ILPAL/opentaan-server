@@ -24,6 +24,52 @@ public interface IInventoryStore
     /// every inventory. An item expires at the moment its expiry names.
     /// </summary>
     ValueTask<ExpiryResult> RemoveExpiredAsync(uint characterId, DateTimeOffset now, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Moves one of a character's items to <paramref name="destination"/>, in the same
+    /// inventory or another, if the character owns it as <paramref name="item"/> names it and
+    /// the destination holds the item <paramref name="destinationItemId"/> names. The item there,
+    /// if any, takes the moved item's place: the two swap.
+    /// </summary>
+    /// <param name="characterId">The character.</param>
+    /// <param name="item">The item, where its owner's client shows it and as what.</param>
+    /// <param name="destination">Where it goes, which may be where it is.</param>
+    /// <param name="destinationItemId">What the client shows there, or 0 for nothing.</param>
+    /// <param name="cancellationToken">Stops waiting.</param>
+    /// <exception cref="ArgumentOutOfRangeException">A place is one no inventory has.</exception>
+    ValueTask<InventoryChange> MoveAsync(uint characterId, SeenItem item, ItemPlace destination, uint destinationItemId,
+        CancellationToken cancellationToken);
+
+    /// <summary>Takes a whole stack from a character, if the character owns it as <paramref name="item"/> names it.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The place is one no inventory has.</exception>
+    ValueTask<InventoryChange> DropAsync(uint characterId, SeenItem item, CancellationToken cancellationToken);
+}
+
+/// <summary>What became of a move or a drop.</summary>
+public enum ChangeOutcome : byte
+{
+    /// <summary>It was made.</summary>
+    Done,
+
+    /// <summary>The character's items are not as the request names them, and nothing changed.</summary>
+    NotAsSeen,
+
+    /// <summary>There is no such character.</summary>
+    NoSuchCharacter,
+}
+
+/// <summary>What became of a move or a drop and, once done, everything the character owns after it.</summary>
+/// <param name="Outcome">What became of it.</param>
+/// <param name="Items">Every item the character owns after it, as <see cref="IInventoryStore.ReadItemsAsync"/> orders them; none unless done.</param>
+/// <param name="Changed">The inventories it changed, whose contents the client is to be sent again; none unless done, nor for an item moved to where it is.</param>
+public sealed record InventoryChange(ChangeOutcome Outcome, IReadOnlyList<StoredItem> Items, IReadOnlySet<InventoryKind> Changed)
+{
+    /// <summary>A change that changed nothing, for <paramref name="outcome"/>.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="outcome"/> is <see cref="ChangeOutcome.Done"/>.</exception>
+    public static InventoryChange Refused(ChangeOutcome outcome) =>
+        outcome == ChangeOutcome.Done
+            ? throw new ArgumentOutOfRangeException(nameof(outcome), outcome, "A refusal gives a reason.")
+            : new(outcome, [], new HashSet<InventoryKind>());
 }
 
 /// <summary>What became of a grant.</summary>

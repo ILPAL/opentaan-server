@@ -150,6 +150,38 @@ public sealed class PostgresCharacterStoreTests(PostgresServer server) : Charact
     }
 
     [Fact]
+    public async Task AMoveWaitsForAChangeUnderWayToItsCharactersItemsAndJudgesTheItemsThatChangeLeaves()
+    {
+        var store = await NewStoreAsync();
+        var (kimi, _) = await TwoCharactersAsync(store);
+        var items = (IInventoryStore)store;
+        var owned = (await items.GrantAsync(kimi, [new(500_001, 1, null, null, 0, 0, 0), new(500_002, 1, null, null, 0, 0, 0)],
+            DateTimeOffset.UnixEpoch, Cancel)).Items;
+        var free = new ItemPlace(InventoryKind.Items, 79);
+
+        var move = await WhileAChangeIsUnderWayAsync(kimi, owned[1], free,
+            () => items.MoveAsync(kimi, Seen(owned[0]), free, 0, Cancel).AsTask());
+
+        Assert.Equal(ChangeOutcome.NotAsSeen, move.Outcome);
+        Assert.Equal([owned[0], owned[1] with { Place = free }], await items.ReadItemsAsync(kimi, Cancel));
+    }
+
+    [Fact]
+    public async Task ADropWaitsForAChangeUnderWayToItsCharactersItemsAndJudgesTheItemsThatChangeLeaves()
+    {
+        var store = await NewStoreAsync();
+        var (kimi, _) = await TwoCharactersAsync(store);
+        var items = (IInventoryStore)store;
+        var owned = Assert.Single((await items.GrantAsync(kimi, [new(500_001, 1, null, null, 0, 0, 0)], DateTimeOffset.UnixEpoch, Cancel)).Items);
+        var moved = new ItemPlace(InventoryKind.Items, 79);
+
+        var drop = await WhileAChangeIsUnderWayAsync(kimi, owned, moved, () => items.DropAsync(kimi, Seen(owned), Cancel).AsTask());
+
+        Assert.Equal(ChangeOutcome.NotAsSeen, drop.Outcome);
+        Assert.Equal([owned with { Place = moved }], await items.ReadItemsAsync(kimi, Cancel));
+    }
+
+    [Fact]
     public async Task APurchaseIsRecordedWithWhatItCostAndGaveAndStaysOnRecordOnceItsCharacterIsDeleted()
     {
         var store = await NewStoreAsync();
@@ -301,5 +333,50 @@ public sealed class PostgresCharacterStoreTests(PostgresServer server) : Charact
     {
         await using var command = _database!.Open().CreateCommand(sql);
         return (long)(await command.ExecuteScalarAsync(Cancel))!;
+    }
+
+    // What a change to a character's items gives when it starts while another, which
+    // holds the character's row as every change does and has moved item to place, is under
+    // way: the other is committed once the change waits for it.
+    private async Task<InventoryChange> WhileAChangeIsUnderWayAsync(
+        uint characterId, StoredItem item, ItemPlace place, Func<Task<InventoryChange>> change)
+    {
+        await using var other = _database!.Open();
+        await using var connection = await other.OpenConnectionAsync(Cancel);
+        await using var underWay = await connection.BeginTransactionAsync(Cancel);
+        foreach (var sql in new[]
+        {
+            $"SELECT 1 FROM characters WHERE character_id = {characterId} FOR UPDATE",
+            $"UPDATE character_items SET kind = {(int)place.Kind}, position = {place.Position} WHERE item_uid = {item.ItemUid}",
+        })
+        {
+            await using var command = new NpgsqlCommand(sql, connection, underWay);
+            await command.ExecuteNonQueryAsync(Cancel);
+        }
+
+        var started = change();
+        await WaitingForALockAsync(other);
+        await underWay.CommitAsync(Cancel);
+        return await started;
+    }
+
+    private static SeenItem Seen(StoredItem item) => new(item.ItemUid, item.Place, item.Details.ItemId);
+
+    // Returns once a connection to the database waits for a lock another holds.
+    private static async Task WaitingForALockAsync(NpgsqlDataSource database)
+    {
+        using var patience = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
+        patience.CancelAfter(TimeSpan.FromSeconds(30));
+        while (true)
+        {
+            await using var command = database.CreateCommand(
+                "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'");
+            if ((long)(await command.ExecuteScalarAsync(patience.Token))! > 0)
+            {
+                return;
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(10), patience.Token);
+        }
     }
 }

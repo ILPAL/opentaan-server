@@ -51,3 +51,13 @@ public readonly record struct ItemGrant(
     ushort Variant1,
     ushort Variant2,
     ushort Variant3);
+
+/// <summary>An item as a client names it: by its id, where the client shows it and what it is.</summary>
+/// <param name="ItemUid">The id the server gave it.</param>
+/// <param name="Place">Where the client shows it.</param>
+/// <param name="ItemId">What the client shows it is.</param>
+public readonly record struct SeenItem(ulong ItemUid, ItemPlace Place, uint ItemId)
+{
+    /// <summary>Whether <paramref name="item"/> is this one, where the client shows it and as what.</summary>
+    public bool Is(StoredItem item) => item.ItemUid == ItemUid && item.Place == Place && item.Details.ItemId == ItemId;
+}

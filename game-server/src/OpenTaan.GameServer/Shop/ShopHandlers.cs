@@ -105,9 +105,9 @@ public sealed partial class ShopHandlers(
             _ => KeptCash(session, slot, purchase.Balance),
         };
         session.Send(balance);
-        foreach (var kind in new[] { InventoryKind.Equipment, InventoryKind.Items }.Where(purchase.Changed.Contains))
+        foreach (var update in ClientInventory.UpdatesOf(slot, purchase.Items, purchase.Changed, clock))
         {
-            session.Send(new PcUpdateInventory(slot, ClientInventory.Of(slot, kind, purchase.Items, clock)));
+            session.Send(update);
         }
 
         if (purchase.Changed.Contains(InventoryKind.Equipment)

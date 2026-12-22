@@ -2,7 +2,7 @@ using OpenTaan.Protocol.Characters;
 
 namespace OpenTaan.GameServer.Inventories;
 
-/// <summary>Where granted items go, and how what a character wears changes its look: the rules every store applies.</summary>
+/// <summary>Where granted and moved items go, and how what a character wears changes its look: the rules every store applies.</summary>
 internal static class InventoryRules
 {
     /// <summary>
@@ -71,17 +71,53 @@ internal static class InventoryRules
             items.Add((null, place, details));
         }
 
-        var was = owned.ToDictionary(item => item.ItemUid);
-        NewItem[] added = [.. items.Where(item => item.Uid is null).Select(item => new NewItem(item.Place, item.Details))];
-        ItemMove[] moved = [.. items.Where(item => item.Uid is { } uid && was[uid].Place != item.Place)
-            .Select(item => new ItemMove(item.Uid!.Value, item.Place))];
-        ItemMerge[] merged = [.. items.Where(item => item.Uid is { } uid && was[uid].Details.Quantity != item.Details.Quantity)
-            .Select(item => new ItemMerge(item.Uid!.Value, item.Details.Quantity))];
-        var changed = added.Select(item => item.Place.Kind)
-            .Concat(moved.SelectMany(move => new[] { was[move.ItemUid].Place.Kind, move.To.Kind }))
-            .Concat(merged.Select(merge => was[merge.ItemUid].Place.Kind))
-            .ToHashSet();
-        return new Placement(added, moved, merged, changed);
+        return PlacementOf(owned, items);
+    }
+
+    /// <summary>
+    /// How <paramref name="owned"/> changes when <paramref name="item"/> moves to
+    /// <paramref name="destination"/>, or null if the items are not as the client sees them:
+    /// the item is not where it shows it, or as what, or the destination does not hold the
+    /// item <paramref name="destinationItemId"/> names, 0 for none. The item there, if any,
+    /// takes the moved item's place. An item moved to where it is changes nothing.
+    /// </summary>
+    /// <remarks>
+    /// A move never joins two stacks: the client shows no way to, and the two swap instead.
+    /// Which items may be worn as which part is the client's to check: the server has no
+    /// table of them.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">A place is one no inventory has.</exception>
+    internal static Placement? Move(IReadOnlyList<StoredItem> owned, SeenItem item, ItemPlace destination, uint destinationItemId)
+    {
+        ArgumentNullException.ThrowIfNull(owned);
+        CheckPlace(item.Place, nameof(item));
+        CheckPlace(destination, nameof(destination));
+
+        var items = owned.Select(stored => (Uid: (ulong?)stored.ItemUid, stored.Place, stored.Details)).ToList();
+        var moving = Enumerable.Range(0, owned.Count).FirstOrDefault(index => item.Is(owned[index]), -1);
+        var there = items.FindIndex(stored => stored.Place == destination);
+        if (moving < 0 || (there < 0 ? 0 : items[there].Details.ItemId) != destinationItemId)
+        {
+            return null;
+        }
+
+        if (there >= 0)
+        {
+            items[there] = items[there] with { Place = item.Place };
+        }
+
+        items[moving] = items[moving] with { Place = destination };
+        return PlacementOf(owned, items);
+    }
+
+    /// <summary>The stack among <paramref name="owned"/> that <paramref name="item"/> names, as the client sees it, or null if none is.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The place is one no inventory has.</exception>
+    internal static StoredItem? Drop(IReadOnlyList<StoredItem> owned, SeenItem item)
+    {
+        ArgumentNullException.ThrowIfNull(owned);
+        CheckPlace(item.Place, nameof(item));
+
+        return owned.Where(item.Is).Select(stored => (StoredItem?)stored).SingleOrDefault();
     }
 
     /// <summary>Whether <paramref name="item"/> has expired by <paramref name="now"/>: it expires at the moment its expiry names.</summary>
@@ -116,6 +152,33 @@ internal static class InventoryRules
         ArgumentNullException.ThrowIfNull(equipment);
 
         return [.. creatorParts.Select((part, index) => equipment[index] == default ? part : equipment[index])];
+    }
+
+    // What changes from owned to items, the same items after a change: those with no id
+    // are new. An inventory changes when an item is added to it, leaves it, comes to it or
+    // moves in it, or a stack in it grows.
+    private static Placement PlacementOf(IReadOnlyList<StoredItem> owned, List<(ulong? Uid, ItemPlace Place, ItemDetails Details)> items)
+    {
+        var was = owned.ToDictionary(item => item.ItemUid);
+        NewItem[] added = [.. items.Where(item => item.Uid is null).Select(item => new NewItem(item.Place, item.Details))];
+        ItemMove[] moved = [.. items.Where(item => item.Uid is { } uid && was[uid].Place != item.Place)
+            .Select(item => new ItemMove(item.Uid!.Value, item.Place))];
+        ItemMerge[] merged = [.. items.Where(item => item.Uid is { } uid && was[uid].Details.Quantity != item.Details.Quantity)
+            .Select(item => new ItemMerge(item.Uid!.Value, item.Details.Quantity))];
+        var changed = added.Select(item => item.Place.Kind)
+            .Concat(moved.SelectMany(move => new[] { was[move.ItemUid].Place.Kind, move.To.Kind }))
+            .Concat(merged.Select(merge => was[merge.ItemUid].Place.Kind))
+            .ToHashSet();
+        return new Placement(added, moved, merged, changed);
+    }
+
+    private static void CheckPlace(ItemPlace place, string parameterName)
+    {
+        // Of refuses an inventory this server keeps no items in.
+        if (place.Position >= InventoryCapacity.Of(place.Kind))
+        {
+            throw new ArgumentOutOfRangeException(parameterName, place, $"The inventory has {InventoryCapacity.Of(place.Kind)} positions, from 0.");
+        }
     }
 
     private static ItemDetails DetailsOf(ItemGrant grant, DateTimeOffset grantedAt)

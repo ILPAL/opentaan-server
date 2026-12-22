@@ -5,7 +5,10 @@ using OpenTaan.Protocol.Items;
 
 namespace OpenTaan.GameServer.Inventories;
 
-/// <summary>What a selected character's inventories hold, as their owner's client asks about them.</summary>
+/// <summary>What a selected character's inventories hold, as their owner's client asks about them and changes them.</summary>
+/// <remarks>
+/// When an item worn changes, everyone who sees the character is shown how it looks now.
+/// </remarks>
 public sealed partial class InventoryHandlers(
     IInventoryStore store,
     ICharacterStore characters,
@@ -14,8 +17,9 @@ public sealed partial class InventoryHandlers(
     TimeProvider time,
     ILogger<InventoryHandlers> logger)
 {
-    // The inventories whose items can expire: the client asks about no others.
-    private static readonly InventoryKind[] Expiring = [InventoryKind.Equipment, InventoryKind.Items];
+    // The answer to a move that moved nothing. It names no inventory, so the client plays
+    // no sound for it, as for a move it refuses itself.
+    private static readonly PrMoveInventoryItem NothingMoved = new(0, 0);
 
     /// <summary>
     /// Takes away every item of the character in the request's slot that has expired, and
@@ -36,9 +40,6 @@ public sealed partial class InventoryHandlers(
     /// connection holds no character in, or for an inventory not that character's, can
     /// only come from a modified client and is not answered.
     /// </para>
-    /// <para>
-    /// When an item worn goes, everyone who sees the character is shown how it looks now.
-    /// </para>
     /// </remarks>
     public async ValueTask UpdateExpiredInventoryAsync(ClientSession session, PqUpdateExpiredInventory request, CancellationToken cancellationToken)
     {
@@ -47,7 +48,9 @@ public sealed partial class InventoryHandlers(
 
         var slot = request.CharacterSlot;
         if (slot >= session.SelectedCharacterIds.Count
-            || !Expiring.Any(kind => InventoryTypeIds.Of(slot, kind) == request.InventoryTypeId))
+            || InventoryTypeIds.Find(request.InventoryTypeId) is not { } inventory
+            || inventory.CharacterSlot != slot
+            || !ClientInventory.Holds(inventory.Kind))
         {
             LogNotHeld(logger, session.Id, slot, request.InventoryTypeId);
             return;
@@ -63,12 +66,125 @@ public sealed partial class InventoryHandlers(
         LogExpired(logger, session.Id, expiry.Removed.Count, characterId);
         session.Send(new PcExpiredItem(slot,
             [.. expiry.Removed.Select(item => new ExpiredItem(item.Details.ItemId, clock.ExpiryOf(item.Details.ExpiresAt)))]));
-        foreach (var kind in Expiring.Where(expiry.Changed.Contains))
+        await ShowAsync(session, slot, characterId, expiry.Items, expiry.Changed, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Moves an item of a character the connection plays, as its client asks, and answers.</summary>
+    /// <remarks>
+    /// <para>
+    /// The client moves an item when the player drags it, or clicks it to put it on or take
+    /// it off, to the place it picks; the item there, if any, takes the moved item's place.
+    /// The client checks that every item ends in an equipment part it can be worn as, and
+    /// the server takes its word for it, having no table of the items. The move is made
+    /// only if the items are where the client shows them.
+    /// </para>
+    /// <para>
+    /// The request names the inventories by their type ids, which say whose they are, and
+    /// the account of the character whose they are. Until the answer comes, the client sends
+    /// no other move or drop, so every request is answered, after the inventories that
+    /// change. The answer only plays a sound: one that moved nothing names no inventory
+    /// and plays none.
+    /// </para>
+    /// </remarks>
+    public async ValueTask MoveAsync(ClientSession session, PqMoveInventoryItem request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(request);
+
+        var moved = await MoveItemAsync(session, request, cancellationToken).ConfigureAwait(false);
+        session.Send(moved ? new PrMoveInventoryItem(request.FromInventoryTypeId, request.ToInventoryTypeId) : NothingMoved);
+    }
+
+    /// <summary>Throws away a whole stack of a character the connection plays, as its client asks, and answers.</summary>
+    /// <remarks>
+    /// The client asks once the player confirms it, naming no number of the items, and sends
+    /// no other move or drop until the answer comes; so every request is answered, after the
+    /// inventory that changes. The answer only plays a sound, which it does however the
+    /// request went: it is the only one the client takes.
+    /// </remarks>
+    public async ValueTask DropAsync(ClientSession session, PqDropInventoryItem request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(request);
+
+        await DropItemAsync(session, request, cancellationToken).ConfigureAwait(false);
+        session.Send(new PrDropInventoryItem());
+    }
+
+    private async ValueTask<bool> MoveItemAsync(ClientSession session, PqMoveInventoryItem request, CancellationToken cancellationToken)
+    {
+        // Each slot is played on an account of its own, so two places of the account named
+        // are of one character.
+        if (PlaceOf(session, request.AccountId, request.FromInventoryTypeId, request.FromPosition) is not { } from
+            || PlaceOf(session, request.AccountId, request.ToInventoryTypeId, request.ToPosition) is not { } to)
         {
-            session.Send(new PcUpdateInventory(slot, ClientInventory.Of(slot, kind, expiry.Items, clock)));
+            LogMoveNotHeld(logger, session.Id, request.AccountId, request.FromInventoryTypeId, request.ToInventoryTypeId);
+            return false;
         }
 
-        if (expiry.Changed.Contains(InventoryKind.Equipment)
+        var characterId = session.SelectedCharacterIds[from.Slot];
+        var item = new SeenItem(request.ItemUid, from.Place, request.ItemId);
+        var change = await store.MoveAsync(characterId, item, to.Place, request.ToItemId, cancellationToken).ConfigureAwait(false);
+        if (change.Outcome != ChangeOutcome.Done)
+        {
+            LogNotAsSeen(logger, session.Id, request.ItemUid, characterId, change.Outcome);
+            return false;
+        }
+
+        LogMoved(logger, session.Id, request.ItemUid, characterId, from.Place, to.Place);
+        await ShowAsync(session, from.Slot, characterId, change.Items, change.Changed, cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
+    private async ValueTask DropItemAsync(ClientSession session, PqDropInventoryItem request, CancellationToken cancellationToken)
+    {
+        if (PlaceOf(session, request.AccountId, request.InventoryTypeId, request.Position) is not { } held)
+        {
+            LogDropNotHeld(logger, session.Id, request.AccountId, request.InventoryTypeId);
+            return;
+        }
+
+        var characterId = session.SelectedCharacterIds[held.Slot];
+        var item = new SeenItem(request.ItemUid, held.Place, request.ItemId);
+        var change = await store.DropAsync(characterId, item, cancellationToken).ConfigureAwait(false);
+        if (change.Outcome != ChangeOutcome.Done)
+        {
+            LogNotAsSeen(logger, session.Id, request.ItemUid, characterId, change.Outcome);
+            return;
+        }
+
+        LogDropped(logger, session.Id, request.ItemUid, request.ItemId, characterId);
+        await ShowAsync(session, held.Slot, characterId, change.Items, change.Changed, cancellationToken).ConfigureAwait(false);
+    }
+
+    // The slot and place an inventory's type id and a position in it name, when the
+    // inventory holds items and is of a character the connection plays on the account
+    // named; otherwise null.
+    private static (byte Slot, ItemPlace Place)? PlaceOf(ClientSession session, uint accountId, uint inventoryTypeId, byte position)
+    {
+        if (InventoryTypeIds.Find(inventoryTypeId) is not { } inventory
+            || inventory.CharacterSlot >= session.SelectedCharacterIds.Count
+            || session.Accounts[inventory.CharacterSlot].AccountId != accountId
+            || !ClientInventory.Holds(inventory.Kind)
+            || position >= InventoryCapacity.Of(inventory.Kind))
+        {
+            return null;
+        }
+
+        return ((byte)inventory.CharacterSlot, new ItemPlace(inventory.Kind, position));
+    }
+
+    // Sends the character's client each inventory that changed, as it is now among items,
+    // then, if what it wears changed, shows everyone who sees it how it looks.
+    private async ValueTask ShowAsync(ClientSession session, byte slot, uint characterId, IReadOnlyList<StoredItem> items,
+        IReadOnlySet<InventoryKind> changed, CancellationToken cancellationToken)
+    {
+        foreach (var update in ClientInventory.UpdatesOf(slot, items, changed, clock))
+        {
+            session.Send(update);
+        }
+
+        if (changed.Contains(InventoryKind.Equipment)
             && await characters.FindByIdAsync(characterId, cancellationToken).ConfigureAwait(false) is { } character)
         {
             rooms.Refresh(session, character);
@@ -82,4 +198,24 @@ public sealed partial class InventoryHandlers(
     [LoggerMessage(Level = LogLevel.Information,
         Message = "Connection {ConnectionId}: {Count} item(s) of character {CharacterId} expired and were taken away")]
     private static partial void LogExpired(ILogger logger, long connectionId, int count, uint characterId);
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "Connection {ConnectionId} asked to move an item of account {AccountId} from inventory {FromInventoryTypeId} to {ToInventoryTypeId}, not both of one character it plays on that account; refused")]
+    private static partial void LogMoveNotHeld(ILogger logger, long connectionId, uint accountId, uint fromInventoryTypeId, uint toInventoryTypeId);
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "Connection {ConnectionId} asked to drop an item of account {AccountId} from inventory {InventoryTypeId}, not one of a character it plays on that account; refused")]
+    private static partial void LogDropNotHeld(ILogger logger, long connectionId, uint accountId, uint inventoryTypeId);
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "Connection {ConnectionId} named item {ItemUid} of character {CharacterId} where or as what it is not ({Outcome}); refused")]
+    private static partial void LogNotAsSeen(ILogger logger, long connectionId, ulong itemUid, uint characterId, ChangeOutcome outcome);
+
+    [LoggerMessage(Level = LogLevel.Debug,
+        Message = "Connection {ConnectionId}: item {ItemUid} of character {CharacterId} moved from {From} to {To}")]
+    private static partial void LogMoved(ILogger logger, long connectionId, ulong itemUid, uint characterId, ItemPlace from, ItemPlace to);
+
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "Connection {ConnectionId}: item {ItemUid} ({ItemId}) of character {CharacterId} was thrown away")]
+    private static partial void LogDropped(ILogger logger, long connectionId, ulong itemUid, uint itemId, uint characterId);
 }

@@ -45,4 +45,20 @@ internal static class InventoryTypeIds
 
     /// <summary>The type id of the <paramref name="kind"/> inventory of the character in <paramref name="characterSlot"/>.</summary>
     public static uint Of(int characterSlot, InventoryKind kind) => (uint)((characterSlot * KindsPerSlot) + (int)kind);
+
+    /// <summary>
+    /// The slot and kind of the inventory <paramref name="typeId"/> is the type id of, as
+    /// <see cref="Of"/> gives it, or null when it is none that this server gives.
+    /// </summary>
+    public static (int CharacterSlot, InventoryKind Kind)? Find(uint typeId)
+    {
+        if (typeId == 0)
+        {
+            return null;
+        }
+
+        // The kinds are numbered from 1, as Of counts them.
+        var kind = (InventoryKind)(((typeId - 1) % (uint)KindsPerSlot) + 1);
+        return Enum.IsDefined(kind) ? ((int)((typeId - 1) / (uint)KindsPerSlot), kind) : null;
+    }
 }

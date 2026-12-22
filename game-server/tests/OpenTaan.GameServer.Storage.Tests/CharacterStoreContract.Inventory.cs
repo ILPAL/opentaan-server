@@ -210,6 +210,137 @@ public abstract partial class CharacterStoreContract
         Assert.Distinct(kept.Select(item => item.ItemUid));
     }
 
+    [Fact]
+    public async Task ItemsMovedOnAPageAndOnAndOffTheEquipmentSwapWithWhatIsThereAndTheLookFollowsOnceReopened()
+    {
+        var store = await NewStoreAsync();
+        await GivenAccountsAsync(1001);
+        var parts = CreatorParts();
+        var created = (await store.CreateAsync(1001, "Kimi", id => NewCharacter(id, 1001, "Kimi", parts), Cancel)).Character!;
+        var kimi = created.CharacterId;
+        var items = (IInventoryStore)store;
+        var granted = (await items.GrantAsync(kimi, [Grant(510_001, wornAs: 1), Grant(500_001), Grant(510_002)], GrantedAt, Cancel)).Items;
+        var (worn, first, second) = (granted[0], granted[1], granted[2]);
+
+        var putOn = await items.MoveAsync(kimi, Seen(second), worn.Place, 510_001, Cancel);
+        var swapped = await items.MoveAsync(kimi, Seen(first), second.Place, 510_001, Cancel);
+        var moved = await items.MoveAsync(kimi, Seen(first with { Place = second.Place }), new(InventoryKind.Items, 79), 0, Cancel);
+
+        Assert.Equal((ChangeOutcome.Done, ChangeOutcome.Done, ChangeOutcome.Done), (putOn.Outcome, swapped.Outcome, moved.Outcome));
+        Assert.Equal([InventoryKind.Equipment, InventoryKind.Items], putOn.Changed.Order());
+        Assert.Equal([InventoryKind.Items], swapped.Changed);
+        Assert.Equal(
+            [
+                second with { Place = worn.Place },
+                worn with { Place = first.Place },
+                first with { Place = new(InventoryKind.Items, 79) },
+            ],
+            moved.Items);
+        var reopened = await ReopenAsync(store);
+        Assert.Equal(moved.Items, await ((IInventoryStore)reopened).ReadItemsAsync(kimi, Cancel));
+        var look = (AppearanceSlot[])parts.Clone();
+        look[1] = second.Details.AsPart;
+        var dressed = created with { Appearance = Character.AppearanceOf(Gender.Male, kimi, 1, look) };
+        Assert.Equal(dressed, await reopened.FindByIdAsync(kimi, Cancel));
+        Assert.Equal(dressed, Assert.Single(await reopened.FindByAccountAsync(1001, Cancel)));
+    }
+
+    [Fact]
+    public async Task AnItemTakenOffAfterAMatchIsKeptShowsTheCreatorsPartAgainOnceReopened()
+    {
+        var store = await NewStoreAsync();
+        await GivenAccountsAsync(1001);
+        var parts = CreatorParts();
+        var kimi = (await store.CreateAsync(1001, "Kimi", id => NewCharacter(id, 1001, "Kimi", parts), Cancel)).Character!.CharacterId;
+        var items = (IInventoryStore)store;
+        var worn = Assert.Single((await items.GrantAsync(kimi, [Grant(510_001, wornAs: 1)], GrantedAt, Cancel)).Items);
+        await store.KeepMatchAsync(MatchOf(Guid.NewGuid(), Paid(kimi, 0, won: true, ExperienceCeiling, 0)), Cancel);
+
+        var takenOff = await items.MoveAsync(kimi, Seen(worn), new(InventoryKind.Items, 0), 0, Cancel);
+
+        Assert.Equal(ChangeOutcome.Done, takenOff.Outcome);
+        Assert.Equal([InventoryKind.Equipment, InventoryKind.Items], takenOff.Changed.Order());
+        var found = (await (await ReopenAsync(store)).FindByIdAsync(kimi, Cancel))!;
+        Assert.Equal(Character.AppearanceOf(Gender.Male, kimi, 2, parts), found.Appearance);
+    }
+
+    [Fact]
+    public async Task ADroppedStackGoesWholeAndAWornOneLeavesTheLookOnceReopened()
+    {
+        var store = await NewStoreAsync();
+        await GivenAccountsAsync(1001);
+        var parts = CreatorParts();
+        var created = (await store.CreateAsync(1001, "Kimi", id => NewCharacter(id, 1001, "Kimi", parts), Cancel)).Character!;
+        var kimi = created.CharacterId;
+        var items = (IInventoryStore)store;
+        var granted = (await items.GrantAsync(kimi, [Grant(510_001, wornAs: 1), Grant(530_001, quantity: 12), Grant(500_001)], GrantedAt, Cancel)).Items;
+
+        var stack = await items.DropAsync(kimi, Seen(granted[1]), Cancel);
+        var worn = await items.DropAsync(kimi, Seen(granted[0]), Cancel);
+
+        Assert.Equal((ChangeOutcome.Done, ChangeOutcome.Done), (stack.Outcome, worn.Outcome));
+        Assert.Equal([InventoryKind.Items], stack.Changed);
+        Assert.Equal([InventoryKind.Equipment], worn.Changed);
+        Assert.Equal([granted[2]], worn.Items);
+        var reopened = await ReopenAsync(store);
+        Assert.Equal([granted[2]], await ((IInventoryStore)reopened).ReadItemsAsync(kimi, Cancel));
+        Assert.Equal(created, await reopened.FindByIdAsync(kimi, Cancel));
+    }
+
+    [Fact]
+    public async Task AMoveOrDropOfItemsNotAsTheirOwnersClientSeesThemChangesNothing()
+    {
+        var store = await NewStoreAsync();
+        var (kimi, rong) = await TwoCharactersAsync(store);
+        var items = (IInventoryStore)store;
+        var owned = (await items.GrantAsync(kimi, [Grant(500_001), Grant(510_001, wornAs: 3)], GrantedAt, Cancel)).Items;
+        var others = Assert.Single((await items.GrantAsync(rong, [Grant(500_002)], GrantedAt, Cancel)).Items);
+        var free = new ItemPlace(InventoryKind.Items, 5);
+
+        var refused = new[]
+        {
+            await items.MoveAsync(kimi, Seen(others), free, 0, Cancel),
+            await items.MoveAsync(kimi, Seen(owned[0]) with { Place = free }, new(InventoryKind.Items, 6), 0, Cancel),
+            await items.MoveAsync(kimi, Seen(owned[0]) with { ItemId = 500_009 }, free, 0, Cancel),
+            await items.MoveAsync(kimi, Seen(owned[0]), owned[1].Place, 0, Cancel),
+            await items.MoveAsync(kimi, Seen(owned[1]), free, 500_002, Cancel),
+            await items.DropAsync(kimi, Seen(others), Cancel),
+            await items.DropAsync(kimi, Seen(owned[0]) with { ItemId = 500_009 }, Cancel),
+        };
+
+        Assert.All(refused, result => Assert.Equal((ChangeOutcome.NotAsSeen, 0, 0), (result.Outcome, result.Items.Count, result.Changed.Count)));
+        var reopened = (IInventoryStore)await ReopenAsync(store);
+        Assert.Equal(owned, await reopened.ReadItemsAsync(kimi, Cancel));
+        Assert.Equal([others], await reopened.ReadItemsAsync(rong, Cancel));
+        foreach (var nobody in new[] { rong + 1, 0u })
+        {
+            var moved = await reopened.MoveAsync(nobody, Seen(others), free, 0, Cancel);
+            var dropped = await reopened.DropAsync(nobody, Seen(others), Cancel);
+            Assert.Equal((ChangeOutcome.NoSuchCharacter, 0), (moved.Outcome, moved.Items.Count));
+            Assert.Equal((ChangeOutcome.NoSuchCharacter, 0), (dropped.Outcome, dropped.Items.Count));
+        }
+    }
+
+    [Fact]
+    public async Task OfManySimultaneousMovesIntoOneFreePlaceOnlyOneIsMade()
+    {
+        var store = await NewStoreAsync();
+        var (kimi, _) = await TwoCharactersAsync(store);
+        var items = (IInventoryStore)store;
+        var owned = (await items.GrantAsync(kimi, [.. Enumerable.Range(0, Contenders).Select(index => Grant((uint)(500_100 + index)))],
+            GrantedAt, Cancel)).Items;
+        var free = new ItemPlace(InventoryKind.Items, 79);
+
+        var results = await Race(async contender => await items.MoveAsync(kimi, Seen(owned[(int)contender - 1001]), free, 0, Cancel));
+
+        Assert.Equal(1, results.Count(result => result.Outcome == ChangeOutcome.Done));
+        Assert.All(results.Where(result => result.Outcome != ChangeOutcome.Done), result => Assert.Equal(ChangeOutcome.NotAsSeen, result.Outcome));
+        var kept = await ((IInventoryStore)await ReopenAsync(store)).ReadItemsAsync(kimi, Cancel);
+        Assert.Equal(Contenders, kept.Count);
+        Assert.Equal(free, kept[^1].Place);
+        Assert.Distinct(kept.Select(item => item.Place));
+    }
+
     // Parts a character creator could have chosen, one of them colour alone.
     private static AppearanceSlot[] CreatorParts()
     {
@@ -225,4 +356,7 @@ public abstract partial class CharacterStoreContract
 
     // What a grant of the same item gives, with no expiry.
     private static ItemDetails Details(uint itemId, ushort quantity = 1) => new(itemId, quantity, null, (ushort)(itemId % 9), 2, 3);
+
+    // An item as its owner's client shows it.
+    private static SeenItem Seen(StoredItem item) => new(item.ItemUid, item.Place, item.Details.ItemId);
 }

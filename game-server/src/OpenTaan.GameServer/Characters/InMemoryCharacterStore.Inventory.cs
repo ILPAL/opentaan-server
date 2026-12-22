@@ -42,6 +42,55 @@ public sealed partial class InMemoryCharacterStore : IInventoryStore
             return null;
         }
 
+        Apply(characterId, owned, placement);
+        return placement;
+    }
+
+    public ValueTask<InventoryChange> MoveAsync(uint characterId, SeenItem item, ItemPlace destination, uint destinationItemId,
+        CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            if (!_characters.ContainsKey(characterId))
+            {
+                return ValueTask.FromResult(InventoryChange.Refused(ChangeOutcome.NoSuchCharacter));
+            }
+
+            var owned = ItemsOf(characterId);
+            if (InventoryRules.Move(owned, item, destination, destinationItemId) is not { } placement)
+            {
+                return ValueTask.FromResult(InventoryChange.Refused(ChangeOutcome.NotAsSeen));
+            }
+
+            Apply(characterId, owned, placement);
+            return ValueTask.FromResult(new InventoryChange(ChangeOutcome.Done, ItemsOf(characterId), placement.Changed));
+        }
+    }
+
+    public ValueTask<InventoryChange> DropAsync(uint characterId, SeenItem item, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            if (!_characters.ContainsKey(characterId))
+            {
+                return ValueTask.FromResult(InventoryChange.Refused(ChangeOutcome.NoSuchCharacter));
+            }
+
+            var owned = ItemsOf(characterId);
+            if (InventoryRules.Drop(owned, item) is not { } dropped)
+            {
+                return ValueTask.FromResult(InventoryChange.Refused(ChangeOutcome.NotAsSeen));
+            }
+
+            _items[characterId] = [.. owned.Where(stored => stored.ItemUid != dropped.ItemUid)];
+            return ValueTask.FromResult(new InventoryChange(
+                ChangeOutcome.Done, ItemsOf(characterId), new HashSet<InventoryKind> { dropped.Place.Kind }));
+        }
+    }
+
+    // Makes the changes of placement to owned, the items of an existing character.
+    private void Apply(uint characterId, StoredItem[] owned, Placement placement)
+    {
         var moves = placement.Moved.ToDictionary(move => move.ItemUid, move => move.To);
         var merges = placement.Merged.ToDictionary(merge => merge.ItemUid, merge => merge.Quantity);
         List<StoredItem> items =
@@ -54,7 +103,6 @@ public sealed partial class InMemoryCharacterStore : IInventoryStore
             .. placement.Added.Select(item => new StoredItem(_nextItemUid++, item.Place, item.Details)),
         ];
         _items[characterId] = items;
-        return placement;
     }
 
     public ValueTask<ExpiryResult> RemoveExpiredAsync(uint characterId, DateTimeOffset now, CancellationToken cancellationToken)

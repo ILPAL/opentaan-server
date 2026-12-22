@@ -211,6 +211,125 @@ public sealed class InventoryRulesTests
         }
     }
 
+    [Fact]
+    public void AnItemMovedToAFreePlaceOnItsPageGoesThereAlone()
+    {
+        StoredItem[] owned = [Owned(41, InventoryKind.Items, 0, 500_001), Owned(42, InventoryKind.Items, 1, 500_002)];
+
+        var placement = InventoryRules.Move(owned, Seen(owned[0]), new(InventoryKind.Items, 79), 0)!;
+
+        Assert.Equal([new ItemMove(41, new(InventoryKind.Items, 79))], placement.Moved);
+        Assert.Equal((0, 0), (placement.Added.Count, placement.Merged.Count));
+        Assert.Equal([InventoryKind.Items], placement.Changed);
+    }
+
+    [Fact]
+    public void AnItemMovedOntoAnotherSwapsPlacesWithItEvenWhenTheyAreOneItem()
+    {
+        StoredItem[] owned = [Owned(41, InventoryKind.Items, 2, 530_001, quantity: 4), Owned(42, InventoryKind.Items, 6, 530_001, quantity: 9)];
+
+        var placement = InventoryRules.Move(owned, Seen(owned[1]), new(InventoryKind.Items, 2), 530_001)!;
+
+        Assert.Equal([new ItemMove(41, new(InventoryKind.Items, 6)), new ItemMove(42, new(InventoryKind.Items, 2))], placement.Moved);
+        Assert.Empty(placement.Merged);
+        Assert.Equal([InventoryKind.Items], placement.Changed);
+    }
+
+    [Fact]
+    public void AnItemPutOnTakesItsPartAndTheItemWornThereTakesItsPlaceOnThePage()
+    {
+        StoredItem[] owned = [Owned(41, InventoryKind.Equipment, 4, 510_001), Owned(42, InventoryKind.Items, 7, 510_002)];
+
+        var worn = InventoryRules.Move(owned, Seen(owned[1]), new(InventoryKind.Equipment, 4), 510_001)!;
+        var wornAlone = InventoryRules.Move(owned, Seen(owned[1]), new(InventoryKind.Equipment, 5), 0)!;
+
+        Assert.Equal([new ItemMove(41, new(InventoryKind.Items, 7)), new ItemMove(42, new(InventoryKind.Equipment, 4))], worn.Moved);
+        Assert.Equal([InventoryKind.Equipment, InventoryKind.Items], worn.Changed.Order());
+        Assert.Equal([new ItemMove(42, new(InventoryKind.Equipment, 5))], wornAlone.Moved);
+        Assert.Equal([InventoryKind.Equipment, InventoryKind.Items], wornAlone.Changed.Order());
+    }
+
+    [Fact]
+    public void APlaceIsOfOneInventorySoAPartIsFreeWhateverThePageHoldsAtItsNumber()
+    {
+        StoredItem[] owned = [Owned(41, InventoryKind.Items, 3, 500_001), Owned(42, InventoryKind.Items, 9, 510_001)];
+
+        var placement = InventoryRules.Move(owned, Seen(owned[1]), new(InventoryKind.Equipment, 3), 0)!;
+
+        Assert.Equal([new ItemMove(42, new(InventoryKind.Equipment, 3))], placement.Moved);
+        Assert.Null(InventoryRules.Move(owned, Seen(owned[1]), new(InventoryKind.Equipment, 3), 500_001));
+    }
+
+    [Fact]
+    public void AnItemTakenOffChangesTheEquipmentItLeavesAsWellAsThePageItGoesTo()
+    {
+        StoredItem[] owned = [Owned(41, InventoryKind.Equipment, 4, 510_001), Owned(42, InventoryKind.Items, 0, 500_001)];
+
+        var placement = InventoryRules.Move(owned, Seen(owned[0]), new(InventoryKind.Items, 1), 0)!;
+
+        Assert.Equal([new ItemMove(41, new(InventoryKind.Items, 1))], placement.Moved);
+        Assert.Empty(placement.Added);
+        Assert.Equal([InventoryKind.Equipment, InventoryKind.Items], placement.Changed.Order());
+    }
+
+    [Fact]
+    public void AnItemMovedToWhereItIsChangesNothing()
+    {
+        StoredItem[] owned = [Owned(41, InventoryKind.Equipment, 4, 510_001)];
+
+        var placement = InventoryRules.Move(owned, Seen(owned[0]), owned[0].Place, 510_001)!;
+
+        Assert.Equal((0, 0, 0, 0), (placement.Added.Count, placement.Moved.Count, placement.Merged.Count, placement.Changed.Count));
+    }
+
+    [Fact]
+    public void AMoveOfItemsNotAsTheClientSeesThemIsRefused()
+    {
+        StoredItem[] owned = [Owned(41, InventoryKind.Items, 0, 500_001), Owned(42, InventoryKind.Items, 1, 500_002)];
+        var seen = Seen(owned[0]);
+        var free = new ItemPlace(InventoryKind.Items, 2);
+
+        (SeenItem Item, ItemPlace Destination, uint DestinationItemId)[] refused =
+        [
+            (seen with { ItemUid = 43 }, free, 0),
+            (seen with { Place = new(InventoryKind.Items, 3) }, free, 0),
+            (seen with { Place = new(InventoryKind.Equipment, 0) }, free, 0),
+            (seen with { ItemId = 500_002 }, free, 0),
+            (seen, owned[1].Place, 0),
+            (seen, owned[1].Place, 500_001),
+            (seen, free, 500_002),
+        ];
+
+        Assert.All(refused, move => Assert.Null(InventoryRules.Move(owned, move.Item, move.Destination, move.DestinationItemId)));
+    }
+
+    [Theory]
+    [InlineData(InventoryKind.Items, 80)]
+    [InlineData(InventoryKind.Equipment, 16)]
+    [InlineData(InventoryKind.Bingo, 0)]
+    public void AMoveToOrFromAPlaceNoInventoryHasIsAMistake(InventoryKind kind, byte position)
+    {
+        StoredItem[] owned = [Owned(41, InventoryKind.Items, 0, 500_001)];
+        var nowhere = new ItemPlace(kind, position);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => InventoryRules.Move(owned, Seen(owned[0]), nowhere, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => InventoryRules.Move(owned, Seen(owned[0]) with { Place = nowhere }, owned[0].Place, 500_001));
+        Assert.Throws<ArgumentOutOfRangeException>(() => InventoryRules.Drop(owned, Seen(owned[0]) with { Place = nowhere }));
+    }
+
+    [Fact]
+    public void AStackIsDroppedOnlyAsTheClientSeesIt()
+    {
+        StoredItem[] owned = [Owned(41, InventoryKind.Items, 0, 500_001, quantity: 12), Owned(42, InventoryKind.Equipment, 3, 510_001)];
+        var seen = Seen(owned[0]);
+
+        Assert.Equal(owned[0], InventoryRules.Drop(owned, seen));
+        Assert.Equal(owned[1], InventoryRules.Drop(owned, Seen(owned[1])));
+        Assert.All(
+            [seen with { ItemUid = 42 }, seen with { Place = new(InventoryKind.Items, 1) }, seen with { ItemId = 500_002 }],
+            item => Assert.Null(InventoryRules.Drop(owned, item)));
+    }
+
     private static StoredItem[] FullItemsPage() =>
         [.. Enumerable.Range(0, InventoryCapacity.Of(InventoryKind.Items))
             .Select(position => Owned((ulong)(100 + position), InventoryKind.Items, (byte)position, (uint)(500_100 + position)))];
@@ -223,4 +342,6 @@ public sealed class InventoryRulesTests
 
     private static StoredItem Owned(ulong uid, InventoryKind kind, byte position, uint itemId, ushort quantity = 1) =>
         new(uid, new ItemPlace(kind, position), Details(itemId, quantity));
+
+    private static SeenItem Seen(StoredItem item) => new(item.ItemUid, item.Place, item.Details.ItemId);
 }

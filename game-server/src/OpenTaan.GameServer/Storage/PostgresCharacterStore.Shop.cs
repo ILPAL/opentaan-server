@@ -77,8 +77,7 @@ public sealed partial class PostgresCharacterStore : IShopStore
                 item.Days is { } days ? (object)(int)days : DBNull.Value).ConfigureAwait(false);
         }
 
-        await using var after = Command(connection, transaction, ItemsSql, [(long)characterId]);
-        var items = await ReadItemsAsync(after, cancellationToken).ConfigureAwait(false);
+        var items = await ReadLockedAsync(connection, transaction, characterId, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return new PurchaseResult(PurchaseOutcome.Bought, left, items, placement.Changed);
     }

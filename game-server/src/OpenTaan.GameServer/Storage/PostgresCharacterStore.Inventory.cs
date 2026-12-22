@@ -16,8 +16,14 @@ public sealed partial class PostgresCharacterStore : IInventoryStore
 
     private const string LockItemOwnerSql = "SELECT 1 FROM characters WHERE character_id = $1 FOR UPDATE";
 
-    private const string MoveItemSql =
-        "UPDATE character_items SET kind = $3, position = $4 WHERE character_id = $1 AND item_uid = $2";
+    // Every item in one statement: the position each takes may be one another leaves, as
+    // when two swap, and the schema checks no two share one only once the statement ends.
+    private const string MoveItemsSql =
+        "UPDATE character_items AS item SET kind = moved.kind, position = moved.position " +
+        "FROM unnest($2::bigint[], $3::smallint[], $4::smallint[]) AS moved (item_uid, kind, position) " +
+        "WHERE item.character_id = $1 AND item.item_uid = moved.item_uid";
+
+    private const string DropItemSql = "DELETE FROM character_items WHERE character_id = $1 AND item_uid = $2";
 
     private const string MergeItemSql =
         "UPDATE character_items SET quantity = $3 WHERE character_id = $1 AND item_uid = $2";
@@ -53,8 +59,7 @@ public sealed partial class PostgresCharacterStore : IInventoryStore
             return GrantResult.Refused(GrantOutcome.InventoryFull);
         }
 
-        await using var after = Command(connection, transaction, ItemsSql, [(long)characterId]);
-        var items = await ReadItemsAsync(after, cancellationToken).ConfigureAwait(false);
+        var items = await ReadLockedAsync(connection, transaction, characterId, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return new GrantResult(GrantOutcome.Granted, items, placement.Changed);
     }
@@ -64,18 +69,71 @@ public sealed partial class PostgresCharacterStore : IInventoryStore
     private static async Task<Placement?> GiveLockedAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
         uint characterId, IReadOnlyList<ItemGrant> grants, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        await using var owned = Command(connection, transaction, ItemsSql, [(long)characterId]);
-        if (InventoryRules.Place(await ReadItemsAsync(owned, cancellationToken).ConfigureAwait(false), grants, now) is not { } placement)
+        var owned = await ReadLockedAsync(connection, transaction, characterId, cancellationToken).ConfigureAwait(false);
+        if (InventoryRules.Place(owned, grants, now) is not { } placement)
         {
             return null;
         }
 
-        // Moved first: every place a move takes was free before the grant, and every new
-        // item's place is free once the moves are made.
-        foreach (var move in placement.Moved)
+        await ApplyLockedAsync(connection, transaction, characterId, placement, cancellationToken).ConfigureAwait(false);
+        return placement;
+    }
+
+    public async ValueTask<InventoryChange> MoveAsync(uint characterId, SeenItem item, ItemPlace destination, uint destinationItemId,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        if (await ScalarAsync(connection, transaction, LockItemOwnerSql, cancellationToken, (long)characterId).ConfigureAwait(false) is null)
         {
-            await ExecuteAsync(connection, transaction, MoveItemSql, cancellationToken,
-                (long)characterId, (long)move.ItemUid, (short)move.To.Kind, (short)move.To.Position).ConfigureAwait(false);
+            return InventoryChange.Refused(ChangeOutcome.NoSuchCharacter);
+        }
+
+        var owned = await ReadLockedAsync(connection, transaction, characterId, cancellationToken).ConfigureAwait(false);
+        if (InventoryRules.Move(owned, item, destination, destinationItemId) is not { } placement)
+        {
+            return InventoryChange.Refused(ChangeOutcome.NotAsSeen);
+        }
+
+        await ApplyLockedAsync(connection, transaction, characterId, placement, cancellationToken).ConfigureAwait(false);
+        var items = await ReadLockedAsync(connection, transaction, characterId, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return new InventoryChange(ChangeOutcome.Done, items, placement.Changed);
+    }
+
+    public async ValueTask<InventoryChange> DropAsync(uint characterId, SeenItem item, CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        if (await ScalarAsync(connection, transaction, LockItemOwnerSql, cancellationToken, (long)characterId).ConfigureAwait(false) is null)
+        {
+            return InventoryChange.Refused(ChangeOutcome.NoSuchCharacter);
+        }
+
+        var owned = await ReadLockedAsync(connection, transaction, characterId, cancellationToken).ConfigureAwait(false);
+        if (InventoryRules.Drop(owned, item) is not { } dropped)
+        {
+            return InventoryChange.Refused(ChangeOutcome.NotAsSeen);
+        }
+
+        await ExecuteAsync(connection, transaction, DropItemSql, cancellationToken, (long)characterId, (long)dropped.ItemUid).ConfigureAwait(false);
+        var items = await ReadLockedAsync(connection, transaction, characterId, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return new InventoryChange(ChangeOutcome.Done, items, new HashSet<InventoryKind> { dropped.Place.Kind });
+    }
+
+    // Makes the changes of placement to the items of a character whose row the transaction has locked.
+    private static async Task ApplyLockedAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        uint characterId, Placement placement, CancellationToken cancellationToken)
+    {
+        // Moved first: every new item's place is free once the moves are made.
+        if (placement.Moved.Count > 0)
+        {
+            await ExecuteAsync(connection, transaction, MoveItemsSql, cancellationToken,
+                (long)characterId,
+                placement.Moved.Select(move => (long)move.ItemUid).ToArray(),
+                placement.Moved.Select(move => (short)move.To.Kind).ToArray(),
+                placement.Moved.Select(move => (short)move.To.Position).ToArray()).ConfigureAwait(false);
         }
 
         foreach (var merge in placement.Merged)
@@ -91,8 +149,14 @@ public sealed partial class PostgresCharacterStore : IInventoryStore
                 details.ExpiresAt is { } expiry ? (object)expiry.ToUniversalTime() : DBNull.Value,
                 (int)details.Variant1, (int)details.Variant2, (int)details.Variant3).ConfigureAwait(false);
         }
+    }
 
-        return placement;
+    // The items of a character, read in the transaction that has locked its row.
+    private static async Task<List<StoredItem>> ReadLockedAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        uint characterId, CancellationToken cancellationToken)
+    {
+        await using var command = Command(connection, transaction, ItemsSql, [(long)characterId]);
+        return await ReadItemsAsync(command, cancellationToken).ConfigureAwait(false);
     }
 
     public async ValueTask<ExpiryResult> RemoveExpiredAsync(uint characterId, DateTimeOffset now, CancellationToken cancellationToken)
@@ -106,8 +170,7 @@ public sealed partial class PostgresCharacterStore : IInventoryStore
 
         await using var remove = Command(connection, transaction, RemoveExpiredSql, [(long)characterId, now.ToUniversalTime()]);
         var removed = await ReadItemsAsync(remove, cancellationToken).ConfigureAwait(false);
-        await using var after = Command(connection, transaction, ItemsSql, [(long)characterId]);
-        var items = await ReadItemsAsync(after, cancellationToken).ConfigureAwait(false);
+        var items = await ReadLockedAsync(connection, transaction, characterId, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return new ExpiryResult(removed, items);
     }

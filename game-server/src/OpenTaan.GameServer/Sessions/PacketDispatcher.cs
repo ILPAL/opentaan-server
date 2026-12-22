@@ -130,6 +130,8 @@ public sealed partial class PacketDispatcher
             [PqLobbyLeave.RegistryId] = Route.To<PqLobbyLeave>(PqLobbyLeave.TryRead, lobby.LeaveAsync),
             [PqUpdateExpiredInventory.RegistryId] = Route.To<PqUpdateExpiredInventory>(
                 PqUpdateExpiredInventory.TryRead, inventories.UpdateExpiredInventoryAsync),
+            [PqMoveInventoryItem.RegistryId] = Route.To<PqMoveInventoryItem>(PqMoveInventoryItem.TryRead, inventories.MoveAsync),
+            [PqDropInventoryItem.RegistryId] = Route.To<PqDropInventoryItem>(PqDropInventoryItem.TryRead, inventories.DropAsync),
             [PqShopBuyItem.RegistryId] = Route.To<PqShopBuyItem>(PqShopBuyItem.TryRead, shop.BuyAsync),
             [PcChatMsg.RegistryId] = Route.To<PcChatMsg>(PcChatMsg.TryRead, chat.GeneralAsync),
             [PcUploadWebImage.RegistryId] = Route.To<PcUploadWebImage>(PcUploadWebImage.TryRead, lobby.UploadPortraitAsync),
