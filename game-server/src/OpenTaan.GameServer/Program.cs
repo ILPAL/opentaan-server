@@ -175,15 +175,9 @@ builder.Services.AddSingleton(provider =>
     {
         log.LogInformation("The shop sells nothing: {Setting} names no file of its rows", $"{ShopOptions.Section}:{nameof(ShopOptions.CatalogFile)}");
     }
-    else if (shop.WaitingForBingo == 0)
-    {
-        log.LogInformation("The shop sells {Count} rows, from {Source}", shop.Count, shopFound);
-    }
     else
     {
-        log.LogInformation(
-            "The shop sells {Count} rows, from {Source}, and not the {Waiting} that give bingo materials, which wait for bingo cards",
-            shop.Count, shopFound, shop.WaitingForBingo);
+        log.LogInformation("The shop sells {Count} rows, from {Source}", shop.Count, shopFound);
     }
 
     return shop;

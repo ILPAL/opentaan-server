@@ -226,10 +226,12 @@ a modified client cannot give itself items or a partner at creation.
 
 ## Items and the shop
 
-Each character's items are kept in PostgreSQL, in two inventories: what it wears, one
-item to each of the 16 parts of its appearance, and its items page of 80 places. The
-client is sent both when the player selects the character, with an empty bingo
-inventory, as this server keeps no bingo cards yet.
+Each character's items are kept in PostgreSQL, in three inventories: what it wears, one
+item to each of the 16 parts of its appearance; its items page of 80 places; and its
+bingo inventory, which holds its bingo materials, such as gems, one stack to each. The
+client is sent all three when the player selects the character. It lists the bingo
+inventory in the player's information and offers no way to move or throw away what is
+in it.
 
 - **Expiry.** An item bought for some days expires when they are over. The client
   looks for expired items on its own clock when the player opens their information,
@@ -239,21 +241,26 @@ inventory, as this server keeps no bingo cards yet.
   shows. The server sells what the row says, for gold or league money, which are the
   character's, or for cash, which is the account's, and refuses a price that is not the
   row's. Several of an item that never expires join a stack of that item on the items
-  page. The shop sells no row that gives a bingo material, and with no shop table
-  (`Shop:CatalogFile`) it sells nothing.
+  page. A bingo material a row gives, such as the gems most rows paid in cash give with
+  their item, goes in the bingo inventory, whatever inventory the client names for it,
+  and joins the stack of the same material. The item table (`Items:DefinitionsFile`)
+  says which items are bingo materials, so the shop needs it. With no shop table
+  (`Shop:CatalogFile`) the shop sells nothing.
 - **Moving and throwing away.** The player drags items between the items page and the
   parts they are worn as, puts them on and takes them off, and throws a whole stack
   away. Everyone who sees the character is shown what it wears now.
 - **Using an item.** The one item that does something when used renames its owner's
   character: the new name follows the rules of a new character's, and the item is used,
-  one of its stack, only if no other character has the name. Which item is which comes
-  from the client's item table (`Items:DefinitionsFile`). Without it every item a player
-  uses is refused, as is an item that has expired.
+  one of its stack, only if no other character has the name. The client then says the
+  name has changed and quits when the player presses OK, so the player logs in again
+  under the new name. Which item is which comes from the client's item table
+  (`Items:DefinitionsFile`). Without it every item a player uses is refused, as is an
+  item that has expired.
 
 The client decides which part of the appearance an item is worn as, both when it moves
 an item and when it buys one to wear, and the server takes its word for it until it
-checks it against the item table. Gifts, bingo cards and their materials, and lottery
-tickets are not there yet.
+checks it against the item table. Gifts, bingo cards and lottery tickets are not there
+yet: gems wait in the bingo inventory for the bingo cards they fill.
 
 The times the client is shown, such as when an item expires, are in the time zone of
 the host the server runs on: the client shows them as they are sent, and the protocol
@@ -928,5 +935,5 @@ dotnet run --project src/OpenTaan.GameServer -- --GameServer:Port=2181 --PlayTim
 | `Rewards:PayoutAttempts`, `Rewards:PayoutRetryDelay` | `3`, `00:00:02` | How many times the server tries to keep a match payment or a picked card, and how long it waits between tries, before it gives up and logs the payment as lost. |
 | `Portraits:Folder` | none | Where the pictures clients send of their characters are kept. A relative path is taken from the content root. |
 | `Characters:CreatorParts` | `1, 3, 5, 8` | The appearance parts the client's character creator offers; a new character keeps only these. |
-| `Shop:CatalogFile` | none | Optional path to a local copy of the client's shop table: the client's own file, its XML or the JSON of its rows, told apart by their content. The client's buy requests name a row and the price it shows, so the server needs the same rows. A row that gives a bingo material is not sold, as the server keeps no bingo cards yet; it knows those items from `Items:DefinitionsFile`. Unset, the shop sells nothing; set to a file that is missing or not the shop's table, the server refuses to start. See [`client-data/README.md`](../client-data/README.md). |
-| `Items:DefinitionsFile` | none | Optional path to a local copy of the client's item table: the client's own file, its XML or the JSON of its items, told apart by their content. It says what kind of item each one is. A request to use an item names only the item, so the server needs the same table to know what using it does; today that is renaming the character, and the shop leaves out rows that give a bingo material. Unset, every item a player uses is refused; set to a file that is missing or not the item table, the server refuses to start. See [`client-data/README.md`](../client-data/README.md). |
+| `Shop:CatalogFile` | none | Optional path to a local copy of the client's shop table: the client's own file, its XML or the JSON of its rows, told apart by their content. The client's buy requests name a row and the price it shows, so the server needs the same rows. It needs `Items:DefinitionsFile` too, which says which items the rows give are bingo materials: those go in the bingo inventory. Unset, the shop sells nothing; set to a file that is missing or not the shop's table, or without `Items:DefinitionsFile`, the server refuses to start. See [`client-data/README.md`](../client-data/README.md). |
+| `Items:DefinitionsFile` | none | Optional path to a local copy of the client's item table: the client's own file, its XML or the JSON of its items, told apart by their content. It says what kind of item each one is. A request to use an item names only the item, so the server needs the same table to know what using it does; today that is renaming the character, and the shop puts the bingo materials it sells in the bingo inventory. Unset, every item a player uses is refused; set to a file that is missing or not the item table, the server refuses to start. See [`client-data/README.md`](../client-data/README.md). |

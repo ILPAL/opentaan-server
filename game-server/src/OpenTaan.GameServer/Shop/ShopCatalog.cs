@@ -12,7 +12,8 @@ public sealed class ShopOptions
     /// The client's shop table, kept beside the server: its own file, its XML or the JSON of
     /// its rows, told apart by their content. The rows are the client's own, which a request
     /// names but does not describe. A relative path is looked for from the server's folder
-    /// up. Unset, the shop sells nothing. See <see cref="ShopCatalog"/>.
+    /// up. Unset, the shop sells nothing; set, it needs <see cref="ItemOptions.DefinitionsFile"/>
+    /// too, to tell the bingo materials its rows give. See <see cref="ShopCatalog"/>.
     /// </summary>
     public string? CatalogFile { get; set; }
 }
@@ -26,9 +27,10 @@ public sealed class ShopOptions
 /// the shop is closed and sells nothing.
 /// </para>
 /// <para>
-/// A bingo material goes in the bingo inventory, and this server keeps no bingo cards yet,
-/// so the shop does not sell a row that gives one. It knows which items are bingo materials
-/// from the client's items, when it has them.
+/// A bingo material goes in the bingo inventory, as most rows paid in cash give gems with
+/// their item. The client never looks for expired items there, so a row that gives one that
+/// expires is refused. Which items are bingo materials comes from the client's items, so a
+/// configured shop needs them too.
 /// </para>
 /// </remarks>
 public sealed class ShopCatalog
@@ -45,7 +47,7 @@ public sealed class ShopCatalog
     {
     }
 
-    /// <summary>A shop selling <paramref name="rows"/>, but none that gives an item <paramref name="items"/> say is a bingo material.</summary>
+    /// <summary>A shop selling <paramref name="rows"/>, whose bingo materials <paramref name="items"/> say which are.</summary>
     /// <exception cref="ArgumentException">There are no rows, two share an id, or one sells nothing a character could be given.</exception>
     public ShopCatalog(IReadOnlyList<ShopRow> rows, ItemTable items)
     {
@@ -60,7 +62,7 @@ public sealed class ShopCatalog
         var ids = new HashSet<uint>();
         foreach (var row in rows)
         {
-            if (Problem(row) is { } problem)
+            if ((Problem(row) ?? ExpiringMaterial(row, items)) is { } problem)
             {
                 throw new ArgumentException($"Row {row.ShopItemId} cannot be sold: {problem}.", nameof(rows));
             }
@@ -70,14 +72,7 @@ public sealed class ShopCatalog
                 throw new ArgumentException($"Two rows have the id {row.ShopItemId}.", nameof(rows));
             }
 
-            if (row.Items.Any(item => items.Find(item.ItemId)?.Type == ItemType.BingoMaterial))
-            {
-                WaitingForBingo++;
-            }
-            else
-            {
-                _rows.Add(row.ShopItemId, row);
-            }
+            _rows.Add(row.ShopItemId, row);
         }
     }
 
@@ -91,9 +86,6 @@ public sealed class ShopCatalog
 
     /// <summary>The rows it sells.</summary>
     public int Count => _rows.Count;
-
-    /// <summary>The rows it was given that it does not sell, as they give a bingo material.</summary>
-    public int WaitingForBingo { get; }
 
     /// <summary>The row with <paramref name="shopItemId"/>, or null when the shop sells none.</summary>
     public ShopRow? Find(uint shopItemId) => _rows.GetValueOrDefault(shopItemId);
@@ -123,6 +115,13 @@ public sealed class ShopCatalog
             return Closed;
         }
 
+        if (items.Count == 0)
+        {
+            problem = $"{Setting} needs {ItemOptions.Section}:{nameof(ItemOptions.DefinitionsFile)} too: without the client's items "
+                + "the server cannot tell which items the shop's rows give are bingo materials, which go in the bingo inventory";
+            return null;
+        }
+
         found = LocalFiles.Locate(file, contentRoot);
         if (found is null)
         {
@@ -148,6 +147,12 @@ public sealed class ShopCatalog
         problem = refusal is null ? null : $"The shop's rows in {found} cannot be used: {refusal}";
         return catalog;
     }
+
+    // A bingo material goes in the bingo inventory, where the client never looks for expired items.
+    private static string? ExpiringMaterial(ShopRow row, ItemTable items) =>
+        row.Items.Any(item => item.Days is not null && items.Find(item.ItemId)?.Type == ItemType.BingoMaterial)
+            ? "it gives a bingo material that expires, and the client never looks for expired items in the bingo inventory"
+            : null;
 
     private static string? Problem(ShopRow row) => row switch
     {

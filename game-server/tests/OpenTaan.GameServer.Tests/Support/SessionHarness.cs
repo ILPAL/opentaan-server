@@ -156,7 +156,12 @@ internal static class SessionHarness
         new ShopRow(7003, ShopCurrency.Cash, 900, [new ShopRowItem(520_002, 1, Days: 30)]),
         new ShopRow(7004, ShopCurrency.LeagueMoney, 200, [new ShopRowItem(520_003, 1)]),
         new ShopRow(7005, ShopCurrency.Gold, 2_000, [new ShopRowItem(520_004, 1, Days: 7), new ShopRowItem(530_002, 2)]),
+        new ShopRow(7006, ShopCurrency.Cash, 80, [new ShopRowItem(520_005, 1, Days: 7), new ShopRowItem(BingoMaterialId, 3)]),
+        new ShopRow(7007, ShopCurrency.Gold, 400, [new ShopRowItem(BingoMaterialId, 20)]),
     ]);
+
+    /// <summary>The id of an invented bingo material, in <see cref="TestItems"/>, which <see cref="TestShop"/>'s rows 7006 and 7007 give.</summary>
+    public const uint BingoMaterialId = 500_001;
 
     /// <summary>The id of an invented item that renames its owner's character, in <see cref="TestItems"/>.</summary>
     public const uint RenameItemId = 590_001;
@@ -165,7 +170,7 @@ internal static class SessionHarness
     public static ItemTable TestItems { get; } = new(
     [
         new ItemDefinition(RenameItemId, ItemType.Rename),
-        new ItemDefinition(500_001, (ItemType)28),
+        new ItemDefinition(BingoMaterialId, ItemType.BingoMaterial),
         new ItemDefinition(510_001, (ItemType)12),
     ]);
 
@@ -277,7 +282,7 @@ internal static class SessionHarness
             chat,
             new InventoryHandlers(inventoryStore, characterStore, items ?? TestItems, rooms, clock, time ?? TimeProvider.System,
                 NullLogger<InventoryHandlers>.Instance),
-            new ShopHandlers(shop ?? TestShop, characterStore as IShopStore ?? memoryCharacters, characterStore, rooms, clock,
+            new ShopHandlers(shop ?? TestShop, items ?? TestItems, characterStore as IShopStore ?? memoryCharacters, characterStore, rooms, clock,
                 time ?? TimeProvider.System, NullLogger<ShopHandlers>.Instance),
             soulMates,
             mail,

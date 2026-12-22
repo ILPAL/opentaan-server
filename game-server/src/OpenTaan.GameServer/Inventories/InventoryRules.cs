@@ -15,14 +15,22 @@ internal static class InventoryRules
     /// <summary>
     /// Where <paramref name="grants"/> go among <paramref name="owned"/>, in the order given, or
     /// null if they do not all fit. An item worn as a part takes it, and the item there moves
-    /// to the lowest free position of the items page. Any other item joins a stack of the
-    /// same item on the items page, if it stacks, or takes that position.
+    /// to the lowest free position of the items page. A bingo material joins the stack of the
+    /// same item in the bingo inventory, or takes its lowest free position. Any other item
+    /// joins a stack of the same item on the items page, if it stacks, or takes that position.
     /// </summary>
     /// <remarks>
-    /// An item stacks when more than one of it is given at once and it never expires: it
-    /// then joins the stack lowest on the page that has the same item, the same variants,
-    /// no expiry and room for it in 16 bits. The server has no table of the items the
-    /// client stacks, and an item given one at a time, such as one to wear, is kept alone.
+    /// <para>
+    /// An item on the items page stacks when more than one of it is given at once and it
+    /// never expires: it then joins the stack lowest on the page that has the same item, the
+    /// same variants, no expiry and room for it in 16 bits. The server has no table of the
+    /// items the client stacks, and an item given one at a time, such as one to wear, is
+    /// kept alone.
+    /// </para>
+    /// <para>
+    /// A bingo material always joins the stack of the same item, as the client counts each
+    /// material in one: it does not fit when that stack has no room for it in 16 bits.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">A grant is of no item, of none of it, or one no inventory can hold.</exception>
     internal static Placement? Place(IReadOnlyList<StoredItem> owned, IReadOnlyList<ItemGrant> grants, DateTimeOffset now)
@@ -43,13 +51,37 @@ internal static class InventoryRules
                 var worn = items.FindIndex(item => item.Place == place);
                 if (worn >= 0)
                 {
-                    if (FreeItemsPosition(items) is not { } free)
+                    if (FreePosition(items, InventoryKind.Items) is not { } free)
                     {
                         return null;
                     }
 
                     items[worn] = items[worn] with { Place = free };
                 }
+            }
+            else if (grant.Into == InventoryKind.Bingo)
+            {
+                var stack = items.FindIndex(item => item.Place.Kind == InventoryKind.Bingo && item.Details with { Quantity = details.Quantity } == details);
+                if (stack >= 0)
+                {
+                    if (items[stack].Details.Quantity + details.Quantity > ushort.MaxValue)
+                    {
+                        return null;
+                    }
+
+                    items[stack] = items[stack] with
+                    {
+                        Details = items[stack].Details with { Quantity = (ushort)(items[stack].Details.Quantity + details.Quantity) },
+                    };
+                    continue;
+                }
+
+                if (FreePosition(items, InventoryKind.Bingo) is not { } free)
+                {
+                    return null;
+                }
+
+                place = free;
             }
             else if (StackFor(items, details) is { } stack)
             {
@@ -59,7 +91,7 @@ internal static class InventoryRules
                 };
                 continue;
             }
-            else if (FreeItemsPosition(items) is { } free)
+            else if (FreePosition(items, InventoryKind.Items) is { } free)
             {
                 place = free;
             }
@@ -204,6 +236,12 @@ internal static class InventoryRules
             throw new ArgumentOutOfRangeException(nameof(grant), grant, $"An appearance has {AppearanceSlot.Count} parts, from 0.");
         }
 
+        if (grant.Into is not (InventoryKind.Items or InventoryKind.Bingo)
+            || (grant.Into == InventoryKind.Bingo && (grant.WornAs is not null || grant.Days is not null)))
+        {
+            throw new ArgumentOutOfRangeException(nameof(grant), grant, "An item not worn goes on the items page, or in the bingo inventory as a bingo material, which is never worn and never expires.");
+        }
+
         DateTimeOffset? expiresAt = grant.Days switch
         {
             null => null,
@@ -234,14 +272,14 @@ internal static class InventoryRules
         return stacks.FirstOrDefault();
     }
 
-    private static ItemPlace? FreeItemsPosition(List<(ulong? Uid, ItemPlace Place, ItemDetails Details)> items)
+    private static ItemPlace? FreePosition(List<(ulong? Uid, ItemPlace Place, ItemDetails Details)> items, InventoryKind kind)
     {
-        var taken = items.Where(item => item.Place.Kind == InventoryKind.Items).Select(item => item.Place.Position).ToHashSet();
-        for (var position = 0; position < InventoryCapacity.Of(InventoryKind.Items); position++)
+        var taken = items.Where(item => item.Place.Kind == kind).Select(item => item.Place.Position).ToHashSet();
+        for (var position = 0; position < InventoryCapacity.Of(kind); position++)
         {
             if (!taken.Contains((byte)position))
             {
-                return new ItemPlace(InventoryKind.Items, (byte)position);
+                return new ItemPlace(kind, (byte)position);
             }
         }
 

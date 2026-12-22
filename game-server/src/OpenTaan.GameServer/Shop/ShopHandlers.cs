@@ -30,9 +30,15 @@ namespace OpenTaan.GameServer.Shop;
 /// worn, which goes to the items page. The server has no table of which items are worn as
 /// which part, so it takes the client's.
 /// </para>
+/// <para>
+/// A bingo material, such as the gems most rows paid in cash give with their item, goes in
+/// the bingo inventory, as the client's bingo cards look for it there, whatever inventory
+/// the client names for it. Which items are bingo materials comes from <see cref="ItemTable"/>.
+/// </para>
 /// </remarks>
 public sealed partial class ShopHandlers(
     ShopCatalog catalog,
+    ItemTable itemTable,
     IShopStore store,
     ICharacterStore characters,
     RoomDirectory rooms,
@@ -78,7 +84,7 @@ public sealed partial class ShopHandlers(
             return BuyStatus.Failed;
         }
 
-        if (GrantsOf(slot, request, row) is not { } grants)
+        if (GrantsOf(slot, request, row, itemTable) is not { } grants)
         {
             LogNotItsInventory(logger, session.Id, request.ShopItemId, slot);
             return BuyStatus.Failed;
@@ -122,8 +128,9 @@ public sealed partial class ShopHandlers(
 
     // Where each of the row's items goes, or null when the request names an inventory that
     // is not this character's. An item is worn only when the player asked to wear what it
-    // buys and the client names a part of the appearance for it in the equipment.
-    private static ItemGrant[]? GrantsOf(byte slot, PqShopBuyItem request, ShopRow row)
+    // buys and the client names a part of the appearance for it in the equipment. A bingo
+    // material goes in the bingo inventory, with no variants, which the client never draws.
+    private static ItemGrant[]? GrantsOf(byte slot, PqShopBuyItem request, ShopRow row, ItemTable itemTable)
     {
         var equipment = InventoryTypeIds.Of(slot, InventoryKind.Equipment);
         var items = InventoryTypeIds.Of(slot, InventoryKind.Items);
@@ -136,8 +143,14 @@ public sealed partial class ShopHandlers(
                 return null;
             }
 
-            var worn = request.WearsAfterBuying && target.InventoryTypeId == equipment && target.PartPosition < AppearanceSlot.Count;
             var item = row.Items[line];
+            if (itemTable.Find(item.ItemId)?.Type == ItemType.BingoMaterial)
+            {
+                grants[line] = new ItemGrant(item.ItemId, item.Quantity, item.Days, WornAs: null, 0, 0, 0, InventoryKind.Bingo);
+                continue;
+            }
+
+            var worn = request.WearsAfterBuying && target.InventoryTypeId == equipment && target.PartPosition < AppearanceSlot.Count;
             grants[line] = new ItemGrant(item.ItemId, item.Quantity, item.Days, worn ? target.PartPosition : null,
                 target.Variant1, target.Variant2, target.Variant3);
         }

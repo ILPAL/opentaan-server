@@ -72,6 +72,40 @@ public sealed class ShopFlowTests
     }
 
     [Fact]
+    public async Task TheGemsARowGivesWithItsItemGoToTheBingoInventoryAndJoinTheStackOfTheSameGem()
+    {
+        var shop = Shop();
+        await using var player = await ArriveAsync(shop.Services, 0, "Kimi");
+        var kimi = player.CharacterIds[0];
+
+        // The client names the items page for the gems too.
+        await player.SendAsync(Buy(0, kimi, 7006, wears: true, second: ToWear(0, part: 16, 4, 5, 6)));
+
+        Assert.Equal(new PcUpdateCash(1_920, 0), await player.ReceiveAsync<PcUpdateCash>(PcUpdateCash.TryRead));
+        var page = await player.ReceiveAsync<PcUpdateInventory>(PcUpdateInventory.TryRead);
+        Assert.Equal(InventoryTypeIds.Of(0, InventoryKind.Items), page.Inventory.InventoryTypeId);
+        Assert.Equal([520_005u], page.Inventory.Items.Select(item => item.ItemId));
+        var bingo = await player.ReceiveAsync<PcUpdateInventory>(PcUpdateInventory.TryRead);
+        Assert.Equal(InventoryTypeIds.Of(0, InventoryKind.Bingo), bingo.Inventory.InventoryTypeId);
+        var gems = Assert.Single(bingo.Inventory.Items);
+        Assert.Equal((0, SessionHarness.BingoMaterialId, (ushort)3, GameDateTime.Never, (ushort)0), (gems.Position, gems.ItemId, gems.Quantity, gems.ExpiresAt, gems.Variant1));
+        Assert.Equal(new PrShopBuyItem(BuyStatus.Bought, true, 7006), await player.ReceiveAsync<PrShopBuyItem>(PrShopBuyItem.TryRead));
+
+        await player.SendAsync(Buy(0, kimi, 7007));
+
+        Assert.Equal(4_600u, (await player.ReceiveAsync<PcUpdateMoney>(PcUpdateMoney.TryRead)).Value);
+        var more = await player.ReceiveAsync<PcUpdateInventory>(PcUpdateInventory.TryRead);
+        Assert.Equal(InventoryTypeIds.Of(0, InventoryKind.Bingo), more.Inventory.InventoryTypeId);
+        Assert.Equal([(SessionHarness.BingoMaterialId, (ushort)23)], more.Inventory.Items.Select(item => (item.ItemId, item.Quantity)));
+        Assert.Equal(new PrShopBuyItem(BuyStatus.Bought, false, 7007), await player.ReceiveAsync<PrShopBuyItem>(PrShopBuyItem.TryRead));
+
+        var kept = await shop.Characters.ReadItemsAsync(kimi, Cancel);
+        Assert.Equal(
+            [(InventoryKind.Items, 520_005u, (ushort)1), (InventoryKind.Bingo, SessionHarness.BingoMaterialId, (ushort)23)],
+            kept.Select(item => (item.Place.Kind, item.Details.ItemId, item.Details.Quantity)).OrderBy(item => item.Kind));
+    }
+
+    [Fact]
     public async Task BuyingForLeagueMoneyTellsWhatIsLeftOfIt()
     {
         var shop = Shop();

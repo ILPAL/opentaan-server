@@ -53,7 +53,7 @@ public sealed partial class InventoryHandlers(
         if (slot >= session.SelectedCharacterIds.Count
             || InventoryTypeIds.Find(request.InventoryTypeId) is not { } inventory
             || inventory.CharacterSlot != slot
-            || !ClientInventory.Holds(inventory.Kind))
+            || !ClientInventory.ClientChanges(inventory.Kind))
         {
             LogNotHeld(logger, session.Id, slot, request.InventoryTypeId);
             return;
@@ -147,7 +147,7 @@ public sealed partial class InventoryHandlers(
         if (slot >= session.SelectedCharacterIds.Count
             || InventoryTypeIds.Find(request.InventoryTypeId) is not { } inventory
             || inventory.CharacterSlot != slot
-            || !ClientInventory.Holds(inventory.Kind))
+            || !ClientInventory.ClientChanges(inventory.Kind))
         {
             LogUseNotHeld(logger, session.Id, slot, request.InventoryTypeId);
             return UseItemResult.Failed;
@@ -241,7 +241,7 @@ public sealed partial class InventoryHandlers(
         if (InventoryTypeIds.Find(inventoryTypeId) is not { } inventory
             || inventory.CharacterSlot >= session.SelectedCharacterIds.Count
             || session.Accounts[inventory.CharacterSlot].AccountId != accountId
-            || !ClientInventory.Holds(inventory.Kind)
+            || !ClientInventory.ClientChanges(inventory.Kind)
             || position >= InventoryCapacity.Of(inventory.Kind))
         {
             return null;

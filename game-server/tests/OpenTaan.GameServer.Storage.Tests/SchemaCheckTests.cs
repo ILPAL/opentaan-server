@@ -83,9 +83,11 @@ public sealed class SchemaCheckTests(PostgresServer server)
         Assert.Equal(new AppearanceSlot(510_001, 4, 5, 6),
             (await characters.FindByIdAsync(created.Character.CharacterId, Cancel))!.Appearance.Slots[1]);
         var bought = await characters.BuyAsync(created.Character.CharacterId,
-            new ShopRow(7001, ShopCurrency.Cash, 0, [new ShopRowItem(520_001, 1, Days: 7)]),
-            [new ItemGrant(520_001, 1, 7, null, 0, 0, 0)], DateTimeOffset.UnixEpoch, Cancel);
+            new ShopRow(7001, ShopCurrency.Cash, 0, [new ShopRowItem(520_001, 1, Days: 7), new ShopRowItem(906, 3)]),
+            [new ItemGrant(520_001, 1, 7, null, 0, 0, 0), new ItemGrant(906, 3, null, null, 0, 0, 0, InventoryKind.Bingo)],
+            DateTimeOffset.UnixEpoch, Cancel);
         Assert.Equal(PurchaseOutcome.Bought, bought.Outcome);
+        Assert.Contains(bought.Items, item => item.Place.Kind == InventoryKind.Bingo && item.Details.ItemId == 906);
         Assert.True(await characters.DeleteAsync(account.AccountId, created.Character.CharacterId, Cancel));
     }
 

@@ -9,8 +9,8 @@ namespace OpenTaan.GameServer.DataSub;
 public enum ItemType : ushort
 {
     /// <summary>
-    /// A material that fills the cells of a bingo card, kept in the bingo inventory. This
-    /// server keeps no bingo cards yet, so its shop sells no row that gives one.
+    /// A material that fills the cells of a bingo card, such as a gem, kept in the bingo
+    /// inventory, where a purchase from the shop puts it.
     /// </summary>
     BingoMaterial = 28,
 
