@@ -2,10 +2,11 @@
 
 This folder can hold a local item drop table for a server that sets
 `Matches:ItemDropsFile`, the client's shop table for a server that sets
-`Shop:CatalogFile`, and the client's item table for a server that sets
-`Items:DefinitionsFile`. The default item pool comes from `Matches:ItemBoxItemIds` in
+`Shop:CatalogFile`, the client's item table for a server that sets
+`Items:DefinitionsFile`, and the client's bingo card table for a server that sets
+`Bingo:CardsFile`. The default item pool comes from `Matches:ItemBoxItemIds` in
 `appsettings.json`; with no shop file, the shop sells nothing; with no items file, no
-item can be used. See [ADR 0010](../docs/adr/0010-no-game-client-files.md) for the
+item can be used; with no bingo card file, the shop sells no bingo cards. See [ADR 0010](../docs/adr/0010-no-game-client-files.md) for the
 repository's handling of game-client files.
 
 The server finds this folder by looking up from where it starts, so `dotnet run`
@@ -17,15 +18,16 @@ server's container.
 | The item drop table | `data06.0m` | Optional override for server-drawn ghost box catches and bonuses in team matches | `Matches:ItemDropsFile` |
 | The shop table | `data01.0m` | The rows of the shop, which the client's buy requests name | `Shop:CatalogFile` |
 | The item table | `data00.0m` | What kind of item each of the client's items is, for the items players use | `Items:DefinitionsFile` |
+| The bingo card table | `data09.0m` | What fills each bingo card the shop sells, and what completing it gives | `Bingo:CardsFile` |
 
 ## Using the client's files
 
-The server reads its three tables from copies of the client's own data files, kept in
+The server reads its four tables from copies of the client's own data files, kept in
 this folder. They are the client's files, so they stay on your machine: this folder's
 `.gitignore` keeps everything but this README out of the repository.
 
-1. Copy `data00.0m`, `data01.0m` and `data06.0m` from the `DataSub` folder of your
-   client into this folder, as they are; the table above says which holds which.
+1. Copy `data00.0m`, `data01.0m`, `data06.0m` and `data09.0m` from the `DataSub` folder
+   of your client into this folder, as they are; the table above says which holds which.
    Those are the files of the client this server is built against. The server tells
    each table by its content, not by its name, so a client that names or numbers its
    files otherwise works too: copy its whole `DataSub` folder, and step 2 finds them.
@@ -40,7 +42,7 @@ this folder. They are the client's files, so they stay on your machine: this fol
    settings. It says any other file holds no table the server reads.
 3. Name each file in its setting. The server reads no file a setting does not name:
    without these settings it leaves the folder alone, the shop sells nothing, no item
-   can be used, and item boxes give the items of `Matches:ItemBoxItemIds`. Leave
+   can be used, there are no bingo cards, and item boxes give the items of `Matches:ItemBoxItemIds`. Leave
    `appsettings.json` as it is, as the repository keeps it, and give the settings where
    your way of running the server reads them:
 
@@ -51,6 +53,7 @@ this folder. They are the client's files, so they stay on your machine: this fol
      dotnet user-secrets set Matches:ItemDropsFile client-data/data06.0m --project src/OpenTaan.GameServer
      dotnet user-secrets set Shop:CatalogFile client-data/data01.0m --project src/OpenTaan.GameServer
      dotnet user-secrets set Items:DefinitionsFile client-data/data00.0m --project src/OpenTaan.GameServer
+     dotnet user-secrets set Bingo:CardsFile client-data/data09.0m --project src/OpenTaan.GameServer
      ```
 
      Environment variables, such as `Shop__CatalogFile=client-data/data01.0m`, do the
@@ -61,7 +64,8 @@ this folder. They are the client's files, so they stay on your machine: this fol
      {
        "Matches": { "ItemDropsFile": "client-data/data06.0m" },
        "Shop": { "CatalogFile": "client-data/data01.0m" },
-       "Items": { "DefinitionsFile": "client-data/data00.0m" }
+       "Items": { "DefinitionsFile": "client-data/data00.0m" },
+       "Bingo": { "CardsFile": "client-data/data09.0m" }
      }
      ```
 
@@ -69,12 +73,12 @@ this folder. They are the client's files, so they stay on your machine: this fol
 
    A relative path, in a setting or a command, is looked for from the folder the
    server starts in and then in each folder above it, so `client-data/…` is found from
-   anywhere in the repository. At start the server logs how many rows or items it read
-   from each file. A file that does not hold the table of its setting stops it, with a
+   anywhere in the repository. At start the server logs how many rows, items or
+   cards it read from each file. A file that does not hold the table of its setting stops it, with a
    line that names the table the file holds.
 
 Use the tables as the players' clients have them. A request names only a row of the
-shop or an item, so a table that differs from theirs makes the server and their
+shop, an item or a card, so a table that differs from theirs makes the server and their
 clients disagree.
 
 ### With Docker
@@ -89,6 +93,7 @@ services:
       Matches__ItemDropsFile: client-data/data06.0m
       Shop__CatalogFile: client-data/data01.0m
       Items__DefinitionsFile: client-data/data00.0m
+      Bingo__CardsFile: client-data/data09.0m
       TZ: Asia/Ho_Chi_Minh
 ```
 
@@ -190,9 +195,14 @@ row says and refuses a request whose price differs.
 
 The client's table holds stocks, each a thing the shop shows, and their rows, each a
 way to buy one. From the client's own file or its XML, the server sells every row of a
-stock the shop lists that gives an item and sells no bingo card. An item that lasts
-some days and has a quantity of 0 gives one, as the client shows such an item by its
+stock the shop lists that gives an item, a bingo card or both. An item that lasts some
+days and has a quantity of 0 gives one, as the client shows such an item by its
 days alone. A row the shop lists nowhere is not sold.
+
+A row that sells a bingo card names it by its id in the client's bingo card table, so it
+is sold only with that table too; see [The bingo card table](#the-bingo-card-table). A
+stock may be for characters of some level and up: the client offers it to no lower one,
+and the server refuses it.
 
 A bingo material a row gives, such as the gems most rows paid in cash give with their
 item, goes in the buyer's bingo inventory. The server tells those items from the item
@@ -205,13 +215,15 @@ The JSON lists the rows under `rows`:
 {
   "rows": [
     { "shopItemId": 7001, "currency": "Gold", "price": 1500, "items": [ { "itemId": 520001, "quantity": 1, "days": 7 } ] },
-    { "shopItemId": 7002, "currency": "Cash", "price": 900, "items": [ { "itemId": 520002, "quantity": 1 }, { "itemId": 530001, "quantity": 5 } ] }
+    { "shopItemId": 7002, "currency": "Cash", "price": 900, "items": [ { "itemId": 520002, "quantity": 1 }, { "itemId": 530001, "quantity": 5 } ] },
+    { "shopItemId": 7010, "currency": "Gold", "price": 100, "items": [], "bingoCardId": 81, "minimumLevel": 5 }
   ]
 }
 ```
 
 Each row has a unique `shopItemId`, a `currency` of `Gold`, `Cash` or `LeagueMoney`,
-a `price`, and one or two `items`. An item has an `itemId`, a `quantity` from 1 to
+a `price`, and one or two `items`, or a `bingoCardId`, or both. One for characters of
+some level and up has a `minimumLevel`. An item has an `itemId`, a `quantity` from 1 to
 65535 and, if it lasts a number of days from its purchase, `days`; without it, the item
 never expires. Gold and league money are the character's, cash is the account's.
 
@@ -236,7 +248,8 @@ The root says how the client's own file wraps the records. A `Row` in a `Stock` 
 row of that stock; one anywhere else names its stock by its id in `stock`, or holds the
 `Stock` where the client's file writes it first. A `RowRef` or a `StockRef` names a row
 or a stock written before it, by its `id`. A row's `currency` is 0 for gold, 1 for cash
-and 2 for league money, and an item of id 0 is none. A field named by an offset, such
+and 2 for league money, and an item or a bingo card of id 0 is none. A stock's
+`minimumLevel` is the lowest level that may buy its rows. A field named by an offset, such
 as `field18`, is one whose order and width are known but not its meaning. A `key` and
 an `objectKey` are written only where they differ from what the client's table gives
 them: the object's `id`, and its place among the objects written, from 0. A number is
@@ -275,7 +288,8 @@ Each item has a unique `itemId` and the `type` the client's game data gives it. 
 server acts on two types. `40` is an item that renames its owner's character: using one
 takes one of the stack, as long as it has not expired and no other character has the
 new name. Every other item a player uses is refused. `28` is a bingo material, which a
-purchase from the shop puts in the buyer's bingo inventory.
+purchase from the shop or a completed bingo card puts in the character's bingo
+inventory.
 
 The XML holds the items in the client's order, each an element named by its class and
 each field an attribute:
@@ -319,5 +333,107 @@ names it by, is written only where it differs from its `id`. An `objectKey` or a
 `treeKey` is written where it differs from the object's or the tree's place among those
 written, from 0, and wherever a reference names it. A number is decimal, or hexadecimal
 after `0x`.
+
+These examples use invented IDs for testing.
+
+## The bingo card table
+
+Set `Bingo:CardsFile` to a local copy of the client's bingo card table, such as
+`client-data/data09.0m`, to let the shop sell bingo cards. The server reads the table in
+any of three forms and tells them apart by their content, whatever the file is called:
+
+- the client's own file of the table, copied as it is from the client's data;
+- its XML, which keeps every field of every record, and converts back to the client's
+  own file;
+- the JSON of its cards, which holds only what the server uses.
+
+A file in none of them, or the client's own file of another table, stops the server
+at start with a line that says so. So does a card that could never be completed, or
+whose reward could not be given. The cards must be the client's own: a row of the shop
+names only the card it sells, and the client draws the card from its own table.
+
+The server tells from the item table which rewards are bingo materials, so
+`Bingo:CardsFile` needs `Items:DefinitionsFile` too: with one and not the other, the
+server does not start. Without a card table the shop leaves out the rows that sell a
+card, and the server logs how many at start.
+
+The JSON lists the cards under `cards`:
+
+```json
+{
+  "cards": [
+    {
+      "cardId": 81, "gridSize": 3, "requiredLines": 2,
+      "cells": [
+        { "position": 0, "kind": "Material", "objectiveId": 11, "materialItemId": 540001, "required": 1 },
+        { "position": 1, "kind": "Material", "objectiveId": 12, "materialItemId": 540002, "required": 1 },
+        { "position": 2, "kind": "Material", "objectiveId": 13, "materialItemId": 540003, "required": 1 },
+        { "position": 3, "kind": "Material", "objectiveId": 14, "materialItemId": 540002, "required": 1 },
+        { "position": 4, "kind": "Free", "objectiveId": 0, "materialItemId": 0, "required": 0 },
+        { "position": 5, "kind": "Material", "objectiveId": 16, "materialItemId": 540001, "required": 1 },
+        { "position": 6, "kind": "Material", "objectiveId": 17, "materialItemId": 540003, "required": 1 },
+        { "position": 7, "kind": "Material", "objectiveId": 18, "materialItemId": 540001, "required": 1 },
+        { "position": 8, "kind": "Ring", "objectiveId": 19, "materialItemId": 510001, "required": 1 }
+      ],
+      "rewards": [
+        { "kind": "Item", "itemIdOrAmount": 520001, "weight": 75, "quantity": 1, "variant1": 0, "variant2": 0, "variant3": 0, "days": 30 },
+        { "kind": "Gold", "itemIdOrAmount": 9000, "weight": 25, "quantity": 0, "variant1": 0, "variant2": 0, "variant3": 0 }
+      ]
+    }
+  ]
+}
+```
+
+A card is `gridSize` cells wide and high, from 3 to 5, and has every cell once, by its
+`position` from 0, row by row. A cell of the `kind` `Material` takes a bingo material,
+`Ring` takes an item of the items page and `Free` takes nothing, as it is full from the
+start. The others take `required` of the item `materialItemId`, all at once.
+`requiredLines` is how many full lines, across, down or corner to corner, complete the
+card; every `Ring` cell has to be full too, in a line or not.
+
+A card gives one of its `rewards`, drawn when it is bought: each is as likely as its
+`weight` is of all the card's weights, which need not add up to 100. Its `kind` is
+`Item`, `Gold` or `Experience`, and `itemIdOrAmount` is the item, or how much. An item
+that expires has `days`, which it lasts from the claim, or `expires`, a time it expires
+at whenever it is won, such as `2030-01-31T23:59:00`, in the time zone the client is
+shown; with both, the days count. An item has room for a variant up to 65535: a larger
+one, as the client's table has where it gives none, is given as 0.
+
+The XML holds the cards in the client's order, each with the items its cells ask for,
+its cells and its rewards, each field an attribute:
+
+```xml
+<BingoCardTable compressed="true" scrambleKey="0x0BADF00D">
+  <Cards>
+    <Card id="81" title="Ring" field10="1" gridSize="3" requiredLines="2" texture="ring" field18="0">
+      <Items>
+        <Item id="19" itemId="510001" quantity="1" text="A ring" />
+      </Items>
+      <Cells>
+        <Cell position="0" kind="0" objectiveId="11" materialItemId="540001" required="1" />
+        <Cell position="1" kind="0" objectiveId="12" materialItemId="540002" required="1" />
+        <Cell position="2" kind="0" objectiveId="13" materialItemId="540003" required="1" />
+        <Cell position="3" kind="0" objectiveId="14" materialItemId="540002" required="1" />
+        <Cell position="4" kind="1" objectiveId="0" materialItemId="0" required="0" />
+        <Cell position="5" kind="0" objectiveId="16" materialItemId="540001" required="1" />
+        <Cell position="6" kind="0" objectiveId="17" materialItemId="540003" required="1" />
+        <Cell position="7" kind="0" objectiveId="18" materialItemId="540001" required="1" />
+        <Cell position="8" kind="2" objectiveId="19" materialItemId="510001" required="1" />
+      </Cells>
+      <Rewards>
+        <Reward kind="1" itemIdOrAmount="520001" weight="100" quantity="1" variant1="0" variant2="0" variant3="0" days="30" expires="0x0000FFFF" />
+      </Rewards>
+    </Card>
+  </Cards>
+</BingoCardTable>
+```
+
+The root says how the client's own file wraps the records. A cell's `kind` is 0 for a
+bingo material, 1 for a free cell and 2 for a ring, and a reward's is 1 for an item, 2
+for gold and 3 for experience. A reward's `expires` is the client's own number for a
+time, and one that ends in `FFFF`, such as `0x0000FFFF`, is none. A field named by an offset, such as `field10`, is one
+whose order and width are known but not its meaning. A `key` and an `objectKey` are
+written only where they differ from what the client's table gives them. A number is
+decimal, or hexadecimal after `0x`.
 
 These examples use invented IDs for testing.
