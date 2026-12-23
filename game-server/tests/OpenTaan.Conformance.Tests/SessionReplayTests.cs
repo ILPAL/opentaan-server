@@ -588,7 +588,8 @@ public sealed class SessionReplayTests
                     occupant.Level,
                     occupant.Team,
                     occupant.Appearance with { Gender = gender },
-                    occupant.WeaponId));
+                    occupant.WeaponId,
+                    occupant.Options));
         }
     }
 

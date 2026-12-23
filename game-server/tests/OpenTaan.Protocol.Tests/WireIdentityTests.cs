@@ -20,6 +20,8 @@ public sealed class WireIdentityTests
     [InlineData("PcFirstAccept", 0x221A050Bu)]
     [InlineData("PrUserLogin", 0x1995045Au)]
     [InlineData("AccountInfo", 0x19500459u)]
+    [InlineData("IoAbility", 0x10750386u)]
+    [InlineData("IoBonus", 0x0A4602BFu)]
     public void ComputesTheIdsTheClientExpects(string wireName, uint expected)
     {
         Assert.Equal(expected, RegistryIds.Of(wireName));

@@ -218,12 +218,13 @@ public sealed class ProtocolReplayTests
 
     private static readonly IntegrityReport InventedIntegrity = new(0x11223344, 0x55667788, 0x99, 0xAABBCCDD, 0x0E0F1011, 0x12131415);
 
-    // An inventory holding two items, one of them never to expire, and an item attached to
+    // An inventory holding two items, one with an ability and a bonus and never to expire, and an item attached to
     // a letter, from invented values whose bytes differ field to field.
     private static readonly Inventory InventedInventory = new(0x41424344, 0x45, 0x46,
     [
         new InventoryItem(0x0102030405060708, 0x09, 0x0A0B0C0D, 0x0E0F, 0x10, new GameDateTime(0x1112_1314), 0x1516, 0x1718, 0x191A),
-        new InventoryItem(0x2122232425262728, 0x29, 0x2A2B2C2D, 0x2E2F, 0x30, GameDateTime.Never, 0x3132, 0x3334, 0x3536),
+        new InventoryItem(0x2122232425262728, 0x29, 0x2A2B2C2D, 0x2E2F, 0x30, GameDateTime.Never, 0x3132, 0x3334, 0x3536,
+            new OptionList([new ItemOption(0x21, 7.5f), new ItemOption(0x65, -2.25f)])),
     ]);
 
     private static readonly MailAttachItem InventedItemAttachment = new(0x21222324, 0x25262728, 0x292A2B2C, 0x2D2E, 0x2F30, 0x3132, 0x3334, 0x3536);

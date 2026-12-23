@@ -131,7 +131,7 @@ public sealed class InventoryFlowTests
             var seated = seat.Occupant!;
             Assert.NotEqual(host.Appearances[0], seated.Appearance);
             var undressed = new SlotOccupant(
-                seated.PlayerId, seated.CharacterId, seated.Name, seated.GuildName, seated.Level, seated.Team, host.Appearances[0], seated.WeaponId);
+                seated.PlayerId, seated.CharacterId, seated.Name, seated.GuildName, seated.Level, seated.Team, host.Appearances[0], seated.WeaponId, seated.Options);
             Assert.Equal(
                 new PcGameSessionUpdateSlot(SlotChange.Seated, new GameSlotInfo(seat.SlotIndex, seat.Status, undressed), string.Empty),
                 await seer.ReceiveAsync<PcGameSessionUpdateSlot>(PcGameSessionUpdateSlot.TryRead));
@@ -237,7 +237,7 @@ public sealed class InventoryFlowTests
             var seat = shown.Single(slot => slot.Occupant?.CharacterId == kimi);
             var seated = seat.Occupant!;
             var undressed = new SlotOccupant(
-                seated.PlayerId, seated.CharacterId, seated.Name, seated.GuildName, seated.Level, seated.Team, host.Appearances[0], seated.WeaponId);
+                seated.PlayerId, seated.CharacterId, seated.Name, seated.GuildName, seated.Level, seated.Team, host.Appearances[0], seated.WeaponId, seated.Options);
             Assert.Equal(
                 new PcGameSessionUpdateSlot(SlotChange.Seated, new GameSlotInfo(seat.SlotIndex, seat.Status, undressed), string.Empty),
                 await seer.ReceiveAsync<PcGameSessionUpdateSlot>(PcGameSessionUpdateSlot.TryRead));
@@ -416,7 +416,7 @@ public sealed class InventoryFlowTests
             var seat = shown.Single(slot => slot.Occupant?.CharacterId == kimi);
             var seated = seat.Occupant!;
             var renamed = new SlotOccupant(
-                seated.PlayerId, seated.CharacterId, "Phương", seated.GuildName, seated.Level, seated.Team, seated.Appearance, seated.WeaponId);
+                seated.PlayerId, seated.CharacterId, "Phương", seated.GuildName, seated.Level, seated.Team, seated.Appearance, seated.WeaponId, seated.Options);
             Assert.Equal(
                 new PcGameSessionUpdateSlot(SlotChange.Seated, new GameSlotInfo(seat.SlotIndex, seat.Status, renamed), string.Empty),
                 await seer.ReceiveAsync<PcGameSessionUpdateSlot>(PcGameSessionUpdateSlot.TryRead));

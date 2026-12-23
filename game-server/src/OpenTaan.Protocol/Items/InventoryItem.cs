@@ -2,10 +2,8 @@ namespace OpenTaan.Protocol.Items;
 
 /// <summary>One stack of items in an inventory, written inline: it has no id of its own.</summary>
 /// <remarks>
-/// The client can attach a list of options to an item, behind a presence flag. Nothing
-/// this server sends needs one, so it is never sent, and an item that carries one is
-/// refused as <see cref="PacketError.Unsupported"/>: its size cannot be known without
-/// reading it.
+/// Its abilities come last, behind a presence flag. An item without a list, unlike one
+/// whose list is empty, is described by the abilities its kind always has, if any.
 /// </remarks>
 /// <param name="ItemUid">The server's id for this stack, which the client sends back to name it.</param>
 /// <param name="Position">
@@ -19,6 +17,7 @@ namespace OpenTaan.Protocol.Items;
 /// <param name="Variant1">The first variant, such as a colour, as an appearance's part has.</param>
 /// <param name="Variant2">The second variant.</param>
 /// <param name="Variant3">The third variant.</param>
+/// <param name="Options">The abilities of this very item, or null when it has none of its own.</param>
 public readonly record struct InventoryItem(
     ulong ItemUid,
     byte Position,
@@ -28,15 +27,15 @@ public readonly record struct InventoryItem(
     GameDateTime ExpiresAt,
     ushort Variant1,
     ushort Variant2,
-    ushort Variant3)
+    ushort Variant3,
+    OptionList? Options = null)
 {
-    /// <summary>Bytes one occupies: its fields and the cleared presence flag.</summary>
-    internal const int Size = sizeof(ulong) + sizeof(byte) + sizeof(uint) + sizeof(ushort) + sizeof(byte) + sizeof(uint)
+    /// <summary>The fewest bytes one occupies: its fields and a cleared presence flag.</summary>
+    internal const int MinimumSize = sizeof(ulong) + sizeof(byte) + sizeof(uint) + sizeof(ushort) + sizeof(byte) + sizeof(uint)
         + (3 * sizeof(ushort)) + sizeof(byte);
 
-    internal static InventoryItem ReadFrom(ref PacketReader reader)
-    {
-        var item = new InventoryItem(
+    internal static InventoryItem ReadFrom(ref PacketReader reader) =>
+        new(
             reader.ReadUInt64(),
             reader.ReadByte(),
             reader.ReadUInt32(),
@@ -45,14 +44,8 @@ public readonly record struct InventoryItem(
             GameDateTime.ReadFrom(ref reader),
             reader.ReadUInt16(),
             reader.ReadUInt16(),
-            reader.ReadUInt16());
-        if (reader.ReadBoolean())
-        {
-            reader.Fail(PacketError.Unsupported);
-        }
-
-        return item;
-    }
+            reader.ReadUInt16(),
+            reader.ReadBoolean() ? OptionList.ReadFrom(ref reader) : null);
 
     internal void WriteTo(PacketWriter writer)
     {
@@ -65,6 +58,7 @@ public readonly record struct InventoryItem(
         writer.WriteUInt16(Variant1);
         writer.WriteUInt16(Variant2);
         writer.WriteUInt16(Variant3);
-        writer.WriteBoolean(false);
+        writer.WriteBoolean(Options is not null);
+        Options?.WriteTo(writer);
     }
 }

@@ -1,4 +1,5 @@
 using OpenTaan.Protocol.Characters;
+using OpenTaan.Protocol.Items;
 
 namespace OpenTaan.Protocol.Rooms;
 
@@ -88,9 +89,9 @@ public sealed record GameSlotInfo(byte SlotIndex, SlotStatus Status, SlotOccupan
 
 /// <summary>The character in a slot, and the player whose character it is.</summary>
 /// <remarks>
-/// On the wire an occupied slot also carries the character's item options, after its
-/// weapon. They are not part of this record: the list is always written empty, as every
-/// occupied slot must carry one; see <see cref="OptionList"/>.
+/// The client looks the character's abilities up when a match starts without checking the
+/// list is there, so every occupied slot carries one, empty when nothing worn has any, and
+/// a slot without one is refused as <see cref="PacketError.Unsupported"/>.
 /// </remarks>
 /// <param name="PlayerId">
 /// The player's id: the one its login was answered with, which every slot of one
@@ -104,6 +105,7 @@ public sealed record GameSlotInfo(byte SlotIndex, SlotStatus Status, SlotOccupan
 /// <param name="Team">The character's team, 1 or 2. The client uses it as an index without checking it, so no other value can be read or built.</param>
 /// <param name="Appearance">How the character looks.</param>
 /// <param name="WeaponId">The weapon the character has chosen for the match.</param>
+/// <param name="Options">The abilities of everything the character wears.</param>
 public sealed record SlotOccupant(
     uint PlayerId,
     uint CharacterId,
@@ -112,7 +114,8 @@ public sealed record SlotOccupant(
     ushort Level,
     byte Team,
     CharacterAppear Appearance,
-    ushort WeaponId)
+    ushort WeaponId,
+    OptionList Options)
 {
     /// <summary>The character's name.</summary>
     public string Name { get; } = Name ?? throw new ArgumentNullException(nameof(Name));
@@ -127,6 +130,9 @@ public sealed record SlotOccupant(
 
     /// <summary>How the character looks.</summary>
     public CharacterAppear Appearance { get; } = Appearance ?? throw new ArgumentNullException(nameof(Appearance));
+
+    /// <summary>The abilities of everything the character wears.</summary>
+    public OptionList Options { get; } = Options ?? throw new ArgumentNullException(nameof(Options));
 
     /// <summary>Reads the character, or returns null once the read has failed.</summary>
     internal static SlotOccupant? ReadFrom(ref PacketReader reader)
@@ -151,10 +157,14 @@ public sealed record SlotOccupant(
         }
 
         var weaponId = reader.ReadUInt16();
-        OptionList.ReadEmpty(ref reader);
+        var options = reader.ReadBoolean() ? OptionList.ReadFrom(ref reader) : null;
+        if (options is null)
+        {
+            reader.Fail(PacketError.Unsupported);
+        }
 
         return reader.Error == PacketError.None
-            ? new SlotOccupant(playerId, characterId, name, guildName, level, team, appearance!, weaponId)
+            ? new SlotOccupant(playerId, characterId, name, guildName, level, team, appearance!, weaponId, options!)
             : null;
     }
 
@@ -169,7 +179,8 @@ public sealed record SlotOccupant(
         writer.WriteBoolean(true);
         Appearance.WriteTo(writer);
         writer.WriteUInt16(WeaponId);
-        OptionList.WriteEmpty(writer);
+        writer.WriteBoolean(true);
+        Options.WriteTo(writer);
     }
 
     private static bool IsTeam(byte team) => team is 1 or 2;
