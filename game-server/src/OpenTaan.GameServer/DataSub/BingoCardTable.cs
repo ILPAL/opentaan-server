@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Buffers.Binary;
 using OpenTaan.Protocol;
+using OpenTaan.Protocol.Bingo;
 
 namespace OpenTaan.GameServer.DataSub;
 

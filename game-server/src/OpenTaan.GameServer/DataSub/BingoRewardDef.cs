@@ -1,4 +1,5 @@
 using OpenTaan.Protocol;
+using OpenTaan.Protocol.Bingo;
 
 namespace OpenTaan.GameServer.DataSub;
 

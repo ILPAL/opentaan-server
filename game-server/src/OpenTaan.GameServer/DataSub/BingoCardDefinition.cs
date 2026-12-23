@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using OpenTaan.Protocol.Bingo;
 
 namespace OpenTaan.GameServer.DataSub;
 
@@ -14,20 +15,6 @@ public enum BingoCellKind
 
     /// <summary>An item of the items page, such as a ring, which the player picks.</summary>
     Ring = 2,
-}
-
-/// <summary>What a reward of a bingo card gives, numbered as the client's bingo card table numbers it.</summary>
-[JsonConverter(typeof(JsonStringEnumConverter<BingoRewardKind>))]
-public enum BingoRewardKind
-{
-    /// <summary>An item.</summary>
-    Item = 1,
-
-    /// <summary>Gold.</summary>
-    Gold = 2,
-
-    /// <summary>Experience.</summary>
-    Experience = 3,
 }
 
 /// <summary>One card of the client's bingo card table, as this server uses it.</summary>

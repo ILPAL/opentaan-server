@@ -1,6 +1,7 @@
 using System.Text;
 using OpenTaan.GameServer.DataSub;
 using OpenTaan.Protocol.Data;
+using BingoRewardKind = OpenTaan.Protocol.Bingo.BingoRewardKind;
 
 namespace OpenTaan.Tests.GameServer;
 

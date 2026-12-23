@@ -135,6 +135,28 @@ internal static class DeclaredLayout
         ["PqShopBuyItem"] = ShopBuy,
         ["PcShopGiftItem"] = ShopGift,
         ["PrShopGiftItem"] = reply => reply.Number("u8", "Result"),
+        ["PcSetBingoCardList"] = list =>
+        {
+            list.Number("u8", "CharacterSlot");
+            list.Objects("Cards");
+            list.EnterEnvelope();
+            list.Objects("Details");
+        },
+        ["PcAddBingoCard"] = added =>
+        {
+            added.Number("u8", "CharacterSlot");
+            added.Object("Card");
+            added.Object("Detail");
+        },
+        ["BingoCardDetail"] = detail =>
+        {
+            detail.Number("u32", "CardId");
+            detail.Object("Reward");
+            detail.Objects("Cells");
+        },
+        ["PrFillBingoCell"] = BingoFillReply,
+        ["PrRewardBingoCard"] = BingoClaimReply,
+        ["PrDeleteBingoCard"] = BingoDeleteReply,
         ["PcFriendList"] = list => list.CountedEach("Friends", FriendRow),
         ["PcFriendState"] = FriendState,
         ["PrAddFriend"] = FriendAddReply,
@@ -549,6 +571,49 @@ internal static class DeclaredLayout
         expired.CountedColumn("u32", "Items", "ExpiredAt");
     }
 
+    // The answers to the bingo requests: the slot, then a status that is 0 when it was done,
+    // and only then what it was done to.
+    private static void BingoFillReply(Walk reply)
+    {
+        reply.Number("u8", "CharacterSlot");
+        var status = reply.Unpaired("u8");
+        reply.Number("u8", "Position");
+        ObjectWhenDone(reply, status, "Card");
+    }
+
+    private static void BingoClaimReply(Walk reply)
+    {
+        reply.Number("u8", "CharacterSlot");
+        var status = reply.Unpaired("u8");
+        reply.Number("u32", "CardId");
+        ObjectWhenDone(reply, status, "Reward");
+    }
+
+    private static void BingoDeleteReply(Walk reply)
+    {
+        reply.Number("u8", "CharacterSlot");
+        if (reply.Unpaired("u8") == 0)
+        {
+            reply.Number("u32", "CardId");
+        }
+        else
+        {
+            reply.Absent("CardId");
+        }
+    }
+
+    private static void ObjectWhenDone(Walk reply, ulong status, string property)
+    {
+        if (status == 0)
+        {
+            reply.Object(property);
+        }
+        else
+        {
+            reply.Absent(property);
+        }
+    }
+
     // A buy: the slot, the character, the wear flag, the row and its price, then where each
     // of the row's two items goes.
     private static void ShopBuy(Walk buy)
@@ -876,6 +941,19 @@ internal static class DeclaredLayout
         // Reads a number the decoded object keeps no property for, such as a mask or a flag.
         public ulong Unpaired(string type) => cursor.Number(type);
 
+        // The start of an envelope that is neither compressed nor scrambled: its size, its
+        // signature and flags, and a checksum. What it holds follows as it is.
+        public void EnterEnvelope()
+        {
+            var size = cursor.UInt32();
+            if (size != cursor.Remaining || cursor.Number("u8") != 'S' || cursor.Number("u8") != 0)
+            {
+                failures.Add($"{path}: the layout has a plain envelope to the end here");
+            }
+
+            cursor.UInt32();
+        }
+
         // A flag with zero for true and one for false.
         public void InvertedFlag(string property) =>
             Expect($"{path}.{property}", cursor.Number("u8"), Property(property) is true ? 0ul : 1ul, failures);
@@ -997,6 +1075,8 @@ internal static class DeclaredLayout
     private sealed class Cursor(byte[] body)
     {
         public int Offset { get; private set; }
+
+        public int Remaining => body.Length - Offset;
 
         public uint UInt32() => (uint)Number("u32");
 

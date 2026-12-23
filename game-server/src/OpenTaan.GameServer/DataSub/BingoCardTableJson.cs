@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using OpenTaan.Protocol.Bingo;
 
 namespace OpenTaan.GameServer.DataSub;
 
@@ -25,6 +26,7 @@ public static class BingoCardTableJson
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         WriteIndented = true,
         NewLine = "\n",
+        Converters = { new JsonStringEnumConverter<BingoRewardKind>() },
     };
 
     /// <summary>Reads the cards.</summary>

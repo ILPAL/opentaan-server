@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using OpenTaan.GameServer.Bingo;
 using OpenTaan.GameServer.DataSub;
 using OpenTaan.GameServer.Inventories;
+using OpenTaan.Protocol.Bingo;
 using OpenTaan.Protocol.Data;
 
 namespace OpenTaan.Tests.GameServer;

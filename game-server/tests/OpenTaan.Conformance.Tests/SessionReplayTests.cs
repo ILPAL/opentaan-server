@@ -9,6 +9,7 @@ using OpenTaan.GameServer.Sessions;
 using OpenTaan.Protocol;
 using OpenTaan.Protocol.Accounts;
 using OpenTaan.Protocol.Agents;
+using OpenTaan.Protocol.Bingo;
 using OpenTaan.Protocol.Channels;
 using OpenTaan.Protocol.Characters;
 using OpenTaan.Protocol.Data;
@@ -63,6 +64,11 @@ namespace OpenTaan.Tests.Conformance;
 /// fills or closes, to participants whose steps may be anywhere in the session. These are
 /// checked through real connections in the game server's own tests. The room list a
 /// lobby is entered with is compared: every recorded one is empty, as no room exists yet.
+/// </para>
+/// <para>
+/// The list of a character's bingo cards is not compared either. The recordings give every
+/// character a card and fill its place for the reward with something else, where this
+/// server gives no card for nothing.
 /// </para>
 /// <para>
 /// A few kinds of recorded value are adjusted before comparing, and only those:
@@ -173,6 +179,7 @@ public sealed class SessionReplayTests
         PcLobbyInitUserList.RegistryId,
         PcLobbyUpdateUserList.RegistryId,
         PcLobbyUpdateRoomList.RegistryId,
+        PcSetBingoCardList.RegistryId,
     ];
 
     [Fact]
