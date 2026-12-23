@@ -3,8 +3,8 @@ using OpenTaan.Protocol;
 namespace OpenTaan.GameServer.DataSub;
 
 /// <summary>
-/// An option group of the client's item table, every field of it kept: entries whose order
-/// and width are known, and not their meaning. An item holds its option groups in order.
+/// An option group of the client's item table, every field of it kept: abilities an item can
+/// have, or none. An item holds its option groups in order.
 /// </summary>
 /// <param name="Entries">Its entries, in order.</param>
 [WireClass("ItemOptionGroupDef")]
@@ -19,9 +19,9 @@ public sealed record ItemOptionGroupDef(IReadOnlyList<ItemOptionGroupEntry> Entr
 }
 
 /// <summary>An entry of an <see cref="ItemOptionGroupDef"/>, named by where the client keeps each field.</summary>
-/// <param name="Field00">An 8-bit field.</param>
-/// <param name="Field04">A 32-bit field: in the client's table, the bits of a 32-bit floating-point number, such as 5.</param>
-/// <param name="Field08">A 32-bit field: in the client's table, the bits of a 32-bit floating-point number, such as 12.</param>
+/// <param name="Field00">What the ability changes.</param>
+/// <param name="Field04">Its value at its weakest: in the client's table, the bits of a 32-bit floating-point number, such as 5.</param>
+/// <param name="Field08">Its value at its strongest: in the client's table, the bits of a 32-bit floating-point number, such as 12.</param>
 public sealed record ItemOptionGroupEntry(byte Field00, uint Field04, uint Field08)
 {
     /// <summary>The bytes one takes.</summary>

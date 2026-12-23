@@ -288,6 +288,21 @@ public sealed class BingoFlowTests
     }
 
     [Fact]
+    public async Task ARingACompletedCardGivesIsKeptAndSentWithAbilitiesOfItsOwn()
+    {
+        var server = Server();
+        await using var player = await ArriveAsync(server.Services, 0, "Kimi");
+        var kimi = player.CharacterIds[0];
+        var card = await CompletedAsync(server, kimi, new BingoRewardDefinition(BingoRewardKind.Item, SessionHarness.RingId, 1, 1, 0, 0, 0));
+
+        await player.SendAsync(new PqRewardBingoCard(0, card.CardId));
+
+        var ring = Assert.Single((await player.ReceiveAsync<PcUpdateInventory>(PcUpdateInventory.TryRead)).Inventory.Items);
+        Assert.Equal((SessionHarness.RingId, 3), (ring.ItemId, ring.Options!.Options.Count));
+        Assert.Equal(ring.Options, Assert.Single(await server.Characters.ReadItemsAsync(kimi, Cancel)).Details.Options);
+    }
+
+    [Fact]
     public async Task ACompletedCardsGoldAndExperienceAreSentBeforeTheAnswer()
     {
         var server = Server();

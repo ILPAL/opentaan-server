@@ -518,8 +518,11 @@ internal static class DeclaredLayout
             occupant.Number("u16", "WeaponId");
             if (occupant.Unpaired("u8") != 0)
             {
-                // The codecs keep only empty option lists, so there is nothing to pair.
-                occupant.EmptyObjectList("OptionList");
+                Options(occupant);
+            }
+            else
+            {
+                occupant.Absent("Options");
             }
         });
     }
@@ -539,7 +542,7 @@ internal static class DeclaredLayout
     }
 
     // An inventory: its type and two bytes, then its items, each written inline, with no id,
-    // and ending in a presence flag for options the codecs never carry.
+    // and ending in its options behind a presence flag.
     private static void InventoryRecord(Walk inventory)
     {
         inventory.Number("u32", "InventoryTypeId");
@@ -558,9 +561,31 @@ internal static class DeclaredLayout
             item.Number("u16", "Variant3");
             if (item.Unpaired("u8") != 0)
             {
-                item.Fail("carries options, which no codec reads");
+                Options(item);
+            }
+            else
+            {
+                item.Absent("Options");
             }
         });
+    }
+
+    // An item's options: an object holding the list, then each option as an object of the
+    // class its type belongs to, which the byte after the type repeats.
+    private static void Options(Walk owner)
+    {
+        owner.ClassId("OptionList");
+        owner.Into("Options", options => options.CountedEach("Options", option =>
+        {
+            var classId = option.Unpaired("u32");
+            var isBonus = option.Number("u8", "Type") >= 100;
+            if (classId != RegistryIds.Of(isBonus ? "IoBonus" : "IoAbility") || option.Unpaired("u8") != (isBonus ? 1ul : 0ul))
+            {
+                option.Fail("is not of the class its type belongs to");
+            }
+
+            option.Number("f32", "Value");
+        }));
     }
 
     // The items that have expired: the slot, then every item's id, then every item's date.
@@ -1046,19 +1071,12 @@ internal static class DeclaredLayout
             }
         }
 
-        // An object of the named class whose only list is empty.
-        public void EmptyObjectList(string wireName)
+        // The id leading an object of the named class.
+        public void ClassId(string wireName)
         {
-            var id = cursor.UInt32();
-            if (classes.GetValueOrDefault(id)?.WireName != wireName)
+            if (classes.GetValueOrDefault(cursor.UInt32())?.WireName != wireName)
             {
                 failures.Add($"{path}: expected {wireName} here");
-                return;
-            }
-
-            if (cursor.UInt32() != 0)
-            {
-                failures.Add($"{path}: {wireName} holds elements no codec keeps");
             }
         }
 

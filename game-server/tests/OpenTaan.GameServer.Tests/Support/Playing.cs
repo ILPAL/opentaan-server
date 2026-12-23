@@ -11,6 +11,7 @@ using OpenTaan.Protocol.Accounts;
 using OpenTaan.Protocol.Channels;
 using OpenTaan.Protocol.Characters;
 using OpenTaan.Protocol.Friends;
+using OpenTaan.Protocol.Items;
 using OpenTaan.Protocol.Lobby;
 using OpenTaan.Protocol.Rooms;
 
@@ -268,7 +269,8 @@ internal static class Playing
             player.Characters[position].Level,
             Seating.TeamOf(slot),
             player.Appearances[position],
-            weaponId),
+            weaponId,
+            OptionList.Empty),
         ready);
 
     /// <summary>A room's eight slots: those given, the closed ones, and every other one open.</summary>

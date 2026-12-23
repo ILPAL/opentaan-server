@@ -1,4 +1,5 @@
 using OpenTaan.Protocol.Characters;
+using OpenTaan.Protocol.Items;
 
 namespace OpenTaan.GameServer.Inventories;
 
@@ -17,13 +18,15 @@ public readonly record struct ItemPlace(InventoryKind Kind, byte Position);
 /// <param name="Variant1">The first variant, such as a colour, as an appearance's part has.</param>
 /// <param name="Variant2">The second variant.</param>
 /// <param name="Variant3">The third variant.</param>
+/// <param name="Options">The abilities it was given for itself, such as a ring's, or null when it has none of its own.</param>
 public readonly record struct ItemDetails(
     uint ItemId,
     ushort Quantity,
     DateTimeOffset? ExpiresAt,
     ushort Variant1,
     ushort Variant2,
-    ushort Variant3)
+    ushort Variant3,
+    OptionList? Options = null)
 {
     /// <summary>The part of an appearance it makes when it is worn.</summary>
     public AppearanceSlot AsPart => new(ItemId, Variant1, Variant2, Variant3);
@@ -48,6 +51,7 @@ public readonly record struct StoredItem(ulong ItemUid, ItemPlace Place, ItemDet
 /// a bingo material, which is never worn and never expires.
 /// </param>
 /// <param name="ExpiresAt">When it expires, for an item that lasts until a time and not some days, or null.</param>
+/// <param name="Options">The abilities it is given for itself, such as those <see cref="ItemAbilities"/> draws for a ring, or null for none.</param>
 public readonly record struct ItemGrant(
     uint ItemId,
     ushort Quantity,
@@ -57,7 +61,8 @@ public readonly record struct ItemGrant(
     ushort Variant2,
     ushort Variant3,
     InventoryKind Into = InventoryKind.Items,
-    DateTimeOffset? ExpiresAt = null);
+    DateTimeOffset? ExpiresAt = null,
+    OptionList? Options = null);
 
 /// <summary>An item as a client names it: by its id, where the client shows it and what it is.</summary>
 /// <param name="ItemUid">The id the server gave it.</param>

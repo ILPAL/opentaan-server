@@ -1,4 +1,5 @@
 using OpenTaan.Protocol.Characters;
+using OpenTaan.Protocol.Items;
 
 namespace OpenTaan.GameServer.Inventories;
 
@@ -180,6 +181,26 @@ internal static class InventoryRules
         return parts;
     }
 
+    /// <summary>The abilities of the equipment among <paramref name="owned"/>, put together as the client does.</summary>
+    internal static OptionList WornOptions(IEnumerable<StoredItem> owned)
+    {
+        ArgumentNullException.ThrowIfNull(owned);
+
+        return Together(owned
+            .Where(item => item.Place.Kind == InventoryKind.Equipment)
+            .OrderBy(item => item.Place.Position)
+            .Select(item => item.Details.Options));
+    }
+
+    /// <summary>Every ability of <paramref name="equipment"/>, the abilities of each part worn, in their order; null for a part with none.</summary>
+    internal static OptionList Together(IEnumerable<OptionList?> equipment)
+    {
+        ArgumentNullException.ThrowIfNull(equipment);
+
+        ItemOption[] options = [.. equipment.OfType<OptionList>().SelectMany(part => part.Options)];
+        return options.Length == 0 ? OptionList.Empty : new OptionList(options);
+    }
+
     /// <summary>
     /// How a character looks: the parts it was created with, and over each of them the
     /// item its <paramref name="equipment"/> wears there, if any.
@@ -250,7 +271,7 @@ internal static class InventoryRules
         };
         return expiresAt >= LastExpiry
             ? throw new ArgumentOutOfRangeException(nameof(grant), grant, "The client cannot show a day that far ahead.")
-            : new ItemDetails(grant.ItemId, grant.Quantity, expiresAt, grant.Variant1, grant.Variant2, grant.Variant3);
+            : new ItemDetails(grant.ItemId, grant.Quantity, expiresAt, grant.Variant1, grant.Variant2, grant.Variant3, grant.Options);
     }
 
     // The stack lowest on the items page that an item given with these details joins, if

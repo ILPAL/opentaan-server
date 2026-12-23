@@ -258,6 +258,7 @@ builder.Services.AddSingleton<RoomHandlers>();
 builder.Services.AddSingleton<MatchHandlers>();
 builder.Services.AddSingleton<ChatHandlers>();
 builder.Services.AddSingleton<InventoryHandlers>();
+builder.Services.AddSingleton<ItemAbilities>();
 builder.Services.AddSingleton<ShopHandlers>();
 builder.Services.AddSingleton<BingoHandlers>();
 builder.Services.AddSingleton(Random.Shared);

@@ -258,6 +258,15 @@ in it.
   bingo inventory if it is a bingo material. With no room for the item the card stays, to
   be claimed later. The client shows no message for a refused fill or claim, so the
   server's log is where the reason is.
+- **Rings.** A ring the shop sells or a bingo card gives comes with abilities drawn for
+  it, such as more damage or a better form of one weapon. The item table
+  (`Items:DefinitionsFile`) has groups of abilities for each ring: the ring is given one
+  of each group, and for an empty group one more of its own, never the same one twice.
+  Every ability of a group and every value in its range is as likely as another. They
+  are kept with the ring and never drawn again. A ring that has none, given before the
+  server drew them, is given them once, when its character is next selected. The client
+  applies the abilities itself; the server sends them with the item, and those of what a
+  character wears with its slot in a room, so that every other player's client has them.
 - **Moving and throwing away.** The player drags items between the items page and the
   parts they are worn as, puts them on and takes them off, and throws a whole stack
   away. Everyone who sees the character is shown what it wears now.
@@ -271,7 +280,8 @@ in it.
 
 The client decides which part of the appearance an item is worn as, both when it moves
 an item and when it buys one to wear, and the server takes its word for it until it
-checks it against the item table. Gifts and lottery tickets are not there yet.
+checks it against the item table. Gifts, lottery tickets, the abilities of necklaces and
+the bonuses of a worn set in a room slot are not there yet.
 
 The times the client is shown, such as when an item expires, are in the time zone of
 the host the server runs on: the client shows them as they are sent, and the protocol
@@ -947,5 +957,5 @@ dotnet run --project src/OpenTaan.GameServer -- --GameServer:Port=2181 --PlayTim
 | `Portraits:Folder` | none | Where the pictures clients send of their characters are kept. A relative path is taken from the content root. |
 | `Characters:CreatorParts` | `1, 3, 5, 8` | The appearance parts the client's character creator offers; a new character keeps only these. |
 | `Shop:CatalogFile` | none | Optional path to a local copy of the client's shop table: the client's own file, its XML or the JSON of its rows, told apart by their content. The client's buy requests name a row and the price it shows, so the server needs the same rows. It needs `Items:DefinitionsFile` too, which says which items the rows give are bingo materials: those go in the bingo inventory. Unset, the shop sells nothing; set to a file that is missing or not the shop's table, or without `Items:DefinitionsFile`, the server refuses to start. The rows that sell a bingo card are left out unless `Bingo:CardsFile` is set. See [`client-data/README.md`](../client-data/README.md). |
-| `Items:DefinitionsFile` | none | Optional path to a local copy of the client's item table: the client's own file, its XML or the JSON of its items, told apart by their content. It says what kind of item each one is. A request to use an item names only the item, so the server needs the same table to know what using it does; today that is renaming the character, and the shop puts the bingo materials it sells in the bingo inventory. Unset, every item a player uses is refused; set to a file that is missing or not the item table, the server refuses to start. See [`client-data/README.md`](../client-data/README.md). |
+| `Items:DefinitionsFile` | none | Optional path to a local copy of the client's item table: the client's own file, its XML or the JSON of its items, told apart by their content. It says what kind of item each one is. A request to use an item names only the item, so the server needs the same table to know what using it does; today that is renaming the character, and the shop puts the bingo materials it sells in the bingo inventory, and rings are given their abilities. Unset, every item a player uses is refused and rings are given no abilities; set to a file that is missing or not the item table, the server refuses to start. See [`client-data/README.md`](../client-data/README.md). |
 | `Bingo:CardsFile` | none | Optional path to a local copy of the client's bingo card table: the client's own file, its XML or the JSON of its cards, told apart by their content. A row of the shop names only the card it sells, so the server needs the same table to know what fills the card and what it gives. It needs `Items:DefinitionsFile` too, which says which rewards are bingo materials. Unset, there are no bingo cards and the shop leaves out the rows that sell one; set to a file that is missing or not the bingo card table, or that holds a card that cannot be played, or without `Items:DefinitionsFile`, the server refuses to start. See [`client-data/README.md`](../client-data/README.md). |

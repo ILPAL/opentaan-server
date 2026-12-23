@@ -28,7 +28,7 @@ public sealed class ItemTable
     private readonly Dictionary<uint, ItemDefinition> _items;
 
     /// <summary>A table of <paramref name="items"/>.</summary>
-    /// <exception cref="ArgumentException">There are no items, two share an id, or one has the id 0.</exception>
+    /// <exception cref="ArgumentException">There are no items, two share an id, one has the id 0, or an ability's value is not a number.</exception>
     public ItemTable(IReadOnlyList<ItemDefinition> items)
     {
         ArgumentNullException.ThrowIfNull(items);
@@ -43,6 +43,11 @@ public sealed class ItemTable
             if (item.ItemId == 0)
             {
                 throw new ArgumentException("No item has the id 0: the client names no item by it.", nameof(items));
+            }
+
+            if (item.OptionGroups?.SelectMany(group => group).Any(range => !float.IsFinite(range.From) || !float.IsFinite(range.To)) == true)
+            {
+                throw new ArgumentException($"An ability of the item {item.ItemId} has a value that is not a number.", nameof(items));
             }
 
             if (!_items.TryAdd(item.ItemId, item))

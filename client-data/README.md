@@ -279,17 +279,32 @@ The JSON lists the items under `items`:
 {
   "items": [
     { "itemId": 510001, "type": 12 },
-    { "itemId": 590001, "type": 40 }
+    { "itemId": 590001, "type": 40 },
+    {
+      "itemId": 525001,
+      "type": 25,
+      "optionGroups": [
+        [ { "type": 7, "from": 5, "to": 25 }, { "type": 9, "from": -5, "to": -25 } ],
+        []
+      ]
+    }
   ]
 }
 ```
 
 Each item has a unique `itemId` and the `type` the client's game data gives it. The
-server acts on two types. `40` is an item that renames its owner's character: using one
+server acts on three types. `40` is an item that renames its owner's character: using one
 takes one of the stack, as long as it has not expired and no other character has the
 new name. Every other item a player uses is refused. `28` is a bingo material, which a
 purchase from the shop or a completed bingo card puts in the character's bingo
-inventory.
+inventory. `25` is a ring, which is given abilities of its own.
+
+A ring's `optionGroups` say which abilities it can be given: one drawn from each group,
+and for each empty group one more from any of the ring's groups that it does not have
+yet. An ability has the `type` the client knows it by, from 0 to 255, and a value drawn
+between `from` and `to`, either of which may be the larger. A ring without
+`optionGroups` is given no abilities, so JSON converted before the server read them has
+to be converted again. The client's own file and its XML hold them already.
 
 The XML holds the items in the client's order, each an element named by its class and
 each field an attribute:
@@ -325,7 +340,9 @@ its tree, then, for the last two classes, the pieces of its costume, in that ord
 tree is written as plain XML: each node is an element named by its tag, with its
 attributes and either its text or its child nodes. An `OptionGroupRef`, a `CostumeRef`
 or a `TreeRef` names an option group, a piece of costume or a tree written before it,
-by its `objectKey` or its `treeKey`.
+by its `objectKey` or its `treeKey`. In an `Entry` of an option group, `field00` is the
+ability's type, and `field04` and `field08` are the `from` and `to` of its value, each
+written as the 32 bits of a single-precision number: `1084227584` is 5.
 
 A field named by an offset, such as `field10`, is one whose order and width are known
 but not its meaning. An item's `key`, which the client finds the item by and the server

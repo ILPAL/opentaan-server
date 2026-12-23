@@ -1,5 +1,6 @@
 using OpenTaan.Protocol;
 using OpenTaan.Protocol.Accounts;
+using OpenTaan.Protocol.Items;
 using OpenTaan.Protocol.Lobby;
 using OpenTaan.Protocol.Rooms;
 
@@ -56,7 +57,8 @@ public sealed class RoomCodecTests
         Level: 0x090A,
         Team: 2,
         Appearance: CharacterSamples.Appearance,
-        WeaponId: 0x0B0C);
+        WeaponId: 0x0B0C,
+        Options: ItemSamples.Options);
 
     // The occupant's part of a slot: the appearance and the option list each behind a presence flag.
     private static readonly byte[] OccupantBytes =
@@ -69,7 +71,7 @@ public sealed class RoomCodecTests
         0x02,
         0x01, .. CharacterSamples.AppearanceBytes,
         .. Encoded.UInt16(0x0B0C),
-        0x01, .. Encoded.UInt32(OptionList.RegistryId), .. Encoded.UInt32(0),
+        0x01, .. ItemSamples.OptionsBytes,
     ];
 
     private static readonly IntegrityReport Integrity = new(0x11111111, 0x22222222, 0x33, 0x44444444, 0x55555555, 0x66666666);
@@ -193,7 +195,7 @@ public sealed class RoomCodecTests
     }
 
     [Fact]
-    public void AnOccupiedSlotCarriesItsCharacterThenTheAppearanceAndAnEmptyOptionListEachBehindAFlag()
+    public void AnOccupiedSlotCarriesItsCharacterThenTheAppearanceAndItsOptionsEachBehindAFlag()
     {
         var update = new PcGameSessionUpdateSlot(SlotChange.Seated, GameSlotInfo.Taken(5, Occupant, ready: true), "Đội");
 
@@ -234,7 +236,7 @@ public sealed class RoomCodecTests
         occupant[(2 * sizeof(uint)) + Encoded.Utf16("Kim").Length + Encoded.Utf16("Rồng").Length + sizeof(ushort)] = team;
 
         Assert.Equal(PacketError.UnexpectedValue, PcGameSessionUpdateSlot.TryRead(UpdateOf(SlotBytes(1, 0x02, occupant))).Error);
-        Assert.Throws<ArgumentOutOfRangeException>(() => new SlotOccupant(1, 2, "Kim", string.Empty, 1, team, CharacterSamples.Appearance, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new SlotOccupant(1, 2, "Kim", string.Empty, 1, team, CharacterSamples.Appearance, 0, OptionList.Empty));
     }
 
     [Fact]
@@ -242,12 +244,10 @@ public sealed class RoomCodecTests
     {
         var appearanceFlag = (2 * sizeof(uint)) + Encoded.Utf16("Kim").Length + Encoded.Utf16("Rồng").Length + sizeof(ushort) + 1;
         byte[] withoutAppearance = [.. OccupantBytes[..appearanceFlag], 0x00, .. OccupantBytes[(appearanceFlag + 1 + CharacterSamples.AppearanceBytes.Length)..]];
-        byte[] withoutOptions = [.. OccupantBytes[..^(1 + (2 * sizeof(uint)))], 0x00];
-        byte[] withAnOption = [.. OccupantBytes[..^sizeof(uint)], .. Encoded.UInt32(1), .. new byte[16]];
+        byte[] withoutOptions = [.. OccupantBytes[..^(1 + ItemSamples.OptionsBytes.Length)], 0x00];
 
         Assert.Equal(PacketError.Unsupported, PcGameSessionUpdateSlot.TryRead(UpdateOf(SlotBytes(1, 0x02, withoutAppearance))).Error);
         Assert.Equal(PacketError.Unsupported, PcGameSessionUpdateSlot.TryRead(UpdateOf(SlotBytes(1, 0x02, withoutOptions))).Error);
-        Assert.Equal(PacketError.Unsupported, PcGameSessionUpdateSlot.TryRead(UpdateOf(SlotBytes(1, 0x02, withAnOption))).Error);
     }
 
     [Fact]

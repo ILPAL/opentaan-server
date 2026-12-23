@@ -479,7 +479,8 @@ internal sealed class Room
         seat.Character.Info.Level,
         Seating.TeamOf(slot),
         seat.Character.Appearance,
-        seat.WeaponId);
+        seat.WeaponId,
+        seat.Character.WornOptions);
 
     private sealed class TakenSlot(RoomMember member, Character character)
     {

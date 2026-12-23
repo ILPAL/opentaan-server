@@ -156,12 +156,24 @@ internal static class SessionHarness
     /// <summary>The id of an invented item that renames its owner's character, in <see cref="TestItems"/>.</summary>
     public const uint RenameItemId = 590_001;
 
+    /// <summary>
+    /// The id of an invented ring, in <see cref="TestItems"/>: it is given one of the abilities
+    /// 7 and 9, one of 32 to 34, and one more of those.
+    /// </summary>
+    public const uint RingId = 525_001;
+
     /// <summary>A table of invented items, in place of the client's, which the tests never read.</summary>
     public static ItemTable TestItems { get; } = new(
     [
         new ItemDefinition(RenameItemId, ItemType.Rename),
         new ItemDefinition(BingoMaterialId, ItemType.BingoMaterial),
         new ItemDefinition(510_001, (ItemType)12),
+        new ItemDefinition(RingId, ItemType.Ring,
+        [
+            [new OptionRange(7, 5, 25), new OptionRange(9, -5, -25)],
+            [new OptionRange(32, 3, 12), new OptionRange(33, 3, 12), new OptionRange(34, 3, 12)],
+            [],
+        ]),
     ]);
 
     /// <summary>The id of an invented bingo card in <see cref="TestBingo"/>, which <see cref="TestShop"/>'s row 7010 sells.</summary>
@@ -251,6 +263,7 @@ internal static class SessionHarness
         var clock = new ClientClock(time ?? TimeProvider.System);
         var inventoryStore = characterStore as IInventoryStore ?? memoryCharacters;
         bingo ??= TestBingo;
+        var abilities = new ItemAbilities(items ?? TestItems, random ?? Random.Shared);
         var accounts = new AccountHandlers(
             store,
             characterStore,
@@ -261,6 +274,7 @@ internal static class SessionHarness
         var characters = new CharacterHandlers(
             characterStore,
             inventoryStore,
+            abilities,
             clock,
             Options.Create(characterOptions ?? ShippedCharacterOptions()),
             NullLogger<CharacterHandlers>.Instance);
@@ -293,6 +307,7 @@ internal static class SessionHarness
             characterStore as IBingoStore ?? memoryCharacters,
             characterStore,
             items ?? TestItems,
+            abilities,
             rooms,
             clock,
             time ?? TimeProvider.System,
@@ -327,7 +342,7 @@ internal static class SessionHarness
             chat,
             new InventoryHandlers(inventoryStore, characterStore, items ?? TestItems, rooms, clock, time ?? TimeProvider.System,
                 NullLogger<InventoryHandlers>.Instance),
-            new ShopHandlers(shop ?? TestShop, items ?? TestItems, bingo, characterStore as IShopStore ?? memoryCharacters, characterStore, rooms, clock,
+            new ShopHandlers(shop ?? TestShop, items ?? TestItems, abilities, bingo, characterStore as IShopStore ?? memoryCharacters, characterStore, rooms, clock,
                 time ?? TimeProvider.System, random ?? Random.Shared, NullLogger<ShopHandlers>.Instance),
             bingoCards,
             soulMates,

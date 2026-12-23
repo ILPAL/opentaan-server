@@ -140,6 +140,29 @@ public sealed class PostgresCharacterStoreTests(PostgresServer server) : Charact
         Assert.Equal(constraint, refusal.ConstraintName);
     }
 
+    [Theory]
+    [InlineData("'{7}'", "NULL")]
+    [InlineData("NULL", "'{1}'")]
+    [InlineData("'{7}'", "'{1,2}'")]
+    [InlineData("'{-1}'", "'{1}'")]
+    [InlineData("'{256}'", "'{1}'")]
+    [InlineData("'{NULL}'", "'{1}'")]
+    [InlineData("'{7}'", "'{NULL}'")]
+    [InlineData("'{7}'", "'{NaN}'")]
+    [InlineData("'{7}'", "'{Infinity}'")]
+    [InlineData("'{7}'", "'{-Infinity}'")]
+    public async Task TheDatabaseRefusesAbilitiesTheClientCouldNotBeSent(string types, string values)
+    {
+        var store = await NewStoreAsync();
+        var (kimi, _) = await TwoCharactersAsync(store);
+        await ((IInventoryStore)store).GrantAsync(kimi, [new(525_001, 1, null, null, 0, 0, 0)], DateTimeOffset.UnixEpoch, Cancel);
+
+        var refused = await Assert.ThrowsAsync<PostgresException>(() =>
+            _database!.ExecuteAsync($"UPDATE character_items SET option_types = {types}, option_values = {values} WHERE character_id = {kimi}", Cancel));
+
+        Assert.Equal("options_fit_the_client", refused.ConstraintName);
+    }
+
     [Fact]
     public async Task TwoItemsSwapPositionsInOneStatement()
     {

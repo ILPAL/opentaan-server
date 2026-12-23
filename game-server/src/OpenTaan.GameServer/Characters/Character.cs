@@ -1,5 +1,6 @@
 using OpenTaan.Protocol.Accounts;
 using OpenTaan.Protocol.Characters;
+using OpenTaan.Protocol.Items;
 
 namespace OpenTaan.GameServer.Characters;
 
@@ -29,6 +30,9 @@ public sealed record Character(uint AccountId, CharacterInfo Info, CharacterAppe
     /// coming back at every selection.
     /// </summary>
     public bool HasFinishedTutorial { get; init; }
+
+    /// <summary>The abilities of everything the character wears.</summary>
+    public OptionList WornOptions { get; init; } = OptionList.Empty;
 
     /// <summary>
     /// How a character with <paramref name="parts"/> looks: with its account's gender, and the
