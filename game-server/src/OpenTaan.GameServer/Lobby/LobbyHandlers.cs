@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using OpenTaan.GameServer.Bingo;
 using OpenTaan.GameServer.Channels;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Friends;
@@ -26,6 +27,7 @@ public sealed partial class LobbyHandlers(
     MessengerRoutes messenger,
     SoulMateSystem soulMates,
     MailSystem mail,
+    BingoHandlers bingo,
     IOptions<PortraitOptions> portraits,
     ILogger<LobbyHandlers> logger)
 {
@@ -83,6 +85,7 @@ public sealed partial class LobbyHandlers(
         }
 
         await mail.EnteredLobbyAsync(session, cancellationToken).ConfigureAwait(false);
+        await bingo.EnteredLobbyAsync(session, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

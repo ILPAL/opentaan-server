@@ -107,7 +107,7 @@ public static class ShopTableXml
                 Field(nameof(StockDef.Field1C), stock.Field1C),
                 Field(nameof(StockDef.Field20), stock.Field20),
                 Field(nameof(StockDef.Field24), stock.Field24),
-                Field(nameof(StockDef.Field28), stock.Field28),
+                Field(nameof(StockDef.MinimumLevel), stock.MinimumLevel),
                 Field(nameof(StockDef.Field2A), stock.Field2A));
             element.Add(stock.Rows.Select(row => Row(row, place.ObjectKey, key: null)).ToList());
             return element;
@@ -198,7 +198,7 @@ public static class ShopTableXml
                 Field1C: fields.Text(Name(nameof(StockDef.Field1C))),
                 Field20: fields.Text(Name(nameof(StockDef.Field20))),
                 Field24: fields.Text(Name(nameof(StockDef.Field24))),
-                Field28: fields.Number<ushort>(Name(nameof(StockDef.Field28))),
+                MinimumLevel: fields.Number<ushort>(Name(nameof(StockDef.MinimumLevel))),
                 Field2A: fields.Number<byte>(Name(nameof(StockDef.Field2A))),
                 Rows: rows);
             fields.NoOthers();

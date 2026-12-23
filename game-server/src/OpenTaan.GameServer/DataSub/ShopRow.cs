@@ -30,5 +30,13 @@ public sealed record ShopRowItem(uint ItemId, ushort Quantity, ushort? Days = nu
 /// <param name="ShopItemId">The id the client names the row by; never 0.</param>
 /// <param name="Currency">What it is paid in.</param>
 /// <param name="Price">What it costs.</param>
-/// <param name="Items">What it sells: one item or two, as the client's rows do.</param>
-public sealed record ShopRow(uint ShopItemId, ShopCurrency Currency, uint Price, IReadOnlyList<ShopRowItem> Items);
+/// <param name="Items">The items it sells: one or two, as the client's rows do, or none when it sells a bingo card.</param>
+/// <param name="BingoCardId">The bingo card it sells, by its id in the client's bingo card table, or null for none.</param>
+/// <param name="MinimumLevel">The lowest level a character may buy it at, or null when any may.</param>
+public sealed record ShopRow(
+    uint ShopItemId,
+    ShopCurrency Currency,
+    uint Price,
+    IReadOnlyList<ShopRowItem> Items,
+    uint? BingoCardId = null,
+    ushort? MinimumLevel = null);

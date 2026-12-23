@@ -23,7 +23,7 @@ public abstract partial class CharacterStoreContract
         var (kimi, rong) = await TwoBuyersAsync(store);
         var row = Row(7001, currency, 500, new ShopRowItem(520_001, 1, Days: 7), new ShopRowItem(530_001, 2));
 
-        var bought = await ((IShopStore)store).BuyAsync(kimi, row, Grants(row), BoughtAt, Cancel);
+        var bought = await ((IShopStore)store).BuyAsync(kimi, row, Grants(row), null, BoughtAt, Cancel);
 
         Assert.Equal((PurchaseOutcome.Bought, BalanceOf(currency) - 500), (bought.Outcome, bought.Balance));
         Assert.Equal([InventoryKind.Items], bought.Changed);
@@ -53,9 +53,9 @@ public abstract partial class CharacterStoreContract
         var dear = Row(7002, currency, BalanceOf(currency) + 1, new ShopRowItem(520_001, 1));
         var whole = Row(7003, currency, BalanceOf(currency), new ShopRowItem(520_002, 1));
 
-        var refused = await shop.BuyAsync(kimi, dear, Grants(dear), BoughtAt, Cancel);
+        var refused = await shop.BuyAsync(kimi, dear, Grants(dear), null, BoughtAt, Cancel);
         var unchanged = await BalancesAsync(await ReopenAsync(store), kimi);
-        var bought = await shop.BuyAsync(kimi, whole, Grants(whole), BoughtAt, Cancel);
+        var bought = await shop.BuyAsync(kimi, whole, Grants(whole), null, BoughtAt, Cancel);
 
         Assert.Equal((PurchaseOutcome.NotEnoughMoney, 0u, 0, 0), (refused.Outcome, refused.Balance, refused.Items.Count, refused.Changed.Count));
         Assert.Equal(Starting(), unchanged);
@@ -73,7 +73,7 @@ public abstract partial class CharacterStoreContract
             kimi, [.. Enumerable.Range(0, page).Select(index => Grant((uint)(500_100 + index)))], GrantedAt, Cancel);
         var row = Row(7001, ShopCurrency.Gold, 100, new ShopRowItem(520_001, 1));
 
-        var refused = await ((IShopStore)store).BuyAsync(kimi, row, Grants(row), BoughtAt, Cancel);
+        var refused = await ((IShopStore)store).BuyAsync(kimi, row, Grants(row), null, BoughtAt, Cancel);
 
         Assert.Equal((PurchaseOutcome.InventoryFull, 0), (refused.Outcome, refused.Items.Count));
         var reopened = await ReopenAsync(store);
@@ -89,7 +89,7 @@ public abstract partial class CharacterStoreContract
         await ((IInventoryStore)store).GrantAsync(kimi, [Grant(510_001, wornAs: 1)], GrantedAt, Cancel);
         var row = Row(7001, ShopCurrency.Gold, 100, new ShopRowItem(520_001, 1, Days: 30));
 
-        var bought = await ((IShopStore)store).BuyAsync(kimi, row, [new ItemGrant(520_001, 1, 30, 1, 1, 2, 3)], BoughtAt, Cancel);
+        var bought = await ((IShopStore)store).BuyAsync(kimi, row, [new ItemGrant(520_001, 1, 30, 1, 1, 2, 3)], null, BoughtAt, Cancel);
 
         Assert.Equal([InventoryKind.Equipment, InventoryKind.Items], bought.Changed.Order());
         Assert.Equal(
@@ -107,8 +107,8 @@ public abstract partial class CharacterStoreContract
         var shop = (IShopStore)store;
         var row = Row(7002, ShopCurrency.Gold, 100, new ShopRowItem(530_001, 5));
 
-        await shop.BuyAsync(kimi, row, Grants(row), BoughtAt, Cancel);
-        var again = await shop.BuyAsync(kimi, row, Grants(row), BoughtAt, Cancel);
+        await shop.BuyAsync(kimi, row, Grants(row), null, BoughtAt, Cancel);
+        var again = await shop.BuyAsync(kimi, row, Grants(row), null, BoughtAt, Cancel);
 
         Assert.Equal([InventoryKind.Items], again.Changed);
         var kept = Assert.Single(await ((IInventoryStore)await ReopenAsync(store)).ReadItemsAsync(kimi, Cancel));
@@ -126,7 +126,7 @@ public abstract partial class CharacterStoreContract
 
         foreach (var nobody in new[] { kimi, rong + 1, 0u })
         {
-            var refused = await ((IShopStore)store).BuyAsync(nobody, row, Grants(row), BoughtAt, Cancel);
+            var refused = await ((IShopStore)store).BuyAsync(nobody, row, Grants(row), null, BoughtAt, Cancel);
             Assert.Equal((PurchaseOutcome.NoSuchCharacter, 0), (refused.Outcome, refused.Items.Count));
         }
 
@@ -140,7 +140,7 @@ public abstract partial class CharacterStoreContract
         var (kimi, _) = await TwoBuyersAsync(store);
         var row = Row(7001, ShopCurrency.Gold, StartingGold / 10, new ShopRowItem(520_001, 1));
 
-        var results = await Race(async _ => await ((IShopStore)store).BuyAsync(kimi, row, Grants(row), BoughtAt, Cancel));
+        var results = await Race(async _ => await ((IShopStore)store).BuyAsync(kimi, row, Grants(row), null, BoughtAt, Cancel));
 
         Assert.Equal(10, results.Count(result => result.Outcome == PurchaseOutcome.Bought));
         Assert.All(results.Where(result => result.Outcome != PurchaseOutcome.Bought), result => Assert.Equal(PurchaseOutcome.NotEnoughMoney, result.Outcome));

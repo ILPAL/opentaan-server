@@ -221,7 +221,7 @@ id, in the client's order, each field an attribute:
 ```xml
 <ShopTable compressed="true" scrambleKey="0x0BADF00D">
   <Stocks>
-    <Stock id="7000" field18="10" field1C="Rose" field20="rose" field24="A red rose" field28="1" field2A="0">
+    <Stock id="7000" field18="10" field1C="Rose" field20="rose" field24="A red rose" minimumLevel="1" field2A="0">
       <Row id="7001" firstItemId="520001" firstQuantity="1" firstDays="7" secondItemId="0" secondQuantity="0" secondDays="0" bingoCardId="0" field24="0" currency="0" price="1500" field30="0" field34="" field38="1" />
     </Stock>
   </Stocks>

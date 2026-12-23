@@ -10,6 +10,7 @@ using OpenTaan.GameServer.SoulMates;
 using OpenTaan.GameServer.Storage;
 using OpenTaan.Protocol;
 using OpenTaan.Protocol.Accounts;
+using OpenTaan.Protocol.Bingo;
 using OpenTaan.Protocol.Characters;
 using OpenTaan.Tests.GameServer;
 
@@ -85,9 +86,14 @@ public sealed class SchemaCheckTests(PostgresServer server)
         var bought = await characters.BuyAsync(created.Character.CharacterId,
             new ShopRow(7001, ShopCurrency.Cash, 0, [new ShopRowItem(520_001, 1, Days: 7), new ShopRowItem(906, 3)]),
             [new ItemGrant(520_001, 1, 7, null, 0, 0, 0), new ItemGrant(906, 3, null, null, 0, 0, 0, InventoryKind.Bingo)],
-            DateTimeOffset.UnixEpoch, Cancel);
+            null, DateTimeOffset.UnixEpoch, Cancel);
         Assert.Equal(PurchaseOutcome.Bought, bought.Outcome);
         Assert.Contains(bought.Items, item => item.Place.Kind == InventoryKind.Bingo && item.Details.ItemId == 906);
+        var card = (await characters.BuyAsync(created.Character.CharacterId,
+            new ShopRow(7002, ShopCurrency.Gold, 0, [], BingoCardId: 81), [],
+            new BingoRewardDefinition(BingoRewardKind.Gold, 9_000, 1, 0, 0, 0, 0), DateTimeOffset.UnixEpoch, Cancel)).Card!;
+        Assert.Equal([card], await characters.ReadCardsAsync(created.Character.CharacterId, Cancel));
+        Assert.True(await characters.DeleteCardAsync(created.Character.CharacterId, card.CardId, Cancel));
         Assert.True(await characters.DeleteAsync(account.AccountId, created.Character.CharacterId, Cancel));
     }
 

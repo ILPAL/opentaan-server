@@ -53,3 +53,5 @@ same transaction as the match's base payment. The match and character key in
 | `V12__character_mail.sql` | Character inboxes, read state, and claimable system gold |
 | `V13__character_items.sql` | The items each character owns, worn or on its items page, with ids unique across characters, positions and expiries the client can show, and one item to a position |
 | `V14__character_purchases.sql` | What each purchase from the shop cost, in which currency, the balance it left and the items it gave, kept when the character or account is deleted |
+| `V15__bingo_inventory.sql` | Each character's bingo inventory: the bingo materials it owns, none of which expires |
+| `V16__character_bingo_cards.sql` | The bingo cards each character owns, each with the reward drawn for it when it was bought, and the card a purchase sold |

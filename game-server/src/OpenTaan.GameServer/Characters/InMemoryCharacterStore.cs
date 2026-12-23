@@ -153,6 +153,7 @@ public sealed partial class InMemoryCharacterStore : ICharacterStore
             _characters.Remove(characterId);
             _mailboxes.Remove(characterId);
             _items.Remove(characterId);
+            _bingoCards.Remove(characterId);
             _names.Remove(character.Name);
             _accounts.Remove(accountId);
             return ValueTask.FromResult(CharacterDeletion.Deleted);

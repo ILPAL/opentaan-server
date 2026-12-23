@@ -1,3 +1,4 @@
+using OpenTaan.GameServer.Bingo;
 using OpenTaan.GameServer.DataSub;
 using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Shop;
@@ -10,16 +11,25 @@ namespace OpenTaan.GameServer.Characters;
 /// </remarks>
 public sealed partial class InMemoryCharacterStore : IShopStore
 {
-    public ValueTask<PurchaseResult> BuyAsync(uint characterId, ShopRow row, IReadOnlyList<ItemGrant> grants, DateTimeOffset now,
-        CancellationToken cancellationToken)
+    public ValueTask<PurchaseResult> BuyAsync(uint characterId, ShopRow row, IReadOnlyList<ItemGrant> grants,
+        BingoRewardDefinition? cardReward, DateTimeOffset now, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(row);
+        if (cardReward is null != row.BingoCardId is null)
+        {
+            throw new ArgumentException("A bingo card has a reward, and nothing else does.", nameof(cardReward));
+        }
 
         lock (_lock)
         {
             if (!_characters.TryGetValue(characterId, out var character))
             {
                 return ValueTask.FromResult(PurchaseResult.Refused(PurchaseOutcome.NoSuchCharacter));
+            }
+
+            if (character.Info.Level < row.MinimumLevel)
+            {
+                return ValueTask.FromResult(PurchaseResult.Refused(PurchaseOutcome.LevelTooLow));
             }
 
             var balance = row.Currency switch
@@ -31,6 +41,11 @@ public sealed partial class InMemoryCharacterStore : IShopStore
             if (balance < row.Price)
             {
                 return ValueTask.FromResult(PurchaseResult.Refused(PurchaseOutcome.NotEnoughMoney));
+            }
+
+            if (row.BingoCardId is not null && CardsOf(characterId).Length >= BingoRules.MostCards)
+            {
+                return ValueTask.FromResult(PurchaseResult.Refused(PurchaseOutcome.BingoCardsFull));
             }
 
             if (GiveLocked(characterId, grants, now) is not { } placement)
@@ -52,7 +67,8 @@ public sealed partial class InMemoryCharacterStore : IShopStore
                     break;
             }
 
-            return ValueTask.FromResult(new PurchaseResult(PurchaseOutcome.Bought, left, ItemsOf(characterId), placement.Changed));
+            var card = row.BingoCardId is { } cardDefId ? AddCardLocked(characterId, cardDefId, cardReward!) : null;
+            return ValueTask.FromResult(new PurchaseResult(PurchaseOutcome.Bought, left, ItemsOf(characterId), placement.Changed, card));
         }
     }
 }

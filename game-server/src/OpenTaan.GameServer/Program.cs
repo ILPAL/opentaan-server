@@ -188,6 +188,7 @@ var shop = ShopCatalog.LoadConfigured(
     builder.Configuration.GetSection(ShopOptions.Section),
     builder.Environment.ContentRootPath,
     itemTable,
+    bingo,
     out var shopFound,
     out var shopProblem);
 if (shop is null)
@@ -206,6 +207,12 @@ builder.Services.AddSingleton(provider =>
     else
     {
         log.LogInformation("The shop sells {Count} rows, from {Source}", shop.Count, shopFound);
+    }
+
+    if (shop.BingoRowsLeftOut > 0)
+    {
+        log.LogWarning("The shop leaves out {Count} rows that sell a bingo card: {Setting} names no file of the cards",
+            shop.BingoRowsLeftOut, $"{BingoOptions.Section}:{nameof(BingoOptions.CardsFile)}");
     }
 
     return shop;
@@ -252,6 +259,7 @@ builder.Services.AddSingleton<MatchHandlers>();
 builder.Services.AddSingleton<ChatHandlers>();
 builder.Services.AddSingleton<InventoryHandlers>();
 builder.Services.AddSingleton<ShopHandlers>();
+builder.Services.AddSingleton<BingoHandlers>();
 builder.Services.AddSingleton(Random.Shared);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<ClientClock>();

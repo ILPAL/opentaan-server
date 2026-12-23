@@ -1,6 +1,7 @@
 using OpenTaan.GameServer.Bingo;
 using OpenTaan.GameServer.DataSub;
 using OpenTaan.GameServer.Inventories;
+using OpenTaan.GameServer.Shop;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.Protocol.Data;
 
@@ -154,6 +155,25 @@ public sealed class ClientDataFilesTests : IDisposable
         }
 
         Assert.Equal(cards.Count, new BingoCatalog(cards, new ItemTable(items.ToDefinitions())).Count);
+    }
+
+    [Fact]
+    public void EveryRowOfTheShopTableIsSoldAndSoIsEveryBingoCardItNames()
+    {
+        var (_, _, _, shop) = Assert.Single(OwnFilesOf<ShopTable>(ShopTable.TryRead));
+        var (_, _, _, itemTable) = Assert.Single(OwnFilesOf<ItemDefTable>(ItemDefTable.TryRead));
+        var (_, _, _, cardTable) = Assert.Single(OwnFilesOf<BingoCardTable>(BingoCardTable.TryRead));
+        Assert.Null(shop.TryGetListedRows(out var rows));
+        Assert.Null(cardTable.TryGetDefinitions(out var cards));
+        var items = new ItemTable(itemTable.ToDefinitions());
+        var cardRows = rows.Count(row => row.BingoCardId is not null);
+        Assert.NotEqual(0, cardRows);
+
+        var withCards = new ShopCatalog(rows, items, new BingoCatalog(cards, items));
+        var without = new ShopCatalog(rows, items, BingoCatalog.None);
+
+        Assert.Equal((rows.Count, 0), (withCards.Count, withCards.BingoRowsLeftOut));
+        Assert.Equal((rows.Count - cardRows, cardRows), (without.Count, without.BingoRowsLeftOut));
     }
 
     [Fact]
