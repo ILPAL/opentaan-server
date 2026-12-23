@@ -555,6 +555,7 @@ public sealed partial class RoomDirectory
         var characters = room.CharacterIds();
         // Card offers use base match pay; result bonuses are added to the match payment afterward.
         var cards = CardRewards.Roll(characters, payments, rewardSettings, random);
+        MatchRules.AwardAccessories(payments, match, stats);
         if (!match.IsMission)
         {
             MatchRules.AwardMvp(payments, stats, rewardSettings);

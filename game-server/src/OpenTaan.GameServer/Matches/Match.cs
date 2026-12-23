@@ -518,6 +518,12 @@ internal sealed class Match : IDisposable
     /// </summary>
     public OptionList WornOptions(byte slot) => _characters[slot]?.WornOptions ?? OptionList.Empty;
 
+    /// <summary>As <see cref="WornOptions"/>, without those of an item that had expired by then, which pays nothing more.</summary>
+    public OptionList UnexpiredOptions(byte slot) => _characters[slot]?.Worn.OptionsAt(Started) ?? OptionList.Empty;
+
+    /// <summary>Whether the character in <paramref name="slot"/> is its team's captain.</summary>
+    public bool IsCaptain(byte slot) => CaptainSlots[Seating.TeamOf(slot)] == slot;
+
     /// <summary>
     /// How the part of the character in <paramref name="slot"/> ended, so far: its player
     /// left the room while the match went on, or gave up while the character was in play, or

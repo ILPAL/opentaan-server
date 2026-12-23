@@ -277,6 +277,38 @@ public static class MatchRules
         };
     }
 
+    /// <summary>
+    /// Adds to each of <paramref name="payments"/> what the character's accessories pay for the
+    /// match: a share of what the match itself pays, so it is awarded before any other bonus.
+    /// </summary>
+    internal static void AwardAccessories(MatchPayment[] payments, Match match, IReadOnlyList<MatchStatistics> stats)
+    {
+        for (var index = 0; index < payments.Length; index++)
+        {
+            var payment = payments[index];
+            var medals = payment.Medals;
+            var (experience, gold) = AccessoryBonuses.Of(
+                new Earning(payment.Experience, payment.Gold),
+                match.UnexpiredOptions(payment.Slot),
+                new MatchDeeds(
+                    payment.Won,
+                    medals.Force + medals.Kill + medals.Support,
+                    match.IsMission ? 0 : stats[payment.Slot].Kills,
+                    WonAsCaptain: payment.Won && match.IsCaptain(payment.Slot),
+                    Survived: !match.IsDead(payment.Slot)));
+            var bonus = CappedBonus(payment, ResultBonus.AccessoryType, experience, gold);
+            if (bonus.Experience != 0 || bonus.Gold != 0)
+            {
+                payments[index] = payment with
+                {
+                    Experience = payment.Experience + bonus.Experience,
+                    Gold = payment.Gold + bonus.Gold,
+                    AccessoryBonus = bonus,
+                };
+            }
+        }
+    }
+
     internal static void AwardFriendship(MatchPayment[] payments, IReadOnlySet<(uint First, uint Second)> pairs, RewardOptions rewards)
     {
         if (pairs.Count == 0 || (rewards.FriendshipBonusExperience == 0 && rewards.FriendshipBonusGold == 0))

@@ -1,8 +1,54 @@
 namespace OpenTaan.Protocol.Items;
 
 /// <summary>What an <see cref="ItemOption.Type"/> changes, as the client numbers it. Only those the server acts on are named.</summary>
+/// <remarks>
+/// The bonuses, such as a bracelet's, are per cent of what a match pays, one type for the
+/// experience and one for the gold. The client only shows their text: the server pays them.
+/// </remarks>
 public static class AbilityTypes
 {
+    /// <summary>More experience from every match.</summary>
+    public const byte MatchExperience = 100;
+
+    /// <summary>More gold from every match.</summary>
+    public const byte MatchGold = 101;
+
+    /// <summary>More experience from a match won.</summary>
+    public const byte WinExperience = 102;
+
+    /// <summary>More gold from a match won.</summary>
+    public const byte WinGold = 103;
+
+    /// <summary>More experience from a match lost.</summary>
+    public const byte LossExperience = 104;
+
+    /// <summary>More gold from a match lost.</summary>
+    public const byte LossGold = 105;
+
+    /// <summary>More experience for each medal the match awards.</summary>
+    public const byte MedalExperience = 106;
+
+    /// <summary>More gold for each medal the match awards.</summary>
+    public const byte MedalGold = 107;
+
+    /// <summary>More experience for each kill.</summary>
+    public const byte KillExperience = 110;
+
+    /// <summary>More gold for each kill.</summary>
+    public const byte KillGold = 111;
+
+    /// <summary>More experience for the captain of the team that wins.</summary>
+    public const byte CaptainWinExperience = 112;
+
+    /// <summary>More gold for the captain of the team that wins.</summary>
+    public const byte CaptainWinGold = 113;
+
+    /// <summary>More experience for a character alive at the match's end.</summary>
+    public const byte SurvivalExperience = 114;
+
+    /// <summary>More gold for a character alive at the match's end.</summary>
+    public const byte SurvivalGold = 115;
+
     /// <summary>Gives its wearer a fourth item slot in a match, as a necklace does.</summary>
     public const byte FourthItemSlot = 200;
 }

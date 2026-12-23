@@ -43,19 +43,20 @@ public sealed partial class PostgresCharacterStore(NpgsqlDataSource database) : 
 
     // One statement, so a character, the parts it was created with and the items it wears
     // are read at one moment. In the order Read takes them, then each part, then the account,
-    // then whether the part is a worn item: the equipment, $2, is the inventory worn items are in. Last come the abilities a worn item has of its own.
+    // then whether the part is a worn item: the equipment, $2, is the inventory worn items are in.
+    // Last come the abilities a worn item has of its own, and when it expires.
     private const string SelectCharactersSql =
         "SELECT c.character_id, c.name, c.level, c.experience, c.gold, c.rank_placement, c.rank_score, " +
         "c.league_money, c.soul_points, c.wins, c.losses, c.force_medals, c.kill_medals, c.support_medals, " +
         "c.tutorial_finished_at IS NOT NULL, a.gender, " +
-        "p.part, p.item_id, p.variant1, p.variant2, p.variant3, c.account_id, p.worn, p.option_types, p.option_values " +
+        "p.part, p.item_id, p.variant1, p.variant2, p.variant3, c.account_id, p.worn, p.option_types, p.option_values, p.expires_at " +
         "FROM characters c " +
         "JOIN accounts a ON a.account_id = c.account_id " +
         "LEFT JOIN (" +
-        "SELECT character_id, position AS part, item_id, variant1, variant2, variant3, TRUE AS worn, option_types, option_values " +
+        "SELECT character_id, position AS part, item_id, variant1, variant2, variant3, TRUE AS worn, option_types, option_values, expires_at " +
         "FROM character_items WHERE kind = $2 " +
         "UNION ALL " +
-        "SELECT character_id, part, item_id, variant1, variant2, variant3, FALSE, NULL, NULL FROM character_parts" +
+        "SELECT character_id, part, item_id, variant1, variant2, variant3, FALSE, NULL, NULL, NULL FROM character_parts" +
         ") p ON p.character_id = c.character_id ";
 
     private const string FindByAccountSql = SelectCharactersSql + "WHERE c.account_id = $1 ORDER BY c.character_id";
@@ -166,7 +167,7 @@ public sealed partial class PostgresCharacterStore(NpgsqlDataSource database) : 
         (uint AccountId, Kept Character)? kept = null;
         AppearanceSlot[] parts = [];
         AppearanceSlot[] equipment = [];
-        OptionList?[] options = [];
+        WornAbilities?[] worn = [];
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
             var characterId = reader.Unsigned(0);
@@ -180,7 +181,7 @@ public sealed partial class PostgresCharacterStore(NpgsqlDataSource database) : 
                 kept = (reader.Unsigned(21), Read(reader));
                 parts = new AppearanceSlot[AppearanceSlot.Count];
                 equipment = new AppearanceSlot[AppearanceSlot.Count];
-                options = new OptionList?[AppearanceSlot.Count];
+                worn = new WornAbilities?[AppearanceSlot.Count];
             }
 
             if (!reader.IsDBNull(16))
@@ -188,7 +189,10 @@ public sealed partial class PostgresCharacterStore(NpgsqlDataSource database) : 
                 var part = reader.GetInt16(16);
                 (reader.GetBoolean(22) ? equipment : parts)[part] = new AppearanceSlot(
                     reader.Unsigned(17), reader.UnsignedShort(18), reader.UnsignedShort(19), reader.UnsignedShort(20));
-                options[part] ??= reader.Options(typesColumn: 23, valuesColumn: 24);
+                if (reader.Options(typesColumn: 23, valuesColumn: 24) is { } options)
+                {
+                    worn[part] = new WornAbilities(options, reader.IsDBNull(25) ? null : reader.GetFieldValue<DateTimeOffset>(25));
+                }
             }
         }
 
@@ -200,7 +204,7 @@ public sealed partial class PostgresCharacterStore(NpgsqlDataSource database) : 
         return characters;
 
         Character Wearing((uint AccountId, Kept Character) read) =>
-            Describe(read.AccountId, read.Character, InventoryRules.Look(parts, equipment)) with { WornOptions = InventoryRules.Together(options) };
+            Describe(read.AccountId, read.Character, InventoryRules.Look(parts, equipment)) with { Worn = new WornEquipment([.. worn.OfType<WornAbilities>()]) };
     }
 
     /// <inheritdoc/>

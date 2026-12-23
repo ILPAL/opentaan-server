@@ -165,7 +165,10 @@ internal static class InventoryRules
     }
 
     /// <summary>Whether <paramref name="item"/> has expired by <paramref name="now"/>: it expires at the moment its expiry names.</summary>
-    internal static bool HasExpired(ItemDetails item, DateTimeOffset now) => item.ExpiresAt <= now;
+    internal static bool HasExpired(ItemDetails item, DateTimeOffset now) => HasExpired(item.ExpiresAt, now);
+
+    /// <summary>Whether what lasts until <paramref name="expiresAt"/>, or forever, has expired at <paramref name="now"/>.</summary>
+    internal static bool HasExpired(DateTimeOffset? expiresAt, DateTimeOffset now) => expiresAt <= now;
 
     /// <summary>The parts the equipment among <paramref name="owned"/> dresses, with no item where a part has none worn.</summary>
     internal static AppearanceSlot[] Equipment(IEnumerable<StoredItem> owned)
@@ -181,24 +184,18 @@ internal static class InventoryRules
         return parts;
     }
 
-    /// <summary>The abilities of the equipment among <paramref name="owned"/>, put together as the client does.</summary>
-    internal static OptionList WornOptions(IEnumerable<StoredItem> owned)
+    /// <summary>What <paramref name="owned"/> has among the equipment with abilities of its own, in the order of the parts.</summary>
+    internal static WornEquipment WornOf(IEnumerable<StoredItem> owned)
     {
         ArgumentNullException.ThrowIfNull(owned);
 
-        return Together(owned
-            .Where(item => item.Place.Kind == InventoryKind.Equipment)
-            .OrderBy(item => item.Place.Position)
-            .Select(item => item.Details.Options));
-    }
-
-    /// <summary>Every ability of <paramref name="equipment"/>, the abilities of each part worn, in their order; null for a part with none.</summary>
-    internal static OptionList Together(IEnumerable<OptionList?> equipment)
-    {
-        ArgumentNullException.ThrowIfNull(equipment);
-
-        ItemOption[] options = [.. equipment.OfType<OptionList>().SelectMany(part => part.Options)];
-        return options.Length == 0 ? OptionList.Empty : new OptionList(options);
+        return new(
+        [
+            .. owned
+                .Where(item => item.Place.Kind == InventoryKind.Equipment && item.Details.Options is not null)
+                .OrderBy(item => item.Place.Position)
+                .Select(item => new WornAbilities(item.Details.Options!, item.Details.ExpiresAt)),
+        ]);
     }
 
     /// <summary>

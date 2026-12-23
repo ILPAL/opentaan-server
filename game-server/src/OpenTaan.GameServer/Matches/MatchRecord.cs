@@ -36,19 +36,16 @@ public sealed record MatchPayment(uint CharacterId, byte Slot, MatchEnding Endin
     /// <summary>The medal increments shown in the result row.</summary>
     public MedalAwards Medals { get; init; }
 
+    /// <summary>The part of this payment shown as an accessory bonus in the result row.</summary>
+    internal ResultBonus? AccessoryBonus { get; init; }
+
     /// <summary>The part of this payment shown as a medal bonus in the result row.</summary>
     internal ResultBonus? MvpBonus { get; init; }
 
     /// <summary>The part of this payment shown as a friendship bonus in the result row.</summary>
     internal ResultBonus? FriendshipBonus { get; init; }
 
-    internal IReadOnlyList<ResultBonus> Bonuses => (FriendshipBonus, MvpBonus) switch
-    {
-        ({ } friendship, { } mvp) => [friendship, mvp],
-        ({ } friendship, null) => [friendship],
-        (null, { } mvp) => [mvp],
-        _ => [],
-    };
+    internal IReadOnlyList<ResultBonus> Bonuses => [.. new[] { AccessoryBonus, FriendshipBonus, MvpBonus }.OfType<ResultBonus>()];
 }
 
 /// <summary>Points a pair of characters earned by finishing the match on the same team.</summary>
