@@ -119,15 +119,19 @@ public sealed partial class InMemoryCharacterStore : IInventoryStore
             _names.Remove(character.Name);
             _names.Add(name, characterId);
             _characters[characterId] = character with { Info = character.Info with { Name = name } };
-            _items[characterId] =
-            [
-                .. owned.Where(stored => stored.ItemUid != use.Item.ItemUid),
-                .. use.Left > 0 ? [use.Item with { Details = use.Item.Details with { Quantity = use.Left } }] : Array.Empty<StoredItem>(),
-            ];
+            TakeLocked(characterId, owned, use);
             return ValueTask.FromResult(new RenameResult(
                 RenameOutcome.Renamed, ItemsOf(characterId), new HashSet<InventoryKind> { item.Kind }));
         }
     }
+
+    // Takes what is used of one of owned, the items of an existing character.
+    private void TakeLocked(uint characterId, StoredItem[] owned, ItemUse use) =>
+        _items[characterId] =
+        [
+            .. owned.Where(stored => stored.ItemUid != use.Item.ItemUid),
+            .. use.Left > 0 ? [use.Item with { Details = use.Item.Details with { Quantity = use.Left } }] : Array.Empty<StoredItem>(),
+        ];
 
     // Makes the changes of placement to owned, the items of an existing character.
     private void Apply(uint characterId, StoredItem[] owned, Placement placement)

@@ -9,6 +9,7 @@ using OpenTaan.Protocol;
 using OpenTaan.Protocol.Bingo;
 using OpenTaan.Protocol.Characters;
 using OpenTaan.Protocol.Items;
+using OpenTaan.Protocol.Lobby;
 using OpenTaan.Protocol.Shop;
 using static OpenTaan.Tests.GameServer.Playing;
 using BingoRewardDef = OpenTaan.Protocol.Bingo.BingoRewardDef;
@@ -16,7 +17,7 @@ using BingoRewardDef = OpenTaan.Protocol.Bingo.BingoRewardDef;
 namespace OpenTaan.Tests.GameServer;
 
 /// <summary>
-/// Buying bingo cards, being sent them and throwing them away, through real sessions on
+/// Buying bingo cards, being sent them, filling them, claiming their rewards and throwing them away, through real sessions on
 /// loopback sockets, with the invented cards of <see cref="SessionHarness.TestBingo"/>.
 /// </summary>
 public sealed class BingoFlowTests
@@ -179,7 +180,183 @@ public sealed class BingoFlowTests
         Assert.Equal([others], await server.Characters.ReadCardsAsync(other.CharacterIds[0], Cancel));
     }
 
-    private static BingoServer Server(BingoCatalog? bingo = null, ShopCatalog? shop = null, Random? random = null)
+    [Fact]
+    public async Task ACellFilledSendsTheMaterialsLeftBeforeTheCardAsItIsThen()
+    {
+        var server = Server();
+        await using var player = await ArriveAsync(server.Services, 0, "Kimi", "Rong");
+        var rong = player.CharacterIds[1];
+        var card = await GiveAsync(server, rong, ExpiringReward);
+        var gems = await GiveItemAsync(server, rong, SessionHarness.BingoMaterialId, 5, InventoryKind.Bingo);
+
+        await player.SendAsync(Fill(1, card.CardId, 3, gems));
+
+        var left = await player.ReceiveAsync<PcUpdateInventory>(PcUpdateInventory.TryRead);
+        Assert.Equal((1, InventoryTypeIds.Of(1, InventoryKind.Bingo)), (left.CharacterSlot, left.Inventory.InventoryTypeId));
+        Assert.Equal(3, Assert.Single(left.Inventory.Items).Quantity);
+        var filled = await player.ReceiveAsync<PrFillBingoCell>(PrFillBingoCell.TryRead);
+        Assert.Equal((1, 3, card.CardId), (filled.CharacterSlot, filled.Position, filled.Card!.CardId));
+        Assert.Equal([3, 5], filled.Card.Cells.Where(cell => cell.IsFilled).Select(cell => (int)cell.Position));
+        Assert.Equal(2, filled.Card.Cells[2].Progress);
+        await QuietAsync(player);
+    }
+
+    [Fact]
+    public async Task ARingNamedByTheLow32BitsOfItsIdFillsItsCell()
+    {
+        var server = Server();
+        await using var player = await ArriveAsync(server.Services, 0, "Kimi");
+        var kimi = player.CharacterIds[0];
+        var card = await GiveAsync(server, kimi, ExpiringReward);
+        var ring = await GiveItemAsync(server, kimi, 510_001, 1, InventoryKind.Items);
+
+        await player.SendAsync(Fill(0, card.CardId, 9, ring) with { MaterialUid = (uint)ring.ItemUid });
+
+        Assert.Empty((await player.ReceiveAsync<PcUpdateInventory>(PcUpdateInventory.TryRead)).Inventory.Items);
+        var cell = (await player.ReceiveAsync<PrFillBingoCell>(PrFillBingoCell.TryRead)).Card!.Cells[8];
+        Assert.Equal((true, 1), (cell.IsFilled, cell.Progress));
+    }
+
+    [Fact]
+    public async Task AFillThatIsNotAsTheServerHasItIsAnsweredWithNoCardAndTakesNothing()
+    {
+        var server = Server();
+        await using var player = await ArriveAsync(server.Services, 0, "Kimi", "Rong");
+        var kimi = player.CharacterIds[0];
+        var card = await GiveAsync(server, kimi, ExpiringReward);
+        var unknown = await GiveAsync(server, kimi, ExpiringReward, cardDefId: 99);
+        var gems = await GiveItemAsync(server, kimi, SessionHarness.BingoMaterialId, 5, InventoryKind.Bingo);
+        var good = Fill(0, card.CardId, 3, gems);
+
+        PqFillBingoCell[] refused =
+        [
+            good with { CharacterSlot = 1 },
+            good with { CharacterSlot = 2 },
+            good with { CardId = 9_999 },
+            Fill(0, unknown.CardId, 3, gems),
+            good with { CellUid = good.CellUid + 1 },
+            Fill(0, card.CardId, 0, gems),
+            Fill(0, card.CardId, 5, gems),
+            Fill(0, card.CardId, 9, gems),
+            Fill(0, card.CardId, 10, gems),
+            good with { MaterialItemId = 510_001 },
+            good with { InventoryTypeId = InventoryTypeIds.Of(1, InventoryKind.Bingo) },
+            good with { InventoryTypeId = InventoryTypeIds.Of(0, InventoryKind.Items) },
+            good with { InventoryTypeId = 9_999 },
+        ];
+        foreach (var request in refused)
+        {
+            await player.SendAsync(request);
+            Assert.Equal(new PrFillBingoCell(request.CharacterSlot, 0, null), await player.ReceiveAsync<PrFillBingoCell>(PrFillBingoCell.TryRead));
+        }
+
+        Assert.Equal([gems], await server.Characters.ReadItemsAsync(kimi, Cancel));
+        Assert.Equal([card, unknown], await server.Characters.ReadCardsAsync(kimi, Cancel));
+    }
+
+    [Theory]
+    [InlineData(SessionHarness.BingoMaterialId, InventoryKind.Bingo, null, null, null)]
+    [InlineData(520_001u, InventoryKind.Items, null, null, null)]
+    [InlineData(520_001u, InventoryKind.Items, 30, null, 30)]
+    [InlineData(520_001u, InventoryKind.Items, (int)ushort.MaxValue, null, null)]
+    [InlineData(520_001u, InventoryKind.Items, null, 10, 10)]
+    public async Task ACompletedCardsItemIsSentBeforeTheAnswerThatNamesIt(uint itemId, InventoryKind into, int? days, int? expiresOnDay, int? expectedDay)
+    {
+        var now = new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var server = Server(time: new FixedTime(now, TimeZoneInfo.Utc));
+        await using var player = await ArriveAsync(server.Services, 0, "Kimi", "Rong");
+        var rong = player.CharacterIds[1];
+        var reward = new BingoRewardDefinition(
+            BingoRewardKind.Item, itemId, 1, 2, uint.MaxValue, 5, 6, (ushort?)days, expiresOnDay is { } day ? now.UtcDateTime.AddDays(day) : null);
+        var card = await CompletedAsync(server, rong, reward);
+
+        await player.SendAsync(new PqRewardBingoCard(1, card.CardId));
+
+        var given = await player.ReceiveAsync<PcUpdateInventory>(PcUpdateInventory.TryRead);
+        Assert.Equal((1, InventoryTypeIds.Of(1, into)), (given.CharacterSlot, given.Inventory.InventoryTypeId));
+        Assert.Equal(new PrRewardBingoCard(1, card.CardId, ClientBingo.RewardOf(reward)), await player.ReceiveAsync<PrRewardBingoCard>(PrRewardBingoCard.TryRead));
+        var kept = Assert.Single(await server.Characters.ReadItemsAsync(rong, Cancel)).Details;
+        Assert.Equal((itemId, 2, 0, 5, 6), (kept.ItemId, kept.Quantity, kept.Variant1, kept.Variant2, kept.Variant3));
+
+        // Days past the last expiry there can be stop just short of it.
+        var expected = days == ushort.MaxValue ? InventoryRules.LastExpiry.AddSeconds(-1) : now.AddDays(expectedDay ?? 0);
+        Assert.Equal(days is null && expiresOnDay is null ? null : expected, kept.ExpiresAt);
+
+        // The client then throws the card away itself.
+        await player.SendAsync(new PqDeleteBingoCard(1, card.CardId, AfterReward: true));
+        Assert.Equal(new PrDeleteBingoCard(1, card.CardId), await player.ReceiveAsync<PrDeleteBingoCard>(PrDeleteBingoCard.TryRead));
+    }
+
+    [Fact]
+    public async Task ACompletedCardsGoldAndExperienceAreSentBeforeTheAnswer()
+    {
+        var server = Server();
+        await using var player = await ArriveAsync(server.Services, 0, "Kimi");
+        var kimi = player.CharacterIds[0];
+        var gold = await CompletedAsync(server, kimi, new BingoRewardDefinition(BingoRewardKind.Gold, 9_000, 1, 0, 0, 0, 0));
+        var experience = await CompletedAsync(server, kimi, new BingoRewardDefinition(BingoRewardKind.Experience, 5_000, 1, 0, 0, 0, 0));
+
+        await player.SendAsync(new PqRewardBingoCard(0, gold.CardId));
+        Assert.Equal(PcUpdateMoney.GoldOf(0, 14_000), await player.ReceiveAsync<PcUpdateMoney>(PcUpdateMoney.TryRead));
+        Assert.NotNull((await player.ReceiveAsync<PrRewardBingoCard>(PrRewardBingoCard.TryRead)).Reward);
+
+        await player.SendAsync(new PqRewardBingoCard(0, experience.CardId));
+        var update = await player.ReceiveAsync<PcUpdateExp>(PcUpdateExp.TryRead);
+        Assert.NotNull((await player.ReceiveAsync<PrRewardBingoCard>(PrRewardBingoCard.TryRead)).Reward);
+
+        var info = (await server.Characters.FindByIdAsync(kimi, Cancel))!.Info;
+        var bar = LevelTable.BarAt(info.Level)!.Value;
+        Assert.Equal(new PcUpdateExp(0, info.Level, info.CurrentExperience, bar.Floor, bar.Ceiling), update);
+        Assert.True(info.Level > 1);
+    }
+
+    [Fact]
+    public async Task ALevelReachedWithACardsExperienceIsShownToEveryoneInTheLobby()
+    {
+        var server = Server();
+        await using var player = await ArriveAsync(server.Services, ChannelId, "Kimi");
+        var kimi = player.CharacterIds[0];
+        await EnterLobbyAsync(player);
+        await using var watcher = await ArriveAsync(server.Services, ChannelId, "Rong");
+        await EnterListedLobbyAsync(watcher, player);
+        var card = await CompletedAsync(server, kimi, new BingoRewardDefinition(BingoRewardKind.Experience, 5_000, 1, 0, 0, 0, 0));
+
+        await player.SendAsync(new PqRewardBingoCard(0, card.CardId));
+
+        var level = (await player.ReceiveAsync<PcUpdateExp>(PcUpdateExp.TryRead)).Level;
+        foreach (var seer in new[] { player, watcher })
+        {
+            Assert.Equal([kimi], (await seer.ReceiveAsync<PcLobbyUpdateUserList>(PcLobbyUpdateUserList.TryRead)).RemovedCharacterIds);
+            Assert.Equal([(kimi, level)], (await seer.ReceiveAsync<PcLobbyUpdateUserList>(PcLobbyUpdateUserList.TryRead))
+                .Characters.Select(character => (character.CharacterId, character.Level)));
+        }
+
+        Assert.NotNull((await player.ReceiveAsync<PrRewardBingoCard>(PrRewardBingoCard.TryRead)).Reward);
+        await QuietAsync(player, watcher);
+    }
+
+    [Fact]
+    public async Task ACardThatGivesNothingYetIsAnsweredWithNoReward()
+    {
+        var server = Server();
+        await using var player = await ArriveAsync(server.Services, 0, "Kimi", "Rong");
+        var kimi = player.CharacterIds[0];
+        var empty = await GiveAsync(server, kimi, ExpiringReward);
+        var complete = await CompletedAsync(server, kimi, ExpiringReward);
+        await server.Characters.GrantAsync(kimi,
+            [.. Enumerable.Range(0, InventoryCapacity.Of(InventoryKind.Items)).Select(index => new ItemGrant((uint)(530_100 + index), 1, null, null, 0, 0, 0))],
+            DateTimeOffset.UtcNow, Cancel);
+
+        foreach (var request in new[] { new PqRewardBingoCard(0, empty.CardId), new(0, complete.CardId), new(1, complete.CardId), new(2, complete.CardId), new(0, 9_999) })
+        {
+            await player.SendAsync(request);
+            Assert.Equal(new PrRewardBingoCard(request.CharacterSlot, request.CardId, null), await player.ReceiveAsync<PrRewardBingoCard>(PrRewardBingoCard.TryRead));
+        }
+
+        Assert.Equal([empty, complete], await server.Characters.ReadCardsAsync(kimi, Cancel));
+    }
+
+    private static BingoServer Server(BingoCatalog? bingo = null, ShopCatalog? shop = null, Random? random = null, TimeProvider? time = null)
     {
         var accounts = new InMemoryAccountStore(0);
         var characters = new InMemoryCharacterStore(accounts);
@@ -193,6 +370,7 @@ public sealed class BingoFlowTests
                 Start = new CharacterStart { Gold = 5_000 },
             },
             channelOptions: Channels(),
+            time: time,
             random: random,
             shop: shop,
             bingo: bingo);
@@ -204,6 +382,31 @@ public sealed class BingoFlowTests
         BingoServer server, uint characterId, BingoRewardDefinition reward, uint cardDefId = SessionHarness.BingoCardId) =>
         (await server.Characters.BuyAsync(
             characterId, new ShopRow(1, ShopCurrency.Gold, 0, [], cardDefId), [], reward, DateTimeOffset.UnixEpoch, Cancel)).Card!;
+
+    // Gives a character an item, and returns the stack.
+    private static async Task<StoredItem> GiveItemAsync(BingoServer server, uint characterId, uint itemId, ushort quantity, InventoryKind into) =>
+        (await server.Characters.GrantAsync(
+            characterId, [new ItemGrant(itemId, quantity, Days: null, WornAs: null, 0, 0, 0, into)], DateTimeOffset.UnixEpoch, Cancel))
+        .Items.Single(item => item.Details.ItemId == itemId);
+
+    // A card with every cell of it full, and none of the materials left.
+    private static async Task<StoredBingoCard> CompletedAsync(BingoServer server, uint characterId, BingoRewardDefinition reward)
+    {
+        var card = await GiveAsync(server, characterId, reward);
+        foreach (var cell in SessionHarness.TestBingo.Find(SessionHarness.BingoCardId)!.Cells.Where(cell => cell.Kind != BingoCellKind.Free))
+        {
+            var item = await GiveItemAsync(server, characterId, cell.MaterialItemId, cell.Required, InventoryKind.Items);
+            card = (await server.Characters.FillCellAsync(characterId, card.CardId, cell,
+                new BingoMaterial(item.ItemUid, InventoryKind.Items, cell.MaterialItemId), DateTimeOffset.UnixEpoch, Cancel))!.Card;
+        }
+
+        return card;
+    }
+
+    // A fill as the client asks for it, of the cell at a position it counts from 1.
+    private static PqFillBingoCell Fill(byte slot, uint cardId, byte position, StoredItem material) => new(
+        slot, cardId, ClientBingo.UidOf(cardId, position), position, material.ItemUid,
+        InventoryTypeIds.Of(slot, material.Place.Kind), material.Details.ItemId);
 
     private static PqShopBuyItem Buy(byte slot, uint characterId, uint row = CardRow)
     {

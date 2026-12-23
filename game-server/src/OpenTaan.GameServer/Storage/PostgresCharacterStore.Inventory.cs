@@ -169,20 +169,19 @@ public sealed partial class PostgresCharacterStore : IInventoryStore
             return RenameResult.Refused(RenameOutcome.NameTaken);
         }
 
-        if (use.Left > 0)
-        {
-            await ExecuteAsync(connection, transaction, SetQuantitySql, cancellationToken,
-                (long)characterId, (long)use.Item.ItemUid, (int)use.Left).ConfigureAwait(false);
-        }
-        else
-        {
-            await ExecuteAsync(connection, transaction, DropItemSql, cancellationToken, (long)characterId, (long)use.Item.ItemUid).ConfigureAwait(false);
-        }
+        await TakeLockedAsync(connection, transaction, characterId, use, cancellationToken).ConfigureAwait(false);
 
         var items = await ReadLockedAsync(connection, transaction, characterId, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return new RenameResult(RenameOutcome.Renamed, items, new HashSet<InventoryKind> { item.Kind });
     }
+
+    // Takes what is used of a stack from a character whose row the transaction has locked.
+    private static Task TakeLockedAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, uint characterId, ItemUse use,
+        CancellationToken cancellationToken) =>
+        use.Left > 0
+            ? ExecuteAsync(connection, transaction, SetQuantitySql, cancellationToken, (long)characterId, (long)use.Item.ItemUid, (int)use.Left)
+            : ExecuteAsync(connection, transaction, DropItemSql, cancellationToken, (long)characterId, (long)use.Item.ItemUid);
 
     // Makes the changes of placement to the items of a character whose row the transaction has locked.
     private static async Task ApplyLockedAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,

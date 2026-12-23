@@ -39,6 +39,14 @@ public sealed class ClientClockTests
     }
 
     [Fact]
+    public void ATimeShownIsTheMomentTheHostsClockShowsIt()
+    {
+        var clock = new ClientClock(new FixedTime(DateTimeOffset.UnixEpoch, Hanoi));
+
+        Assert.Equal(new DateTimeOffset(2026, 12, 22, 10, 15, 32, TimeSpan.Zero), clock.InstantOf(new DateTime(2026, 12, 22, 17, 15, 32)));
+    }
+
+    [Fact]
     public void AnItemThatNeverExpiresIsShownNever()
     {
         var clock = new ClientClock(new FixedTime(DateTimeOffset.UnixEpoch, Hanoi));

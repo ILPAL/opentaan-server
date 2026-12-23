@@ -139,6 +139,8 @@ public sealed partial class PacketDispatcher
             [PqUseInventoryItem.RegistryId] = Route.To<PqUseInventoryItem>(PqUseInventoryItem.TryRead, inventories.UseAsync),
             [PqShopBuyItem.RegistryId] = Route.To<PqShopBuyItem>(PqShopBuyItem.TryRead, shop.BuyAsync),
             [PqDeleteBingoCard.RegistryId] = Route.To<PqDeleteBingoCard>(PqDeleteBingoCard.TryRead, bingo.DeleteAsync),
+            [PqFillBingoCell.RegistryId] = Route.To<PqFillBingoCell>(PqFillBingoCell.TryRead, bingo.FillAsync),
+            [PqRewardBingoCard.RegistryId] = Route.To<PqRewardBingoCard>(PqRewardBingoCard.TryRead, bingo.ClaimAsync),
             [PcChatMsg.RegistryId] = Route.To<PcChatMsg>(PcChatMsg.TryRead, chat.GeneralAsync),
             [PcUploadWebImage.RegistryId] = Route.To<PcUploadWebImage>(PcUploadWebImage.TryRead, lobby.UploadPortraitAsync),
             [PqLobbyViewRoomSimpleInfo.RegistryId] = Route.To<PqLobbyViewRoomSimpleInfo>(PqLobbyViewRoomSimpleInfo.TryRead, rooms.RoomInfoAsync),

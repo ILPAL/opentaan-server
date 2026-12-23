@@ -47,6 +47,7 @@ public readonly record struct StoredItem(ulong ItemUid, ItemPlace Place, ItemDet
 /// The inventory it goes in when it is not worn: the items page, or the bingo inventory for
 /// a bingo material, which is never worn and never expires.
 /// </param>
+/// <param name="ExpiresAt">When it expires, for an item that lasts until a time and not some days, or null.</param>
 public readonly record struct ItemGrant(
     uint ItemId,
     ushort Quantity,
@@ -55,7 +56,8 @@ public readonly record struct ItemGrant(
     ushort Variant1,
     ushort Variant2,
     ushort Variant3,
-    InventoryKind Into = InventoryKind.Items);
+    InventoryKind Into = InventoryKind.Items,
+    DateTimeOffset? ExpiresAt = null);
 
 /// <summary>An item as a client names it: by its id, where the client shows it and what it is.</summary>
 /// <param name="ItemUid">The id the server gave it.</param>

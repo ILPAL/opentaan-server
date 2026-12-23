@@ -39,5 +39,12 @@ public sealed class ClientClock(TimeProvider time)
         return GameDateTime.FromDateTime(intoStep == 0 ? local : local.AddTicks(TicksPerStep - intoStep));
     }
 
+    /// <summary>The moment the client shows as <paramref name="shown"/>, a time with no zone.</summary>
+    public DateTimeOffset InstantOf(DateTime shown)
+    {
+        var local = DateTime.SpecifyKind(shown, DateTimeKind.Unspecified);
+        return new DateTimeOffset(local, time.LocalTimeZone.GetUtcOffset(local));
+    }
+
     private DateTime Local(DateTimeOffset instant) => TimeZoneInfo.ConvertTime(instant, time.LocalTimeZone).DateTime;
 }

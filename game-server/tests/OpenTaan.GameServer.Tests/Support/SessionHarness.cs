@@ -251,7 +251,6 @@ internal static class SessionHarness
         var clock = new ClientClock(time ?? TimeProvider.System);
         var inventoryStore = characterStore as IInventoryStore ?? memoryCharacters;
         bingo ??= TestBingo;
-        var bingoCards = new BingoHandlers(bingo, characterStore as IBingoStore ?? memoryCharacters, NullLogger<BingoHandlers>.Instance);
         var accounts = new AccountHandlers(
             store,
             characterStore,
@@ -289,6 +288,15 @@ internal static class SessionHarness
             friends,
             soulMates,
             NullLogger<RoomDirectory>.Instance);
+        var bingoCards = new BingoHandlers(
+            bingo,
+            characterStore as IBingoStore ?? memoryCharacters,
+            characterStore,
+            items ?? TestItems,
+            rooms,
+            clock,
+            time ?? TimeProvider.System,
+            NullLogger<BingoHandlers>.Instance);
 
         var names = new PacketNames();
         var chat = new ChatHandlers(rooms, friends);

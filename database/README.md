@@ -55,3 +55,4 @@ same transaction as the match's base payment. The match and character key in
 | `V14__character_purchases.sql` | What each purchase from the shop cost, in which currency, the balance it left and the items it gave, kept when the character or account is deleted |
 | `V15__bingo_inventory.sql` | Each character's bingo inventory: the bingo materials it owns, none of which expires |
 | `V16__character_bingo_cards.sql` | The bingo cards each character owns, each with the reward drawn for it when it was bought, and the card a purchase sold |
+| `V17__character_bingo_play.sql` | The cells filled on each bingo card, and what each completed card gave, kept when the card, character or account is gone |

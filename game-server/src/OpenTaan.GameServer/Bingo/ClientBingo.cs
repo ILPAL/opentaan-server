@@ -18,7 +18,8 @@ internal static class ClientBingo
     /// <summary>What is on <paramref name="card"/>, whose cells <paramref name="definition"/> gives, in the order of their positions.</summary>
     /// <remarks>
     /// A free cell is sent full, as nothing fills it: the client counts a line by which of its
-    /// cells are full, whatever their kind.
+    /// cells are full, whatever their kind. It also tells whether a ring's cell is full by how
+    /// many are in it, so a full cell is sent with all it takes.
     /// </remarks>
     public static BingoCardDetail DetailOf(StoredBingoCard card, BingoCardDefinition definition)
     {
@@ -32,28 +33,34 @@ internal static class ClientBingo
             {
                 // The client counts positions from 1, and its table from 0.
                 var position = (byte)(cell.Position + 1);
+                var isFull = BingoRules.IsFull(cell, card.FilledCells);
                 return new BingoCell(
                     UidOf(card.CardId, position),
                     position,
                     cell.ObjectiveId,
                     cell.MaterialItemId,
                     cell.Required,
-                    Progress: 0,
-                    IsFilled: cell.Kind == BingoCellKind.Free);
+                    Progress: isFull ? cell.Required : (byte)0,
+                    IsFilled: isFull);
             })]);
     }
 
-    // A cell's id, which no other cell of any card has: the card's, then the cell's position.
-    private static ulong UidOf(uint cardId, byte position) => ((ulong)cardId << 8) | position;
+    /// <summary>A cell's id, which no other cell of any card has: the card's, then the cell's position as the client counts it.</summary>
+    public static ulong UidOf(uint cardId, byte position) => ((ulong)cardId << 8) | position;
 
-    private static BingoRewardDef RewardOf(BingoRewardDefinition reward) => new(
-        reward.Kind,
-        reward.ItemIdOrAmount,
-        reward.Weight,
-        reward.Quantity,
-        reward.Variant1,
-        reward.Variant2,
-        reward.Variant3,
-        reward.Days ?? 0,
-        reward.Expires is { } expires ? GameDateTime.FromDateTime(expires) : GameDateTime.Never);
+    /// <summary>What a card gives.</summary>
+    public static BingoRewardDef RewardOf(BingoRewardDefinition reward)
+    {
+        ArgumentNullException.ThrowIfNull(reward);
+        return new BingoRewardDef(
+            reward.Kind,
+            reward.ItemIdOrAmount,
+            reward.Weight,
+            reward.Quantity,
+            reward.Variant1,
+            reward.Variant2,
+            reward.Variant3,
+            reward.Days ?? 0,
+            reward.Expires is { } expires ? GameDateTime.FromDateTime(expires) : GameDateTime.Never);
+    }
 }

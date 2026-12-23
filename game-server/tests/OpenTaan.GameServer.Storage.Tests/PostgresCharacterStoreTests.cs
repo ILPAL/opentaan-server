@@ -1,4 +1,5 @@
 using Npgsql;
+using OpenTaan.GameServer.Bingo;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.DataSub;
 using OpenTaan.GameServer.Inventories;
@@ -257,6 +258,30 @@ public sealed class PostgresCharacterStoreTests(PostgresServer server) : Charact
 
         Assert.Equal(0, await CountAsync("SELECT count(*) FROM character_bingo_cards"));
         Assert.Equal("7010 81", await TextAsync("SELECT concat_ws(' ', shop_item_id, bingo_card_def_id) FROM character_purchases"));
+    }
+
+    [Fact]
+    public async Task AClaimIsRecordedAndStaysOnceItsCharacterIsGone()
+    {
+        var store = await NewStoreAsync();
+        await GivenAccountsAsync(1001);
+        var kimi = (await store.CreateAsync(1001, "Kimi", id => NewCharacter(id, 1001, "Kimi"), Cancel)).Character!.CharacterId;
+        var card = (await ((IShopStore)store).BuyAsync(
+            kimi, new ShopRow(7010, ShopCurrency.Cash, 100, [], BingoCardId: 81), [],
+            new BingoRewardDefinition(BingoRewardKind.Gold, 9_000, 1, 0, 0, 0, 0), DateTimeOffset.UnixEpoch, Cancel)).Card!;
+        await _database!.ExecuteAsync(
+            $"INSERT INTO character_bingo_cells (card_id, position, filled_at) SELECT {card.CardId}, position, now() FROM generate_series(0, 2) AS position", Cancel);
+        var definition = new BingoCardDefinition(81, 3, 1,
+            [.. Enumerable.Range(0, 9).Select(position => new BingoCellDefinition((byte)position, BingoCellKind.Material, 1, 500_001, 1))], [card.Reward]);
+
+        var claim = await ((IBingoStore)store).ClaimAsync(kimi, card.CardId, definition, [], DateTimeOffset.UnixEpoch, Cancel);
+
+        Assert.Equal(BingoClaimOutcome.Claimed, claim.Outcome);
+        Assert.Equal(0, await CountAsync("SELECT count(*) FROM character_bingo_cells"));
+        Assert.True(await store.DeleteAsync(1001, kimi, Cancel));
+        Assert.Equal($"1001 {kimi} {card.CardId} 81 2 9000 0 0", await TextAsync(
+            "SELECT concat_ws(' ', account_id, character_id, card_id, card_def_id, reward_kind, reward_item_or_amount, reward_quantity, " +
+            "extract(epoch FROM claimed_at)::int) FROM character_bingo_claims"));
     }
 
     [Theory]

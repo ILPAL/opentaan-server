@@ -9,7 +9,7 @@ namespace OpenTaan.Protocol.Bingo;
 /// sent before this answer.
 /// </remarks>
 /// <param name="CharacterSlot">The account's place in the login, whose character this is.</param>
-/// <param name="Position">The position of the cell that was filled, which the client animates.</param>
+/// <param name="Position">The position of the cell that was filled, which the client animates, or 0 when the fill is refused.</param>
 /// <param name="Card">The card with the cell filled, or null when the fill is refused.</param>
 [WireClass("PrFillBingoCell")]
 public sealed record PrFillBingoCell(byte CharacterSlot, byte Position, BingoCardDetail? Card) : IPacket
