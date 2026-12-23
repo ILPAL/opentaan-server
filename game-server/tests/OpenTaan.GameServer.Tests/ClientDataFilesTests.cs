@@ -197,6 +197,7 @@ public sealed class ClientDataFilesTests : IDisposable
         var items = new ItemTable(itemTable.ToDefinitions());
         var cardRows = rows.Count(row => row.BingoCardId is not null);
         Assert.NotEqual(0, cardRows);
+        Assert.Equal([ShopCurrency.Cash], rows.Where(row => row.GivenGold is not null).Select(row => row.Currency).Distinct());
 
         var withCards = new ShopCatalog(rows, items, new BingoCatalog(cards, items));
         var without = new ShopCatalog(rows, items, BingoCatalog.None);

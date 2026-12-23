@@ -55,4 +55,10 @@ public static class AbilityTypes
     /// badge, so the server sends and pays it doubled.
     /// </summary>
     public const byte Necklace = 200;
+
+    /// <summary>
+    /// What the better necklace gives beyond <see cref="Necklace"/>: a room its wearer hosts is
+    /// a Super room. The client only shows the text, and the room as the server grades it.
+    /// </summary>
+    public const byte SuperRoom = 201;
 }

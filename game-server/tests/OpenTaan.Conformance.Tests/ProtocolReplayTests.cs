@@ -158,6 +158,7 @@ public sealed class ProtocolReplayTests
         [PqGameSessionChangeTeam.RegistryId] = body => Replay.Of(PqGameSessionChangeTeam.TryRead(body), packet => packet.Write),
         [PcGameSessionChangeTeam.RegistryId] = body => Replay.Of(PcGameSessionChangeTeam.TryRead(body), packet => packet.Write),
         [PqGameSessionChangeWeapon.RegistryId] = body => Replay.Of(PqGameSessionChangeWeapon.TryRead(body), packet => packet.Write),
+        [PcGameSessionUpdateRoomGrade.RegistryId] = body => Replay.Of(PcGameSessionUpdateRoomGrade.TryRead(body), packet => packet.Write),
         [PcGameSessionChangeWeapon.RegistryId] = body => Replay.Of(PcGameSessionChangeWeapon.TryRead(body), packet => packet.Write),
         [PqGameSessionChangeGameOption.RegistryId] = body => Replay.Of(PqGameSessionChangeGameOption.TryRead(body), packet => packet.Write),
         [PcGameSessionChangeGameOption.RegistryId] = body => Replay.Of(PcGameSessionChangeGameOption.TryRead(body), packet => packet.Write),
@@ -239,6 +240,13 @@ public sealed class ProtocolReplayTests
         new BingoCell(0x5152535455565758, 0x02, 0x595A5B5C, 0x5D5E5F60, 0x61, 0x62, true),
     ]);
 
+    // Classes the client registers that the contract's table leaves out, by name, each with
+    // the id its name gives, written out so that a changed name still shows.
+    private static readonly Dictionary<string, uint> MissingFromTheContract = new()
+    {
+        ["PcGameSession_UpdateRoomGrade"] = 0xA7D20B53,
+    };
+
     // Codecs for packets no recorded session carries, built from the client's own reader.
     // Each has a body written from invented values, whose bytes differ field to field, so
     // that the declared layout still checks where the codec puts each field.
@@ -262,6 +270,7 @@ public sealed class ProtocolReplayTests
         [PrGameSessionCreateFail.RegistryId] = Written(new PrGameSessionCreateFail(CreateRefusal.Refused)),
         [PrGameSessionEnterFail.RegistryId] = Written(new PrGameSessionEnterFail(EnterRefusal.WrongPassword)),
         [PrGameSessionQuickJoinFail.RegistryId] = Written(new PrGameSessionQuickJoinFail()),
+        [PcGameSessionUpdateRoomGrade.RegistryId] = Written(new PcGameSessionUpdateRoomGrade(0x11)),
         [PcGameSessionUpdateOption.RegistryId] = Written(new PcGameSessionUpdateOption(new GameSessionOption(0x44332211, 0x88776655))),
         [PcLobbyUpdateRoomList.RegistryId] = Written(new PcLobbyUpdateRoomList(
             [GameSessionInfoPack.Listing(InventedRoom), GameSessionInfoPack.Removal(0x1112), GameSessionInfoPack.Listing(InventedRoom with { Password = null })])),
@@ -439,8 +448,12 @@ public sealed class ProtocolReplayTests
     {
         Assert.SkipUnless(WireContract.Available, WireContract.Absence);
 
+        // Once the contract has one, it is checked like the rest and leaves the list.
+        Assert.DoesNotContain(MissingFromTheContract.Keys, WireContract.Registry.Ids.ContainsKey);
+
         var wrong = ImplementedClasses()
-            .Where(implemented => !WireContract.Registry.Ids.TryGetValue(implemented.WireName, out var id)
+            .Where(implemented => !(WireContract.Registry.Ids.TryGetValue(implemented.WireName, out var id)
+                                    || MissingFromTheContract.TryGetValue(implemented.WireName, out id))
                                   || id != implemented.RegistryId)
             .Select(implemented => implemented.WireName)
             .ToArray();
@@ -687,6 +700,7 @@ public sealed class ProtocolReplayTests
         [PcGameSessionReady.RegistryId] = body => PcGameSessionReady.TryRead(body).Packet,
         [PqGameSessionUserExpel.RegistryId] = body => PqGameSessionUserExpel.TryRead(body).Packet,
         [PcGameSessionChangeTeam.RegistryId] = body => PcGameSessionChangeTeam.TryRead(body).Packet,
+        [PcGameSessionUpdateRoomGrade.RegistryId] = body => PcGameSessionUpdateRoomGrade.TryRead(body).Packet,
         [PcGameSessionChangeWeapon.RegistryId] = body => PcGameSessionChangeWeapon.TryRead(body).Packet,
         [PcGameSessionChangeGameOption.RegistryId] = body => PcGameSessionChangeGameOption.TryRead(body).Packet,
         [PcGameSessionOpenCloseSlot.RegistryId] = body => PcGameSessionOpenCloseSlot.TryRead(body).Packet,

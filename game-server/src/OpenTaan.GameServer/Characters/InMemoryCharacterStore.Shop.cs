@@ -68,7 +68,16 @@ public sealed partial class InMemoryCharacterStore : IShopStore
             }
 
             var card = row.BingoCardId is { } cardDefId ? AddCardLocked(characterId, cardDefId, cardReward!) : null;
-            return ValueTask.FromResult(new PurchaseResult(PurchaseOutcome.Bought, left, ItemsOf(characterId), placement.Changed, card));
+            uint? goldAfterGift = null;
+            if (row.GivenGold is { } given)
+            {
+                var paid = _characters[characterId];
+                goldAfterGift = CharacterProgress.Of(paid.Info).WithGold(given).Gold;
+                _characters[characterId] = paid with { Info = paid.Info with { Gold = goldAfterGift.Value } };
+            }
+
+            return ValueTask.FromResult(
+                new PurchaseResult(PurchaseOutcome.Bought, left, ItemsOf(characterId), placement.Changed, card, goldAfterGift));
         }
     }
 }

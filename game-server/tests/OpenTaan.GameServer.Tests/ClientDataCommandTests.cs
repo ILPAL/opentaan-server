@@ -218,7 +218,7 @@ public sealed class ClientDataCommandTests : IDisposable
         [
             new KeyedPlace<StockDef>(7000, new ObjectPlace<StockDef>(0, new StockDef(7000, 10, "Rose", "rose", "A rose", 1, 0,
             [
-                new ObjectPlace<StockInst>(1, new StockInst(7001, new ObjectPlace<StockDef>(0, null), 520_001, 1, 7, 0, 0, 0, BingoCardId: 0, Field24: 0, Currency: 0, Price: 1500, Field30: 0, Field34: string.Empty, Field38: 1)),
+                new ObjectPlace<StockInst>(1, new StockInst(7001, new ObjectPlace<StockDef>(0, null), 520_001, 1, 7, 0, 0, 0, BingoCardId: 0, GivenGold: 0, Currency: 0, Price: 1500, Field30: 0, Field34: string.Empty, Field38: 1)),
             ]))),
         ],
         [new KeyedPlace<StockInst>(7001, new ObjectPlace<StockInst>(1, null))]);

@@ -21,7 +21,7 @@ namespace OpenTaan.GameServer.DataSub;
 /// <param name="SecondQuantity">How many of the second item.</param>
 /// <param name="SecondDays">The days the second item lasts, or 0 when it never expires.</param>
 /// <param name="BingoCardId">The bingo card it sells, or 0.</param>
-/// <param name="Field24">A 32-bit field.</param>
+/// <param name="GivenGold">The gold it gives the buyer at once, or 0: in the client's table, only on rows paid in cash.</param>
 /// <param name="Currency">What it is paid in: 0 gold, 1 cash, 2 league money.</param>
 /// <param name="Price">What it costs.</param>
 /// <param name="Field30">An 8-bit field.</param>
@@ -38,7 +38,7 @@ public sealed record StockInst(
     ushort SecondQuantity,
     ushort SecondDays,
     uint BingoCardId,
-    uint Field24,
+    uint GivenGold,
     byte Currency,
     uint Price,
     byte Field30,
@@ -56,7 +56,7 @@ public sealed record StockInst(
         SecondQuantity: reader.ReadUInt16(),
         SecondDays: reader.ReadUInt16(),
         BingoCardId: reader.ReadUInt32(),
-        Field24: reader.ReadUInt32(),
+        GivenGold: reader.ReadUInt32(),
         Currency: reader.ReadByte(),
         Price: reader.ReadUInt32(),
         Field30: reader.ReadByte(),
@@ -75,7 +75,7 @@ public sealed record StockInst(
         writer.WriteUInt16(SecondQuantity);
         writer.WriteUInt16(SecondDays);
         writer.WriteUInt32(BingoCardId);
-        writer.WriteUInt32(Field24);
+        writer.WriteUInt32(GivenGold);
         writer.WriteByte(Currency);
         writer.WriteUInt32(Price);
         writer.WriteByte(Field30);

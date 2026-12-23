@@ -501,6 +501,7 @@ public sealed partial class RoomDirectory
     private void BeginMatchLocked(Room room, Match match)
     {
         var settings = matchOptions.Value;
+        RegradeLocked(room);
         room.BeginMatch(match);
         if (!match.IsMission)
         {
@@ -553,9 +554,16 @@ public sealed partial class RoomDirectory
         var stats = Enumerable.Range(0, GameSlotInfo.SlotCount).Select(slot => match.StatsOf((byte)slot)).ToArray();
         var payments = PaymentsOf(room, match, winningTeam, stats, rewardSettings);
         var characters = room.CharacterIds();
+        Earning[] basePay = [.. payments.Select(payment => new Earning(payment.Experience, payment.Gold))];
+
         // Card offers use base match pay; result bonuses are added to the match payment afterward.
         var cards = CardRewards.DoubleGold(CardRewards.Roll(characters, payments, rewardSettings, random), match.WearsNecklace);
         MatchRules.AwardAccessories(payments, match, stats);
+        if (room.IsSuper)
+        {
+            MatchRules.AwardSuperRoom(payments, basePay);
+        }
+
         if (!match.IsMission)
         {
             MatchRules.AwardMvp(payments, stats, rewardSettings);
@@ -713,6 +721,7 @@ public sealed partial class RoomDirectory
         }
 
         room.EndMatch();
+        RegradeLocked(room);
         UpdateFriendLocationLocked(room, FriendLocation.Room);
         lobbies.Tell(room.ChannelId, new PcLobbyUpdateRoomList([room.Listing()]));
         LogWaitingAgain(logger, room.Number);

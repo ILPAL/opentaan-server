@@ -243,7 +243,10 @@ in it.
   row's. Several of an item that never expires join a stack of that item on the items
   page. A bingo material a row gives, such as the gems most rows paid in cash give with
   their item, goes in the bingo inventory, whatever inventory the client names for it,
-  and joins the stack of the same material. The item table (`Items:DefinitionsFile`)
+  and joins the stack of the same material. A row may also give gold at once, as most rows
+  paid in cash do: it is the character's, in the same transaction as the purchase, and a
+  buyer who wears a necklace that has not expired gets a tenth more of it on a cash
+  purchase. The item table (`Items:DefinitionsFile`)
   says which items are bingo materials, so the shop needs it. With no shop table
   (`Shop:CatalogFile`) the shop sells nothing. A row for characters of some level and
   up is refused to a lower one.
@@ -272,7 +275,9 @@ in it.
     the client only describes and the server pays. See "What accessories pay" under
     [Matches](#matches).
   - A necklace gives its wearer a fourth item slot in a match, which the client adds
-    itself, and doubles the gold of its result card.
+    itself, and doubles the gold of its result card. It also adds a tenth to the gold a
+    cash purchase gives. The better necklace makes its wearer's room a Super room; see
+    [In a room](#in-a-room).
 - **Moving and throwing away.** The player drags items between the items page and the
   parts they are worn as, puts them on and takes them off, and throws a whole stack
   away. Everyone who sees the character is shown what it wears now.
@@ -386,6 +391,14 @@ not allow is dropped, and logged. Each change is one step under the rooms' lock,
 everyone is told the same changes in the same order, and a player entering at that
 moment sees each change exactly once: in the room it is sent, or after it.
 
+- **Super room:** a room whose host wears the better necklace, on any of its characters,
+  is a Super room: the lobby lists it above the others with its own icon, and the room has
+  another background. It follows its host: it changes for everyone when the host puts the
+  necklace on or takes it off, or another player becomes the host, and a necklace that has
+  expired does not count. A match keeps the grade its room had when it started, and in a
+  Super room, missions included, it pays everyone who plays to the end a tenth more of its
+  own experience and gold, rounded down. The result shows that as an accessory bonus, as
+  the client has no picture for a Super room.
 - **Ready:** a guest is ready to start, or no longer, with all of its characters.
   The host starts the match instead, so it is never ready.
 - **Team:** a player moves to the other team when that team has an open slot for

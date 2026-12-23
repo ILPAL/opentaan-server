@@ -169,7 +169,8 @@ public sealed class ShopTable
                         row.Price,
                         ItemsOf(row),
                         row.BingoCardId == 0 ? null : row.BingoCardId,
-                        stock.MinimumLevel <= 1 ? null : stock.MinimumLevel));
+                        stock.MinimumLevel <= 1 ? null : stock.MinimumLevel,
+                        row.GivenGold == 0 ? null : row.GivenGold));
                 }
             }
         }
