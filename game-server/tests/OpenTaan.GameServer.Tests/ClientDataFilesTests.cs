@@ -4,6 +4,7 @@ using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Shop;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.Protocol.Data;
+using OpenTaan.Protocol.Items;
 
 namespace OpenTaan.Tests.GameServer;
 
@@ -130,12 +131,27 @@ public sealed class ClientDataFilesTests : IDisposable
     {
         // The client improves the weapon numbered w by the ability 32 + w.
         var (_, _, _, table) = Assert.Single(OwnFilesOf<ItemDefTable>(ItemDefTable.TryRead));
-        var rings = table.ToDefinitions().Where(item => item.Type == ItemType.Ring).ToArray();
+        var rings = table.ToDefinitions().Where(item => item.Type == (ItemType)25).ToArray();
         var abilities = new ItemAbilities(new ItemTable(rings), new Random(1));
         Assert.NotEmpty(rings);
 
         Assert.All(rings, ring => Assert.Equal(ring.OptionGroups!.Count, abilities.Roll(ring.ItemId)!.Options.Count));
         Assert.Contains(rings, ring => abilities.Roll(ring.ItemId)!.Options.Any(option => option.Type is >= 32 and < 44));
+    }
+
+    [Fact]
+    public void EveryItemWithAbilitiesIsARingOrHasOneFixedAbilityToAGroup()
+    {
+        var (_, _, _, table) = Assert.Single(OwnFilesOf<ItemDefTable>(ItemDefTable.TryRead));
+        var others = table.ToDefinitions().Where(item => item.OptionGroups is not null && item.Type != (ItemType)25).ToArray();
+
+        Assert.Equal([(ItemType)23, (ItemType)24], others.Select(item => item.Type).Distinct().Order());
+        Assert.All(others.SelectMany(item => item.OptionGroups!), group =>
+        {
+            var range = Assert.Single(group);
+            Assert.Equal(range.From, range.To);
+        });
+        Assert.Contains(others, item => item.OptionGroups!.Any(group => group[0].Type == AbilityTypes.FourthItemSlot));
     }
 
     [Fact]

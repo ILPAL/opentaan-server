@@ -3,12 +3,14 @@ using OpenTaan.Protocol.Items;
 
 namespace OpenTaan.GameServer.Inventories;
 
-/// <summary>Draws the abilities a ring is given for itself.</summary>
+/// <summary>Draws the abilities an item, such as a ring, is given for itself.</summary>
 /// <remarks>
 /// <para>
-/// The client's item table holds a ring's abilities in groups, and the text it shows for a
-/// ring counts one ability to a group: a ring is given one of each group, every ability of
+/// The client's item table holds an item's abilities in groups, and the text it shows for a
+/// ring counts one ability to a group: an item is given one of each group, every ability of
 /// the group as likely as another, and every value from its lowest to its highest as well.
+/// A bracelet's or a necklace's groups each hold one ability of one value, so every one of
+/// the same kind is given the same.
 /// </para>
 /// <para>
 /// The last group of every ring in the client's table is empty, and nothing in the client
@@ -56,7 +58,7 @@ public sealed class ItemAbilities(ItemTable items, Random random)
 
     /// <summary>
     /// New abilities for each of <paramref name="owned"/> that should have its own and has
-    /// none, by the item's id: a ring given before this server kept them, or while it knew no items.
+    /// none, by the item's id: one given before this server gave such an item any, or while it knew no items.
     /// </summary>
     public IReadOnlyDictionary<ulong, OptionList> RollMissing(IEnumerable<StoredItem> owned)
     {

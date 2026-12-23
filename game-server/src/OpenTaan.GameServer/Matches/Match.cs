@@ -1,6 +1,8 @@
+using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Rooms;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.Protocol.GamePlay;
+using OpenTaan.Protocol.Items;
 using OpenTaan.Protocol.Matches;
 using OpenTaan.Protocol.Rooms;
 
@@ -54,7 +56,7 @@ internal enum MatchPhase
 internal sealed class Match : IDisposable
 {
     private readonly Dictionary<byte, ClientSession> _players;
-    private readonly uint?[] _characterIds;
+    private readonly Character?[] _characters;
     private readonly HashSet<byte> _out = [];
     private readonly HashSet<byte> _gaveUp = [];
     private readonly HashSet<byte> _left = [];
@@ -74,7 +76,7 @@ internal sealed class Match : IDisposable
         MissionLevels? levels,
         uint seed,
         IReadOnlyDictionary<byte, ClientSession> players,
-        IReadOnlyList<uint?> characterIds,
+        IReadOnlyList<Character?> characters,
         IReadOnlyList<byte> captainSlots,
         RewardOptions rewards,
         DateTimeOffset started)
@@ -86,10 +88,10 @@ internal sealed class Match : IDisposable
         Started = started;
         _stats = new MatchStats(rewards.AssistSupportPoints, rewards.ItemGiftSupportPoints);
         _players = new Dictionary<byte, ClientSession>(players);
-        _characterIds = [.. characterIds];
-        if (_characterIds.Length != GameSlotInfo.SlotCount || players.Keys.Any(slot => _characterIds[slot] is null))
+        _characters = [.. characters];
+        if (_characters.Length != GameSlotInfo.SlotCount || players.Keys.Any(slot => _characters[slot] is null))
         {
-            throw new ArgumentException("There is a character id for every slot a player plays, by slot.", nameof(characterIds));
+            throw new ArgumentException("There is a character for every slot a player plays, by slot.", nameof(characters));
         }
 
         CaptainSlots = captainSlots.Count == PcGameSessionStartGame.CaptainCount
@@ -102,7 +104,7 @@ internal sealed class Match : IDisposable
     /// <param name="levels">How many levels the mission has.</param>
     /// <param name="seed">The value every client lays the mission out from.</param>
     /// <param name="players">The connection playing the character in each slot, by slot.</param>
-    /// <param name="characterIds">The id of the character in each slot, null for a slot with none, by slot.</param>
+    /// <param name="characters">The character in each slot as it starts the match, null for a slot with none, by slot.</param>
     /// <param name="rewards">The match's reward settings, including points for assists and item gifts.</param>
     /// <param name="started">When the match started.</param>
     public static Match OfMission(
@@ -110,26 +112,26 @@ internal sealed class Match : IDisposable
         byte levels,
         uint seed,
         IReadOnlyDictionary<byte, ClientSession> players,
-        IReadOnlyList<uint?> characterIds,
+        IReadOnlyList<Character?> characters,
         RewardOptions rewards,
         DateTimeOffset started) =>
-        new(missionId, new MissionLevels(levels), seed, players, characterIds, PcGameSessionStartGame.NoCaptains, rewards, started);
+        new(missionId, new MissionLevels(levels), seed, players, characters, PcGameSessionStartGame.NoCaptains, rewards, started);
 
     /// <summary>A match between teams on map <paramref name="mapId"/>, started by the characters in <paramref name="players"/>.</summary>
     /// <param name="mapId">The map played on.</param>
     /// <param name="players">The connection playing the character in each slot, by slot, each on its slot's team.</param>
-    /// <param name="characterIds">The id of the character in each slot, null for a slot with none, by slot.</param>
+    /// <param name="characters">The character in each slot as it starts the match, null for a slot with none, by slot.</param>
     /// <param name="captainSlots">For each team number, the slot of the team's captain, or <see cref="PcGameSessionStartGame.NoCaptain"/>.</param>
     /// <param name="rewards">The match's reward settings, including points for assists and item gifts.</param>
     /// <param name="started">When the match started.</param>
     public static Match BetweenTeams(
         ushort mapId,
         IReadOnlyDictionary<byte, ClientSession> players,
-        IReadOnlyList<uint?> characterIds,
+        IReadOnlyList<Character?> characters,
         IReadOnlyList<byte> captainSlots,
         RewardOptions rewards,
         DateTimeOffset started) =>
-        new(mapId, levels: null, MatchRules.NoMissionSeed, players, characterIds, captainSlots, rewards, started);
+        new(mapId, levels: null, MatchRules.NoMissionSeed, players, characters, captainSlots, rewards, started);
 
     /// <summary>The match, which no other match shares, as what it paid is kept.</summary>
     public Guid Id { get; }
@@ -508,7 +510,13 @@ internal sealed class Match : IDisposable
 
     /// <summary>The slots of the characters that started the match, each with its character's id and player, in slot order.</summary>
     public IEnumerable<(byte Slot, uint CharacterId, ClientSession Player)> Characters() =>
-        _players.Keys.Order().Select(slot => (slot, _characterIds[slot]!.Value, _players[slot]));
+        _players.Keys.Order().Select(slot => (slot, _characters[slot]!.CharacterId, _players[slot]));
+
+    /// <summary>
+    /// The abilities of everything the character in <paramref name="slot"/> wore as the match
+    /// started, which its client plays the whole match with; none for a slot no character started in.
+    /// </summary>
+    public OptionList WornOptions(byte slot) => _characters[slot]?.WornOptions ?? OptionList.Empty;
 
     /// <summary>
     /// How the part of the character in <paramref name="slot"/> ended, so far: its player

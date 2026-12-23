@@ -153,6 +153,20 @@ public sealed class ClientDataCommandTests : IDisposable
     }
 
     [Fact]
+    public void ConvertRefusesJsonOfAnAbilityWhoseValueIsNoNumberAndWritesNothing()
+    {
+        var group = new ItemOptionGroupDef([new ItemOptionGroupEntry(7, 0, uint.MaxValue)]);
+        var items = new ItemDefTable([new ItemEntry(590_001, 0, Item(590_001, null) with { OptionGroups = [new ObjectPlace<ItemOptionGroupDef>(1, group)] })]);
+        Write("own", OriginalFile.Write(items.ToRecords(), Wrapping));
+
+        var (code, error) = Refusal(Run("convert", "own", "own.json", "--to", "json"));
+
+        Assert.Equal(ClientDataCommand.Refused, code);
+        Assert.Contains("an ability of the item 590001 has a value that is not a number", error, StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(_root.FullName, "own.json")));
+    }
+
+    [Fact]
     public void ConvertRefusesATreePlainXmlCannotHoldAndWritesNothing()
     {
         var table = new ItemDefTable([new ItemEntry(7, 0, Item(7, new TreePlace(0, new DataNode("a b", string.Empty, [], []))))]);

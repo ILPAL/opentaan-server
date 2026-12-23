@@ -123,8 +123,8 @@ public sealed partial class CharacterHandlers(
     /// </summary>
     /// <remarks>
     /// Items that have expired are sent as they are. The client finds them, asks about
-    /// them, and tells the player which went when they are taken away. A ring that should have
-    /// abilities of its own and has none is given them here, once.
+    /// them, and tells the player which went when they are taken away. An item that should
+    /// have abilities of its own and has none, such as a ring, is given them here, once.
     /// </remarks>
     public async ValueTask SelectCharacterAsync(ClientSession session, PqSelectCharacter request, CancellationToken cancellationToken)
     {

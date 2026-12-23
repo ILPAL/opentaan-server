@@ -10,9 +10,6 @@ namespace OpenTaan.GameServer.DataSub;
 /// <remarks>Only the kinds the server acts on are named; the rest stay numbers.</remarks>
 public enum ItemType : ushort
 {
-    /// <summary>A ring, which is given abilities of its own.</summary>
-    Ring = 25,
-
     /// <summary>
     /// A material that fills the cells of a bingo card, such as a gem, kept in the bingo
     /// inventory, where a purchase from the shop puts it.
@@ -31,14 +28,22 @@ public enum ItemType : ushort
 /// <param name="ItemId">The id a request names the item by, which the client's item table files it under; never 0.</param>
 /// <param name="Type">What kind of item it is.</param>
 /// <param name="OptionGroups">
-/// The groups a ring's abilities are drawn from, in order, some of them empty; null for any
-/// other item, whose abilities this server does not use yet.
+/// The groups the item's abilities are drawn from, in order, some of them empty; null for an
+/// item with no abilities. In the client's table a ring has them, and a bracelet and a
+/// necklace, whose groups each hold a single ability of a single value.
 /// </param>
 public sealed record ItemDefinition(
     uint ItemId,
     ItemType Type,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<IReadOnlyList<OptionRange>>? OptionGroups = null);
+    IReadOnlyList<IReadOnlyList<OptionRange>>? OptionGroups = null)
+{
+    /// <summary>Why neither the server nor its JSON can hold the item's abilities, or null when both can.</summary>
+    internal string? AbilityProblem =>
+        OptionGroups?.SelectMany(group => group).Any(range => !float.IsFinite(range.From) || !float.IsFinite(range.To)) == true
+            ? $"an ability of the item {ItemId} has a value that is not a number"
+            : null;
+}
 
 /// <summary>An ability an item can be given, and the values it can have.</summary>
 /// <param name="Type">What it changes, as the client numbers it.</param>

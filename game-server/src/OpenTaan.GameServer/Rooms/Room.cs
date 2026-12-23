@@ -177,7 +177,10 @@ internal sealed class Room
     /// <summary>The level of the character in each slot, null for a slot with none, by slot.</summary>
     public IReadOnlyList<ushort?> Levels() => [.. _seats.Select(seat => seat?.Character.Info.Level)];
 
-    /// <summary>The character in each slot, null for a slot with none, by slot.</summary>
+    /// <summary>The character in each slot as it is now, null for a slot with none, by slot.</summary>
+    public IReadOnlyList<Character?> Characters() => [.. _seats.Select(seat => seat?.Character)];
+
+    /// <summary>The id of the character in each slot, null for a slot with none, by slot.</summary>
     public IReadOnlyList<uint?> CharacterIds() => [.. _seats.Select(seat => seat?.Character.CharacterId)];
 
     /// <summary>The slots holding characters, in rising order.</summary>

@@ -465,7 +465,7 @@ public sealed partial class RoomDirectory
             return $"mission {room.MapId} is not one the client lists";
         }
 
-        BeginMatchLocked(room, Match.OfMission(room.MapId, levels, NextSeed(), room.PlayersBySlot(), room.CharacterIds(), rewards.Value, time.GetUtcNow()));
+        BeginMatchLocked(room, Match.OfMission(room.MapId, levels, NextSeed(), room.PlayersBySlot(), room.Characters(), rewards.Value, time.GetUtcNow()));
         LogMissionStarted(logger, room.Number, room.MapId, levels);
         return null;
     }
@@ -488,7 +488,7 @@ public sealed partial class RoomDirectory
         }
 
         var captains = MatchRules.HasCaptains(room.GameMode) ? DrawCaptainsLocked(room) : PcGameSessionStartGame.NoCaptains;
-        var match = Match.BetweenTeams(map, room.PlayersBySlot(), room.CharacterIds(), captains, rewards.Value, time.GetUtcNow());
+        var match = Match.BetweenTeams(map, room.PlayersBySlot(), room.Characters(), captains, rewards.Value, time.GetUtcNow());
         BeginMatchLocked(room, match);
         var (first, second) = room.TeamSizes();
         LogTeamMatchStarted(logger, room.Number, first, second, map, room.MapId);

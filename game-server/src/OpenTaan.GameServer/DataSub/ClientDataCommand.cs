@@ -89,8 +89,10 @@ public static class ClientDataCommand
             ItemDefTableXml.Write,
             (ItemDefTable table, out byte[] json) =>
             {
-                json = ItemDefTableJson.Write(table.ToDefinitions());
-                return null;
+                var items = table.ToDefinitions();
+                var problem = items.Select(item => item.AbilityProblem).FirstOrDefault(problem => problem is not null);
+                json = problem is null ? ItemDefTableJson.Write(items) : [];
+                return problem;
             },
             (ReadOnlySpan<byte> json) => ItemDefTableJson.TryRead(json, out _)),
         new TableForms<BingoCardTable>(

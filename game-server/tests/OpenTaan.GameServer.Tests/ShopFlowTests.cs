@@ -50,10 +50,10 @@ public sealed class ShopFlowTests
     }
 
     [Fact]
-    public async Task ARingBoughtIsKeptAndSentWithAbilitiesOfItsOwn()
+    public async Task AnItemBoughtIsKeptAndSentWithTheAbilitiesItShouldHave()
     {
         var shop = Shop(catalog: new ShopCatalog(
-            [new ShopRow(7020, ShopCurrency.Gold, 10, [new ShopRowItem(SessionHarness.RingId, 1), new ShopRowItem(510_001, 1)])],
+            [new ShopRow(7020, ShopCurrency.Gold, 10, [new ShopRowItem(SessionHarness.RingId, 1), new ShopRowItem(SessionHarness.NecklaceId, 1)])],
             SessionHarness.TestItems, SessionHarness.TestBingo));
         await using var player = await ArriveAsync(shop.Services, 0, "Kimi");
 
@@ -61,8 +61,9 @@ public sealed class ShopFlowTests
 
         await player.ReceiveAsync<PcUpdateMoney>(PcUpdateMoney.TryRead);
         var items = (await player.ReceiveAsync<PcUpdateInventory>(PcUpdateInventory.TryRead)).Inventory.Items;
-        Assert.Equal([3, null], items.Select(item => item.Options?.Options.Count));
-        Assert.Equal(items[0].Options, (await shop.Characters.ReadItemsAsync(player.CharacterIds[0], Cancel))[0].Details.Options);
+        Assert.Equal(3, items[0].Options!.Options.Count);
+        Assert.Equal(new OptionList([new ItemOption(AbilityTypes.FourthItemSlot, 1)]), items[1].Options);
+        Assert.Equal(items.Select(item => item.Options), (await shop.Characters.ReadItemsAsync(player.CharacterIds[0], Cancel)).Select(item => item.Details.Options));
     }
 
     [Fact]

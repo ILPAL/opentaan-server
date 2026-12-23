@@ -10,6 +10,7 @@ public sealed class ItemAbilitiesTests
     private const uint Diamond = 525_004;
     private const uint Small = 525_005;
     private const uint Blank = 525_006;
+    private const uint Bracelet = 524_001;
     private const uint Hat = 510_001;
     private const int Rolls = 12_000;
 
@@ -18,9 +19,10 @@ public sealed class ItemAbilitiesTests
 
     private static readonly ItemTable Items = new(
     [
-        new ItemDefinition(Diamond, ItemType.Ring, [First, Second, []]),
-        new ItemDefinition(Small, ItemType.Ring, [[new OptionRange(13, 0.01f, 0.03f)], []]),
-        new ItemDefinition(Blank, ItemType.Ring, [[]]),
+        new ItemDefinition(Diamond, (ItemType)25, [First, Second, []]),
+        new ItemDefinition(Small, (ItemType)25, [[new OptionRange(13, 0.01f, 0.03f)], []]),
+        new ItemDefinition(Blank, (ItemType)25, [[]]),
+        new ItemDefinition(Bracelet, (ItemType)24, [[new OptionRange(100, 4.8f, 4.8f)], [new OptionRange(101, 4, 4)]]),
         new ItemDefinition(Hat, (ItemType)12),
     ]);
 
@@ -78,6 +80,15 @@ public sealed class ItemAbilitiesTests
         Assert.InRange(option.Value, 0.01f, 0.03f);
     }
 
+    [Fact]
+    public void AnItemWhoseGroupsHoldOneAbilityOfOneValueIsAlwaysGivenExactlyThose()
+    {
+        var abilities = new ItemAbilities(Items, new Random(6));
+
+        Assert.All(Enumerable.Range(0, 1000), _ =>
+            Assert.Equal(new OptionList([new ItemOption(100, 4.8f), new ItemOption(101, 4)]), abilities.Roll(Bracelet)));
+    }
+
     [Theory]
     [InlineData(Hat)]
     [InlineData(Blank)]
@@ -88,7 +99,7 @@ public sealed class ItemAbilitiesTests
     }
 
     [Fact]
-    public void OnlyRingsWithNoAbilitiesOfTheirOwnAreMissingThem()
+    public void OnlyItemsThatShouldHaveAbilitiesAndHaveNoneAreMissingThem()
     {
         StoredItem Owned(ulong uid, uint itemId, OptionList? options = null) =>
             new(uid, new ItemPlace(InventoryKind.Items, (byte)uid), new ItemDetails(itemId, 1, null, 0, 0, 0, options));

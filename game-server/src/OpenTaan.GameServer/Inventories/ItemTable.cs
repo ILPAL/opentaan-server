@@ -45,9 +45,9 @@ public sealed class ItemTable
                 throw new ArgumentException("No item has the id 0: the client names no item by it.", nameof(items));
             }
 
-            if (item.OptionGroups?.SelectMany(group => group).Any(range => !float.IsFinite(range.From) || !float.IsFinite(range.To)) == true)
+            if (item.AbilityProblem is { } problem)
             {
-                throw new ArgumentException($"An ability of the item {item.ItemId} has a value that is not a number.", nameof(items));
+                throw new ArgumentException($"The table is refused: {problem}.", nameof(items));
             }
 
             if (!_items.TryAdd(item.ItemId, item))

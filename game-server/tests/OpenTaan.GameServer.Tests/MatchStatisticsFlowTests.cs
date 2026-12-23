@@ -1,9 +1,12 @@
+using OpenTaan.GameServer.Accounts;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Friends;
+using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.Protocol.Characters;
 using OpenTaan.Protocol.Friends;
 using OpenTaan.Protocol.GamePlay;
+using OpenTaan.Protocol.Items;
 using OpenTaan.Protocol.Matches;
 using OpenTaan.Protocol.Results;
 using OpenTaan.Protocol.Rooms;
@@ -267,6 +270,46 @@ public sealed class MatchStatisticsFlowTests
         await PayToldAsync(enemy, 0, 40, 120);
         var paid = (await characters.FindByIdAsync(owner.CharacterId, cancel))!.Info;
         Assert.Equal((experience, gold), (paid.CurrentExperience, paid.Gold));
+    }
+
+    [Theory]
+    [InlineData(false, 150u, (byte)1)]
+    [InlineData(false, 200u, (byte)0)]
+    [InlineData(true, 200u, (byte)1)]
+    [InlineData(true, 250u, (byte)0)]
+    public async Task AGiftFromAFourthItemSlotCountsOnlyForAWearerOfTheAbilityThatGivesOne(bool wearsNecklace, uint supportThreshold, byte medalAward)
+    {
+        var rewards = SessionHarness.ShippedRewardOptions();
+        rewards.ItemGiftSupportPoints = 50;
+        rewards.SupportMedalPointsThreshold = supportThreshold;
+        var characters = new InMemoryCharacterStore(new InMemoryAccountStore(0));
+        var services = Services(time: new ManualTime(), random: new ScriptedChance(0), rewards: rewards, characters: characters);
+        await using var host = await ArriveAsync(services, ChannelId, "Kimi");
+        await using var enemy = await ArriveAsync(services, ChannelId, "Rồng");
+        await using var ally = await ArriveAsync(services, ChannelId, "Linh");
+        if (wearsNecklace)
+        {
+            await characters.GrantAsync(ally.CharacterIds[0],
+                [new ItemGrant(SessionHarness.NecklaceId, 1, Days: null, WornAs: 12, 0, 0, 0) { Options = new OptionList([new ItemOption(AbilityTypes.FourthItemSlot, 1)]) }],
+                DateTimeOffset.UnixEpoch, TestContext.Current.CancellationToken);
+        }
+
+        Player[] everyone = [host, enemy, ally];
+        await TeamRoomAsync(GameMode.CaptainItems, host, enemy, ally);
+        await StartedAsync(host, everyone);
+        await host.SendAsync(Loading(0));
+        await enemy.SendAsync(Loading(2));
+        await ally.SendAsync(Loading(1));
+        await TeamTurnToldAsync(0, everyone);
+
+        for (byte item = 0; item < 5; item++)
+        {
+            await ItemRelayedAsync(ally, new PcGamePlayUseItem(1, 1, GhostGift: 0, CaptainGift: 1, item, ItemId: 0x0A01), everyone);
+        }
+
+        await enemy.SendAsync(new PcGamePlayGiveUp());
+        var (_, result) = await ResultToldAsync(everyone);
+        Assert.Equal(medalAward, result.Slots[1].SupportMedalAward);
     }
 
     [Theory]
