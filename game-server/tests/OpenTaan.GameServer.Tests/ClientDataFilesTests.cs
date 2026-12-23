@@ -151,7 +151,7 @@ public sealed class ClientDataFilesTests : IDisposable
             var range = Assert.Single(group);
             Assert.Equal(range.From, range.To);
         });
-        Assert.Contains(others, item => item.OptionGroups!.Any(group => group[0].Type == AbilityTypes.FourthItemSlot));
+        Assert.Contains(others, item => item.OptionGroups!.Any(group => group[0].Type == AbilityTypes.Necklace));
     }
 
     [Fact]

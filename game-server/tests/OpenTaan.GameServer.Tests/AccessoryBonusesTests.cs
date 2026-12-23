@@ -25,7 +25,7 @@ public sealed class AccessoryBonusesTests
         { AbilityTypes.CaptainWinExperience, AbilityTypes.CaptainWinGold, Won with { WonAsCaptain = true }, 1 },
         { AbilityTypes.SurvivalExperience, AbilityTypes.SurvivalGold, Won, 0 },
         { AbilityTypes.SurvivalExperience, AbilityTypes.SurvivalGold, Lost with { Survived = true }, 1 },
-        { AbilityTypes.FourthItemSlot, 7, Won with { Medals = 1, Kills = 1, WonAsCaptain = true, Survived = true }, 0 },
+        { AbilityTypes.Necklace, 7, Won with { Medals = 1, Kills = 1, WonAsCaptain = true, Survived = true }, 0 },
     };
 
     [Theory]

@@ -62,7 +62,7 @@ public sealed class ShopFlowTests
         await player.ReceiveAsync<PcUpdateMoney>(PcUpdateMoney.TryRead);
         var items = (await player.ReceiveAsync<PcUpdateInventory>(PcUpdateInventory.TryRead)).Inventory.Items;
         Assert.Equal(3, items[0].Options!.Options.Count);
-        Assert.Equal(new OptionList([new ItemOption(AbilityTypes.FourthItemSlot, 1)]), items[1].Options);
+        Assert.Equal(new OptionList([new ItemOption(AbilityTypes.Necklace, 1)]), items[1].Options);
         Assert.Equal(items.Select(item => item.Options), (await shop.Characters.ReadItemsAsync(player.CharacterIds[0], Cancel)).Select(item => item.Details.Options));
     }
 

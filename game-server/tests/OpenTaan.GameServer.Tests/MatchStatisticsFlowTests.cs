@@ -366,7 +366,7 @@ public sealed class MatchStatisticsFlowTests
         if (wearsNecklace)
         {
             await characters.GrantAsync(ally.CharacterIds[0],
-                [new ItemGrant(SessionHarness.NecklaceId, 1, Days: null, WornAs: 12, 0, 0, 0) { Options = new OptionList([new ItemOption(AbilityTypes.FourthItemSlot, 1)]) }],
+                [new ItemGrant(SessionHarness.NecklaceId, 1, Days: null, WornAs: 12, 0, 0, 0) { Options = new OptionList([new ItemOption(AbilityTypes.Necklace, 1)]) }],
                 DateTimeOffset.UnixEpoch, TestContext.Current.CancellationToken);
         }
 

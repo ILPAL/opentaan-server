@@ -1,6 +1,5 @@
 using OpenTaan.GameServer.Rooms;
 using OpenTaan.Protocol.GamePlay;
-using OpenTaan.Protocol.Items;
 using OpenTaan.Protocol.Rooms;
 
 namespace OpenTaan.GameServer.Matches;
@@ -126,7 +125,7 @@ internal sealed class MatchStats(uint assistSupportPoints, uint itemGiftSupportP
 
     // The item slots the client gives the character.
     private static int ItemSlotsOf(Match match, byte slot) =>
-        match.WornOptions(slot).Options.Any(option => option.Type == AbilityTypes.FourthItemSlot) ? 4 : 3;
+        match.WearsNecklace(slot) ? 4 : 3;
 
     private bool IsEnemyInPlay(Match match, byte shooterTeam, byte target) => match.IsMission
         ? target >= FirstEnemySlot && !_missionDeaths.Contains(target)

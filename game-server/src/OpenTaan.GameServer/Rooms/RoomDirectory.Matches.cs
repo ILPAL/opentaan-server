@@ -554,7 +554,7 @@ public sealed partial class RoomDirectory
         var payments = PaymentsOf(room, match, winningTeam, stats, rewardSettings);
         var characters = room.CharacterIds();
         // Card offers use base match pay; result bonuses are added to the match payment afterward.
-        var cards = CardRewards.Roll(characters, payments, rewardSettings, random);
+        var cards = CardRewards.DoubleGold(CardRewards.Roll(characters, payments, rewardSettings, random), match.WearsNecklace);
         MatchRules.AwardAccessories(payments, match, stats);
         if (!match.IsMission)
         {

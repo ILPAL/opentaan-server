@@ -518,6 +518,12 @@ internal sealed class Match : IDisposable
     /// </summary>
     public OptionList WornOptions(byte slot) => _characters[slot]?.WornOptions ?? OptionList.Empty;
 
+    /// <summary>
+    /// Whether the character in <paramref name="slot"/> has <see cref="AbilityTypes.Necklace"/>. An
+    /// expired necklace counts while it is worn: the client goes by the same abilities, which its room was sent.
+    /// </summary>
+    public bool WearsNecklace(byte slot) => WornOptions(slot).Options.Any(option => option.Type == AbilityTypes.Necklace);
+
     /// <summary>As <see cref="WornOptions"/>, without those of an item that had expired by then, which pays nothing more.</summary>
     public OptionList UnexpiredOptions(byte slot) => _characters[slot]?.Worn.OptionsAt(Started) ?? OptionList.Empty;
 

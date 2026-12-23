@@ -49,6 +49,10 @@ public static class AbilityTypes
     /// <summary>More gold for a character alive at the match's end.</summary>
     public const byte SurvivalGold = 115;
 
-    /// <summary>Gives its wearer a fourth item slot in a match, as a necklace does.</summary>
-    public const byte FourthItemSlot = 200;
+    /// <summary>
+    /// What a necklace gives its wearer: a fourth item slot in a match, and double the gold
+    /// of its result card. The client shows half the gold it is sent for that card, with a
+    /// badge, so the server sends and pays it doubled.
+    /// </summary>
+    public const byte Necklace = 200;
 }
