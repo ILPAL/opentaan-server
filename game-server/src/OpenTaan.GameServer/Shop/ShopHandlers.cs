@@ -49,6 +49,7 @@ namespace OpenTaan.GameServer.Shop;
 public sealed partial class ShopHandlers(
     ShopCatalog catalog,
     ItemTable itemTable,
+    ItemAbilities abilities,
     BingoCatalog cards,
     IShopStore store,
     ICharacterStore characters,
@@ -96,7 +97,7 @@ public sealed partial class ShopHandlers(
             return BuyStatus.Failed;
         }
 
-        if (GrantsOf(slot, request, row, itemTable) is not { } grants)
+        if (GrantsOf(slot, request, row) is not { } grants)
         {
             LogNotItsInventory(logger, session.Id, request.ShopItemId, slot);
             return BuyStatus.Failed;
@@ -155,7 +156,7 @@ public sealed partial class ShopHandlers(
     // is not this character's. An item is worn only when the player asked to wear what it
     // buys and the client names a part of the appearance for it in the equipment. A bingo
     // material goes in the bingo inventory, with no variants, which the client never draws.
-    private static ItemGrant[]? GrantsOf(byte slot, PqShopBuyItem request, ShopRow row, ItemTable itemTable)
+    private ItemGrant[]? GrantsOf(byte slot, PqShopBuyItem request, ShopRow row)
     {
         var equipment = InventoryTypeIds.Of(slot, InventoryKind.Equipment);
         var items = InventoryTypeIds.Of(slot, InventoryKind.Items);
@@ -177,7 +178,7 @@ public sealed partial class ShopHandlers(
 
             var worn = request.WearsAfterBuying && target.InventoryTypeId == equipment && target.PartPosition < AppearanceSlot.Count;
             grants[line] = new ItemGrant(item.ItemId, item.Quantity, item.Days, worn ? target.PartPosition : null,
-                target.Variant1, target.Variant2, target.Variant3);
+                target.Variant1, target.Variant2, target.Variant3, Options: abilities.Roll(item.ItemId));
         }
 
         return grants;

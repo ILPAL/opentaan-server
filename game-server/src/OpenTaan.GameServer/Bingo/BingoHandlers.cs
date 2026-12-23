@@ -21,6 +21,7 @@ public sealed partial class BingoHandlers(
     IBingoStore store,
     ICharacterStore characters,
     ItemTable itemTable,
+    ItemAbilities abilities,
     RoomDirectory rooms,
     ClientClock clock,
     TimeProvider time,
@@ -210,7 +211,8 @@ public sealed partial class BingoHandlers(
                 itemTable.Find(reward.ItemIdOrAmount)?.Type == ItemType.BingoMaterial ? InventoryKind.Bingo : InventoryKind.Items,
 
                 // A card already paid for gives its reward, however long the table makes it last.
-                expiresAt >= InventoryRules.LastExpiry ? InventoryRules.LastExpiry.AddSeconds(-1) : expiresAt),
+                expiresAt >= InventoryRules.LastExpiry ? InventoryRules.LastExpiry.AddSeconds(-1) : expiresAt,
+                abilities.Roll(reward.ItemIdOrAmount)),
         ];
 
         // The client's table sets every bit of a variant it does not give, which an item has no room for.

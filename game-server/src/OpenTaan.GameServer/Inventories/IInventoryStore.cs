@@ -1,4 +1,5 @@
 using OpenTaan.GameServer.Characters;
+using OpenTaan.Protocol.Items;
 
 namespace OpenTaan.GameServer.Inventories;
 
@@ -19,6 +20,14 @@ public interface IInventoryStore
     /// <param name="cancellationToken">Stops waiting.</param>
     /// <exception cref="ArgumentOutOfRangeException">A grant is of no item, of none of it, or one no inventory can hold.</exception>
     ValueTask<GrantResult> GrantAsync(uint characterId, IReadOnlyList<ItemGrant> grants, DateTimeOffset now,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Gives items a character owns abilities of their own, each by the item's id, unless it
+    /// has some already: those it has stay as they are.
+    /// </summary>
+    /// <returns>Every item the character owns after it, as <see cref="ReadItemsAsync"/> orders them.</returns>
+    ValueTask<IReadOnlyList<StoredItem>> GiveOptionsAsync(uint characterId, IReadOnlyDictionary<ulong, OptionList> options,
         CancellationToken cancellationToken);
 
     /// <summary>

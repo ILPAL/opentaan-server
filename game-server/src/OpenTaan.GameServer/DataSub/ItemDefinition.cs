@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace OpenTaan.GameServer.DataSub;
 
 /// <summary>
@@ -8,6 +10,9 @@ namespace OpenTaan.GameServer.DataSub;
 /// <remarks>Only the kinds the server acts on are named; the rest stay numbers.</remarks>
 public enum ItemType : ushort
 {
+    /// <summary>A ring, which is given abilities of its own.</summary>
+    Ring = 25,
+
     /// <summary>
     /// A material that fills the cells of a bingo card, such as a gem, kept in the bingo
     /// inventory, where a purchase from the shop puts it.
@@ -25,4 +30,18 @@ public enum ItemType : ushort
 /// </remarks>
 /// <param name="ItemId">The id a request names the item by, which the client's item table files it under; never 0.</param>
 /// <param name="Type">What kind of item it is.</param>
-public sealed record ItemDefinition(uint ItemId, ItemType Type);
+/// <param name="OptionGroups">
+/// The groups a ring's abilities are drawn from, in order, some of them empty; null for any
+/// other item, whose abilities this server does not use yet.
+/// </param>
+public sealed record ItemDefinition(
+    uint ItemId,
+    ItemType Type,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<IReadOnlyList<OptionRange>>? OptionGroups = null);
+
+/// <summary>An ability an item can be given, and the values it can have.</summary>
+/// <param name="Type">What it changes, as the client numbers it.</param>
+/// <param name="From">The value at its weakest; for an ability that takes something away, such as a delay, a negative one.</param>
+/// <param name="To">The value at its strongest.</param>
+public sealed record OptionRange(byte Type, float From, float To);

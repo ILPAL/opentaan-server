@@ -126,6 +126,19 @@ public sealed class ClientDataFilesTests : IDisposable
     }
 
     [Fact]
+    public void EveryRingIsGivenAsManyAbilitiesAsItHasGroupsAndSomeRingImprovesAWeapon()
+    {
+        // The client improves the weapon numbered w by the ability 32 + w.
+        var (_, _, _, table) = Assert.Single(OwnFilesOf<ItemDefTable>(ItemDefTable.TryRead));
+        var rings = table.ToDefinitions().Where(item => item.Type == ItemType.Ring).ToArray();
+        var abilities = new ItemAbilities(new ItemTable(rings), new Random(1));
+        Assert.NotEmpty(rings);
+
+        Assert.All(rings, ring => Assert.Equal(ring.OptionGroups!.Count, abilities.Roll(ring.ItemId)!.Options.Count));
+        Assert.Contains(rings, ring => abilities.Roll(ring.ItemId)!.Options.Any(option => option.Type is >= 32 and < 44));
+    }
+
+    [Fact]
     public void TheBingoCardTableIsFoundByItsContentAndConvertsToXmlAndBackByteForByte()
     {
         var (_, records, wrapping, table) = Assert.Single(OwnFilesOf<BingoCardTable>(BingoCardTable.TryRead));

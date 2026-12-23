@@ -50,6 +50,22 @@ public sealed class ShopFlowTests
     }
 
     [Fact]
+    public async Task ARingBoughtIsKeptAndSentWithAbilitiesOfItsOwn()
+    {
+        var shop = Shop(catalog: new ShopCatalog(
+            [new ShopRow(7020, ShopCurrency.Gold, 10, [new ShopRowItem(SessionHarness.RingId, 1), new ShopRowItem(510_001, 1)])],
+            SessionHarness.TestItems, SessionHarness.TestBingo));
+        await using var player = await ArriveAsync(shop.Services, 0, "Kimi");
+
+        await player.SendAsync(Buy(0, player.CharacterIds[0], 7020) with { Price = 10 });
+
+        await player.ReceiveAsync<PcUpdateMoney>(PcUpdateMoney.TryRead);
+        var items = (await player.ReceiveAsync<PcUpdateInventory>(PcUpdateInventory.TryRead)).Inventory.Items;
+        Assert.Equal([3, null], items.Select(item => item.Options?.Options.Count));
+        Assert.Equal(items[0].Options, (await shop.Characters.ReadItemsAsync(player.CharacterIds[0], Cancel))[0].Details.Options);
+    }
+
+    [Fact]
     public async Task BuyingForCashTellsTheAccountsCashAndTheConnectionAnswersWithItFromThenOn()
     {
         var shop = Shop();

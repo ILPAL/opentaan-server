@@ -2,6 +2,7 @@ using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Inventories;
 using OpenTaan.Protocol.Accounts;
 using OpenTaan.Protocol.Characters;
+using OpenTaan.Protocol.Items;
 
 namespace OpenTaan.Tests.Storage;
 
@@ -371,6 +372,57 @@ public abstract partial class CharacterStoreContract
         parts[3] = new AppearanceSlot(130_002, 0, 0, 0);
         parts[8] = new AppearanceSlot(0, 9, 0, 0);
         return parts;
+    }
+
+    [Fact]
+    public async Task AnItemsAbilitiesStayWithItWhereverItIsAndItsWearerHasThemOnceReopened()
+    {
+        var store = await NewStoreAsync();
+        var (kimi, rong) = await TwoCharactersAsync(store);
+        var items = (IInventoryStore)store;
+        var ring = new OptionList([new ItemOption(7, 24.75f), new ItemOption(255, -0.013f)]);
+        var hat = new OptionList([new ItemOption(0, 1)]);
+
+        var granted = await items.GrantAsync(kimi,
+            [
+                Grant(525_001, days: 1, wornAs: 14) with { Options = ring }, Grant(510_001, wornAs: 1) with { Options = hat },
+                Grant(510_002, wornAs: 2), Grant(525_001) with { Options = OptionList.Empty },
+            ],
+            GrantedAt, Cancel);
+
+        var reopened = await ReopenAsync(store);
+        Assert.Equal([hat, null, ring, OptionList.Empty], granted.Items.Select(item => item.Details.Options));
+        Assert.Equal(granted.Items, await ((IInventoryStore)reopened).ReadItemsAsync(kimi, Cancel));
+        Assert.Equal(new OptionList([.. hat.Options, .. ring.Options]), (await reopened.FindByIdAsync(kimi, Cancel))!.WornOptions);
+        Assert.Equal(OptionList.Empty, (await reopened.FindByIdAsync(rong, Cancel))!.WornOptions);
+
+        await items.MoveAsync(kimi, Seen(granted.Items[0]), new ItemPlace(InventoryKind.Items, 9), 0, Cancel);
+        Assert.Equal(ring, (await reopened.FindByIdAsync(kimi, Cancel))!.WornOptions);
+        Assert.Equal(hat, (await items.ReadItemsAsync(kimi, Cancel))[^1].Details.Options);
+        var expired = await items.RemoveExpiredAsync(kimi, GrantedAt.AddDays(2), Cancel);
+        Assert.Equal(ring, Assert.Single(expired.Removed).Details.Options);
+        Assert.Equal(OptionList.Empty, (await reopened.FindByIdAsync(kimi, Cancel))!.WornOptions);
+    }
+
+    [Fact]
+    public async Task OnlyAnItemOfTheCharacterWithNoAbilitiesIsGivenThemAndOnlyOnceHoweverManyTryOnceReopened()
+    {
+        var store = await NewStoreAsync();
+        var (kimi, rong) = await TwoCharactersAsync(store);
+        var items = (IInventoryStore)store;
+        var had = new OptionList([new ItemOption(7, 5)]);
+        var owned = (await items.GrantAsync(kimi, [Grant(525_001), Grant(525_001) with { Options = had }, Grant(525_001)], GrantedAt, Cancel)).Items;
+        var other = Assert.Single((await items.GrantAsync(rong, [Grant(525_001)], GrantedAt, Cancel)).Items);
+
+        var given = await Race(value => items.GiveOptionsAsync(kimi,
+            new[] { owned[0], owned[1], other }.ToDictionary(item => item.ItemUid, _ => new OptionList([new ItemOption(9, value)])), Cancel).AsTask());
+
+        var kept = await ((IInventoryStore)await ReopenAsync(store)).ReadItemsAsync(kimi, Cancel);
+        Assert.Equal(9, Assert.Single(kept[0].Details.Options!.Options).Type);
+        Assert.Equal([had, null], kept.Skip(1).Select(item => item.Details.Options));
+        Assert.All(given, seen => Assert.Equal(kept, seen));
+        Assert.Equal([other], await items.ReadItemsAsync(rong, Cancel));
+        Assert.Empty(await items.GiveOptionsAsync(999_999, new Dictionary<ulong, OptionList> { [owned[2].ItemUid] = had }, Cancel));
     }
 
     private static ItemGrant Grant(uint itemId, ushort quantity = 1, ushort? days = null, byte? wornAs = null) =>

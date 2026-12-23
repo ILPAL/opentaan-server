@@ -1,5 +1,6 @@
 using OpenTaan.GameServer.Inventories;
 using OpenTaan.Protocol.Characters;
+using OpenTaan.Protocol.Items;
 
 namespace OpenTaan.GameServer.Characters;
 
@@ -150,6 +151,27 @@ public sealed partial class InMemoryCharacterStore : IInventoryStore
         _items[characterId] = items;
     }
 
+    public ValueTask<IReadOnlyList<StoredItem>> GiveOptionsAsync(uint characterId, IReadOnlyDictionary<ulong, OptionList> options,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        lock (_lock)
+        {
+            if (_items.TryGetValue(characterId, out var owned))
+            {
+                _items[characterId] =
+                [
+                    .. owned.Select(item => item.Details.Options is null && options.TryGetValue(item.ItemUid, out var given)
+                        ? item with { Details = item.Details with { Options = given } }
+                        : item),
+                ];
+            }
+
+            return ValueTask.FromResult<IReadOnlyList<StoredItem>>(ItemsOf(characterId));
+        }
+    }
+
     public ValueTask<ExpiryResult> RemoveExpiredAsync(uint characterId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         lock (_lock)
@@ -176,10 +198,12 @@ public sealed partial class InMemoryCharacterStore : IInventoryStore
     private Character Dressed(Character character)
     {
         var appearance = character.Appearance;
-        var equipment = InventoryRules.Equipment(ItemsOf(character.CharacterId));
+        var owned = ItemsOf(character.CharacterId);
+        var equipment = InventoryRules.Equipment(owned);
         return character with
         {
             Appearance = new(appearance.Gender, appearance.Field08, appearance.Field0C, InventoryRules.Look(appearance.Slots, equipment)),
+            WornOptions = InventoryRules.WornOptions(owned),
         };
     }
 }

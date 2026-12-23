@@ -536,6 +536,40 @@ public sealed class InventoryFlowTests
         Assert.Equal([card], await store.ReadItemsAsync(player.CharacterIds[0], Cancel));
     }
 
+    [Fact]
+    public async Task ARingWithoutAbilitiesIsGivenThemOnceWhenItsCharacterIsSelectedAndARoomShowsThem()
+    {
+        var (store, time, services) = Server();
+        await using var host = await ArriveAsync(services, ChannelId, "Kimi");
+        var kimi = host.CharacterIds[0];
+        await GrantAsync(store, time, kimi, Item(SessionHarness.RingId, wornAs: 14), Item(510_001), Item(SessionHarness.RingId));
+
+        await host.SendAsync(new PqSelectCharacter(host.CharacterIds));
+        var selected = await host.ReceiveAsync<PrSelectCharacter>(PrSelectCharacter.TryRead);
+        await host.SendAsync(new PqSelectCharacter(host.CharacterIds));
+        var again = await host.ReceiveAsync<PrSelectCharacter>(PrSelectCharacter.TryRead);
+
+        var worn = Assert.Single(selected.EquipmentInventories[0].Items).Options!;
+        Assert.Equal(3, worn.Options.Count);
+        Assert.Equal([false, true], selected.ItemInventories[0].Items.Select(item => item.Options is not null));
+        Assert.Equal(selected.EquipmentInventories, again.EquipmentInventories);
+        Assert.Equal(selected.ItemInventories, again.ItemInventories);
+        var kept = await store.ReadItemsAsync(kimi, Cancel);
+        Assert.Equal(worn, kept[0].Details.Options);
+
+        await MoveAsync(host, ChannelId);
+        await EnterLobbyAsync(host);
+        var room = await CreatedAsync(host);
+        Assert.Equal(worn, room.Slots.Single(slot => slot.Occupant is not null).Occupant!.Options);
+
+        await host.SendAsync(Move(await AccountOfAsync(store, kimi), kept[0], new ItemPlace(InventoryKind.Items, 5), 0));
+        var off = await host.ReceiveAsync<PcUpdateInventory>(PcUpdateInventory.TryRead);
+        Assert.Empty(off.Inventory.Items);
+        var page = await host.ReceiveAsync<PcUpdateInventory>(PcUpdateInventory.TryRead);
+        Assert.Equal(worn, page.Inventory.Items.Single(item => item.Position == 5).Options);
+        Assert.Equal(OptionList.Empty, (await host.ReceiveAsync<PcGameSessionUpdateSlot>(PcGameSessionUpdateSlot.TryRead)).Slot.Occupant!.Options);
+    }
+
     // The clock starts at 12:00:01.5 UTC on 15 January 2026, a moment between two steps.
     private static (InMemoryCharacterStore Store, ManualTime Time, SessionServices Services) Server()
     {
@@ -584,7 +618,7 @@ public sealed class InventoryFlowTests
 
     private static InventoryItem Sent(StoredItem item, GameDateTime expiresAt) => new(
         item.ItemUid, item.Place.Position, item.Details.ItemId, item.Details.Quantity, 0, expiresAt,
-        item.Details.Variant1, item.Details.Variant2, item.Details.Variant3);
+        item.Details.Variant1, item.Details.Variant2, item.Details.Variant3, item.Details.Options);
 
     // 19:00:04 on a day of January 2026 in the zone: the step after an item given at the
     // clock's start, some whole days later, expires.

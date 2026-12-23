@@ -1,4 +1,5 @@
 using Npgsql;
+using OpenTaan.Protocol.Items;
 
 namespace OpenTaan.GameServer.Storage;
 
@@ -33,4 +34,28 @@ internal static class Rows
             ? (ushort)value
             : throw new InvalidDataException($"Column {reader.GetName(column)} holds {value}, which no field of the client can carry");
     }
+
+    /// <summary>
+    /// An item's own abilities, from the column of what each changes and the one of by how
+    /// much, which the schema checks are as long as each other; null where they are.
+    /// </summary>
+    public static OptionList? Options(this NpgsqlDataReader reader, int typesColumn, int valuesColumn)
+    {
+        if (reader.IsDBNull(typesColumn))
+        {
+            return null;
+        }
+
+        var types = reader.GetFieldValue<short[]>(typesColumn);
+        var values = reader.GetFieldValue<float[]>(valuesColumn);
+        return new OptionList([.. types.Zip(values, (type, value) => new ItemOption(checked((byte)type), value))]);
+    }
+
+    /// <summary>What each of <paramref name="options"/> changes, for the column <see cref="Options"/> reads it from.</summary>
+    public static object OptionTypes(OptionList? options) =>
+        options is null ? DBNull.Value : options.Options.Select(option => (short)option.Type).ToArray();
+
+    /// <summary>By how much each of <paramref name="options"/> changes it, for the column <see cref="Options"/> reads it from.</summary>
+    public static object OptionValues(OptionList? options) =>
+        options is null ? DBNull.Value : options.Options.Select(option => option.Value).ToArray();
 }

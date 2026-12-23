@@ -1,7 +1,6 @@
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Sessions;
-using OpenTaan.Protocol.Items;
 using OpenTaan.Protocol.Lobby;
 using OpenTaan.Protocol.Matches;
 using OpenTaan.Protocol.Rooms;
@@ -481,7 +480,7 @@ internal sealed class Room
         Seating.TeamOf(slot),
         seat.Character.Appearance,
         seat.WeaponId,
-        OptionList.Empty);
+        seat.Character.WornOptions);
 
     private sealed class TakenSlot(RoomMember member, Character character)
     {

@@ -75,6 +75,10 @@ public sealed class ItemTableTests : IDisposable
     [InlineData("""{ "items": [ { "itemId": 1, "type": 12, "name": "Hat" } ] }""")]
     [InlineData("""{ "items": [ { "itemId": 1, "type": 12 }, { "itemId": 1, "type": 40 } ] }""")]
     [InlineData("""{ "items": [ null ] }""")]
+    [InlineData("""{ "items": [ { "itemId": 1, "type": 25, "optionGroups": [ null ] } ] }""")]
+    [InlineData("""{ "items": [ { "itemId": 1, "type": 25, "optionGroups": [ [ null ] ] } ] }""")]
+    [InlineData("""{ "items": [ { "itemId": 1, "type": 25, "optionGroups": [ [ { "type": 7, "from": 5 } ] ] } ] }""")]
+    [InlineData("""{ "items": [ { "itemId": 1, "type": 25, "optionGroups": [ [ { "type": 256, "from": 5, "to": 6 } ] ] } ] }""")]
     public void AFileThatIsNoTableOfItemsIsRefusedNamingIt(string contents)
     {
         var path = Path.Combine(_root.FullName, "items.json");
@@ -106,6 +110,44 @@ public sealed class ItemTableTests : IDisposable
             Assert.Equal(new ItemDefinition(7, (ItemType)12), items.Find(7));
             Assert.Null(items.Find(510_001));
         }
+    }
+
+    [Fact]
+    public void ARingsAbilitiesComeWithItInEveryFormatAlsoFromAGroupWrittenInAnItemBeforeIt()
+    {
+        ItemOptionGroupEntry Entry(byte type, float from, float to) =>
+            new(type, BitConverter.SingleToUInt32Bits(from), BitConverter.SingleToUInt32Bits(to));
+        var shared = new ObjectPlace<ItemOptionGroupDef>(10, new ItemOptionGroupDef([Entry(7, 5, 25), Entry(9, -5, -12.5f)]));
+        var empty = new ObjectPlace<ItemOptionGroupDef>(11, new ItemOptionGroupDef([]));
+        var records = new ItemDefTable(
+        [
+            new ItemEntry(1, 0, Item(1, (ItemType)23) with { OptionGroups = [shared] }),
+            new ItemEntry(2, 1, Item(2, ItemType.Ring) with { OptionGroups = [shared with { Written = null }, empty] }),
+        ]);
+        var wrapping = new EnvelopeWrapping(Compressed: true, ScrambleKey: 0x0BADF00D);
+        byte[][] files =
+        [
+            OriginalFile.Write(records.ToRecords(), wrapping),
+            ItemDefTableXml.Write(records, wrapping),
+            ItemDefTableJson.Write(records.ToDefinitions()),
+        ];
+
+        foreach (var file in files)
+        {
+            Assert.Null(ItemDefTable.TryReadDefinitions(file, out var items));
+            Assert.Null(items[0].OptionGroups);
+            Assert.Equal([[new OptionRange(7, 5, 25), new OptionRange(9, -5, -12.5f)], []], items[1].OptionGroups);
+        }
+    }
+
+    [Theory]
+    [InlineData(float.NaN, 5)]
+    [InlineData(5, float.PositiveInfinity)]
+    public void AnAbilityWhoseValueIsNoNumberIsRefused(float from, float to)
+    {
+        var refused = Assert.Throws<ArgumentException>(() => new ItemTable([new ItemDefinition(9, ItemType.Ring, [[new OptionRange(7, from, to)]])]));
+
+        Assert.Contains("the item 9", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]
