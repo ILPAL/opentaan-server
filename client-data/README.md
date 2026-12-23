@@ -293,18 +293,19 @@ The JSON lists the items under `items`:
 ```
 
 Each item has a unique `itemId` and the `type` the client's game data gives it. The
-server acts on three types. `40` is an item that renames its owner's character: using one
+server acts on two types. `40` is an item that renames its owner's character: using one
 takes one of the stack, as long as it has not expired and no other character has the
 new name. Every other item a player uses is refused. `28` is a bingo material, which a
 purchase from the shop or a completed bingo card puts in the character's bingo
-inventory. `25` is a ring, which is given abilities of its own.
+inventory.
 
-A ring's `optionGroups` say which abilities it can be given: one drawn from each group,
-and for each empty group one more from any of the ring's groups that it does not have
-yet. An ability has the `type` the client knows it by, from 0 to 255, and a value drawn
-between `from` and `to`, either of which may be the larger. A ring without
-`optionGroups` is given no abilities, so JSON converted before the server read them has
-to be converted again. The client's own file and its XML hold them already.
+An item's `optionGroups`, such as those of a ring, a bracelet or a necklace, say which
+abilities it can be given: one drawn from each group, and for each empty group one more
+from any of the item's groups that it does not have yet. An ability has the `type` the
+client knows it by, from 0 to 255, and a value drawn between `from` and `to`, either of
+which may be the larger. An item without `optionGroups` is given no abilities, so JSON
+converted before the server read them, or when it read only those of rings, has to be
+converted again. The client's own file and its XML hold them already.
 
 The XML holds the items in the client's order, each an element named by its class and
 each field an attribute:
