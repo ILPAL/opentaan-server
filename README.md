@@ -144,8 +144,9 @@ checked, with what those checks caught, is in
 | Game server: result cards paying gold or experience on a pick | Done |
 | Game server: scoreboard stats, team payouts based on play, and medals | Done |
 | Game server: inventories, the shop, and moving, wearing, throwing away and using items | Done |
+| Game server: bingo cards bought, filled and claimed for their reward | Done |
 | Game server: the client's tables read from its own files, their XML or JSON, with commands that identify and convert them | Done |
-| Game server: gifts, bingo, and the part an item is worn as checked on the server | Planned |
+| Game server: gifts, and the part an item is worn as checked on the server | Planned |
 | Admin server: account lookup, contract-first API, permission model | Done |
 | Admin server: economy adjustments with four-eyes approval and idempotency keys | Done |
 | Admin server: append-only, hash-chained audit trail | Done |

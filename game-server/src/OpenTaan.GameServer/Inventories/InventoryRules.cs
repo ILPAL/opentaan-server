@@ -237,14 +237,14 @@ internal static class InventoryRules
         }
 
         if (grant.Into is not (InventoryKind.Items or InventoryKind.Bingo)
-            || (grant.Into == InventoryKind.Bingo && (grant.WornAs is not null || grant.Days is not null)))
+            || (grant.Into == InventoryKind.Bingo && (grant.WornAs is not null || grant.Days is not null || grant.ExpiresAt is not null)))
         {
             throw new ArgumentOutOfRangeException(nameof(grant), grant, "An item not worn goes on the items page, or in the bingo inventory as a bingo material, which is never worn and never expires.");
         }
 
         DateTimeOffset? expiresAt = grant.Days switch
         {
-            null => null,
+            null => grant.ExpiresAt is { } expiry ? DateTimeOffset.FromUnixTimeSeconds(expiry.ToUnixTimeSeconds()) : null,
             0 => throw new ArgumentOutOfRangeException(nameof(grant), grant, "An item that expires lasts at least a day."),
             { } days => grantedAt.AddDays(days),
         };
@@ -298,12 +298,13 @@ internal sealed record Placement(
     IReadOnlyList<ItemMerge> Merged,
     IReadOnlySet<InventoryKind> Changed);
 
-/// <summary>A stack one of which is used, and how many of it are left.</summary>
+/// <summary>A stack some of which are used, and how many of it are left.</summary>
 /// <param name="Item">The stack.</param>
-internal readonly record struct ItemUse(StoredItem Item)
+/// <param name="Taken">How many are used, at most as many as it holds.</param>
+internal readonly record struct ItemUse(StoredItem Item, ushort Taken = 1)
 {
-    /// <summary>How many of the stack are left once one is used: none when it goes.</summary>
-    public ushort Left => (ushort)(Item.Details.Quantity - 1);
+    /// <summary>How many of the stack are left: none when it goes.</summary>
+    public ushort Left => (ushort)(Item.Details.Quantity - Taken);
 }
 
 /// <summary>An item to add, where it goes.</summary>

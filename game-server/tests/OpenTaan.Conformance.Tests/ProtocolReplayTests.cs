@@ -5,6 +5,7 @@ using System.Reflection;
 using OpenTaan.Protocol;
 using OpenTaan.Protocol.Accounts;
 using OpenTaan.Protocol.Agents;
+using OpenTaan.Protocol.Bingo;
 using OpenTaan.Protocol.Channels;
 using OpenTaan.Protocol.Characters;
 using OpenTaan.Protocol.Chat;
@@ -81,6 +82,14 @@ public sealed class ProtocolReplayTests
         [PrShopBuyItem.RegistryId] = body => Replay.Of(PrShopBuyItem.TryRead(body), packet => packet.Write),
         [PcShopGiftItem.RegistryId] = body => Replay.Of(PcShopGiftItem.TryRead(body), packet => packet.Write),
         [PrShopGiftItem.RegistryId] = body => Replay.Of(PrShopGiftItem.TryRead(body), packet => packet.Write),
+        [PcSetBingoCardList.RegistryId] = body => Replay.Of(PcSetBingoCardList.TryRead(body), packet => packet.Write),
+        [PcAddBingoCard.RegistryId] = body => Replay.Of(PcAddBingoCard.TryRead(body), packet => packet.Write),
+        [PqFillBingoCell.RegistryId] = body => Replay.Of(PqFillBingoCell.TryRead(body), packet => packet.Write),
+        [PrFillBingoCell.RegistryId] = body => Replay.Of(PrFillBingoCell.TryRead(body), packet => packet.Write),
+        [PqRewardBingoCard.RegistryId] = body => Replay.Of(PqRewardBingoCard.TryRead(body), packet => packet.Write),
+        [PrRewardBingoCard.RegistryId] = body => Replay.Of(PrRewardBingoCard.TryRead(body), packet => packet.Write),
+        [PqDeleteBingoCard.RegistryId] = body => Replay.Of(PqDeleteBingoCard.TryRead(body), packet => packet.Write),
+        [PrDeleteBingoCard.RegistryId] = body => Replay.Of(PrDeleteBingoCard.TryRead(body), packet => packet.Write),
         [PcUpdateExp.RegistryId] = body => Replay.Of(PcUpdateExp.TryRead(body), packet => packet.Write),
         [PcUpdateMoney.RegistryId] = body => Replay.Of(PcUpdateMoney.TryRead(body), packet => packet.Write),
         [PqGetChannelList.RegistryId] = body => Replay.Of(PqGetChannelList.TryRead(body), packet => packet.Write),
@@ -219,6 +228,16 @@ public sealed class ProtocolReplayTests
 
     private static readonly MailAttachItem InventedItemAttachment = new(0x21222324, 0x25262728, 0x292A2B2C, 0x2D2E, 0x2F30, 0x3132, 0x3334, 0x3536);
 
+    // A bingo card with two cells, from invented values whose bytes differ field to field.
+    private static readonly BingoRewardDef InventedBingoReward = new(
+        BingoRewardKind.Experience, 0x11121314, 0x15161718, 0x191A1B1C, 0x1D1E1F20, 0x21222324, 0x25262728, 0x292A, new GameDateTime(0x2B2C2D2E));
+
+    private static readonly BingoCardDetail InventedBingoDetail = new(0x01020304, InventedBingoReward,
+    [
+        new BingoCell(0x3132333435363738, 0x01, 0x393A3B3C, 0x3D3E3F40, 0x41, 0x42, false),
+        new BingoCell(0x5152535455565758, 0x02, 0x595A5B5C, 0x5D5E5F60, 0x61, 0x62, true),
+    ]);
+
     // Codecs for packets no recorded session carries, built from the client's own reader.
     // Each has a body written from invented values, whose bytes differ field to field, so
     // that the declared layout still checks where the codec puts each field.
@@ -227,6 +246,7 @@ public sealed class ProtocolReplayTests
         [PcUpdateMail.RegistryId] = Written(new PcUpdateMail(1, 1, 1,
             [new MailInfo(0x01020304, 0x05060708, "System", MailKind.System, "Gold", "Reward", 1, MailState.Unread,
                 [new MailAttachGold(0x11121314, 0, 0x15161718), InventedItemAttachment])])),
+        [PcAddBingoCard.RegistryId] = Written(new PcAddBingoCard(0x01, new BingoCard(0x02030405, 0x06070809), InventedBingoDetail)),
         [PrFirstPacket.RegistryId] = Written(new PrFirstPacket(0x11, new GameDateTime(0x44332211), 0x01)),
         [PcUpdateInventory.RegistryId] = Written(new PcUpdateInventory(0x01, InventedInventory)),
         [PcUploadWebImage.RegistryId] = Written(new PcUploadWebImage(0x44332211, [0x55, 0x66, 0x77])),
@@ -283,6 +303,17 @@ public sealed class ProtocolReplayTests
             new GiftItem(0x31323334, 0x35363738, 0x393A3B3C, 0x3D3E, 0x3F40, 0x4142),
         ])),
         Written(new PrShopGiftItem(GiftResult.LeagueItem)),
+
+        // Every recorded fill and claim is refused, and every recorded card is for slot 0.
+        Written(new PcSetBingoCardList(0x01, [new BingoCard(0x02030405, 0x06070809), new BingoCard(0x0A0B0C0D, 0x0E0F1011)], [InventedBingoDetail, InventedBingoDetail with { CardId = 0x71727374 }])),
+        Written(new PqFillBingoCell(0x01, 0x02030405, 0x060708090A0B0C0D, 0x0E, 0x0F10111213141516, 0x1718191A, 0x1B1C1D1E)),
+        Written(new PrFillBingoCell(0x01, 0x02, InventedBingoDetail)),
+        Written(new PrFillBingoCell(0x01, 0x02, null)),
+        Written(new PqRewardBingoCard(0x01, 0x02030405)),
+        Written(new PrRewardBingoCard(0x01, 0x02030405, InventedBingoReward)),
+        Written(new PqDeleteBingoCard(0x01, 0x02030405, true)),
+        Written(new PrDeleteBingoCard(0x01, 0x02030405)),
+        Written(new PrDeleteBingoCard(0x01, null)),
         Written(new PcLobbyInitRoomList([GameSessionInfoPack.Listing(InventedRoom), GameSessionInfoPack.Listing(InventedRoom with { RoomNumber = 0x1112, Password = null })])),
         Written(new PcFriendList(
         [
@@ -451,7 +482,13 @@ public sealed class ProtocolReplayTests
                 failures.Add($"{origin}: {NameOf(id)} took bytes the client never writes");
             }
 
-            var sent = ScriptedRequests.AsTheClientSendsIt(body);
+            // So is a scripted answer, and read as the client reads it.
+            if (ScriptedAnswers.IsScripted(body) && replay(body).Error != PacketError.WrongRegistryId)
+            {
+                failures.Add($"{origin}: {NameOf(id)} took an object the client does not read there");
+            }
+
+            var sent = ScriptedAnswers.AsTheClientReadsIt(ScriptedRequests.AsTheClientSendsIt(body));
             var result = replay(sent);
 
             if (result.Error != PacketError.None)
@@ -486,9 +523,10 @@ public sealed class ProtocolReplayTests
         var failures = new List<string>();
         var written = Unrecorded.Values.Concat(UnrecordedShapes).Select(body => ("a written body", body));
 
-        foreach (var (origin, recorded) in Bodies().Concat(written))
+        var bodies = Bodies()
+            .Select(recorded => (recorded.Origin, ScriptedAnswers.AsTheClientReadsIt(ScriptedRequests.AsTheClientSendsIt(recorded.Body))));
+        foreach (var (origin, body) in bodies.Concat(written))
         {
-            var body = ScriptedRequests.AsTheClientSendsIt(recorded);
             var id = LeadingId(body);
             if (!Codecs.ContainsKey(id) || classes.GetValueOrDefault(id) is not { } spec
                 || !(spec.Fields.Count > 0 || DeclaredLayout.HasClientLayout(spec.WireName)))
@@ -589,6 +627,14 @@ public sealed class ProtocolReplayTests
         [PrShopBuyItem.RegistryId] = body => PrShopBuyItem.TryRead(body).Packet,
         [PcShopGiftItem.RegistryId] = body => PcShopGiftItem.TryRead(body).Packet,
         [PrShopGiftItem.RegistryId] = body => PrShopGiftItem.TryRead(body).Packet,
+        [PcSetBingoCardList.RegistryId] = body => PcSetBingoCardList.TryRead(body).Packet,
+        [PcAddBingoCard.RegistryId] = body => PcAddBingoCard.TryRead(body).Packet,
+        [PqFillBingoCell.RegistryId] = body => PqFillBingoCell.TryRead(body).Packet,
+        [PrFillBingoCell.RegistryId] = body => PrFillBingoCell.TryRead(body).Packet,
+        [PqRewardBingoCard.RegistryId] = body => PqRewardBingoCard.TryRead(body).Packet,
+        [PrRewardBingoCard.RegistryId] = body => PrRewardBingoCard.TryRead(body).Packet,
+        [PqDeleteBingoCard.RegistryId] = body => PqDeleteBingoCard.TryRead(body).Packet,
+        [PrDeleteBingoCard.RegistryId] = body => PrDeleteBingoCard.TryRead(body).Packet,
         [PcUpdateExp.RegistryId] = body => PcUpdateExp.TryRead(body).Packet,
         [PcUpdateMoney.RegistryId] = body => PcUpdateMoney.TryRead(body).Packet,
         [PrLobbyEnter.RegistryId] = body => PrLobbyEnter.TryRead(body).Packet,

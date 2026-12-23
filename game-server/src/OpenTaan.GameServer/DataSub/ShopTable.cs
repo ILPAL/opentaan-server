@@ -135,13 +135,14 @@ public sealed class ShopTable
 
     /// <summary>
     /// The rows the shop lists, as this server sells them: in order, each row of a stock of
-    /// the first map that gives an item and sells no bingo card, which waits for bingo.
+    /// the first map that gives an item or sells a bingo card.
     /// </summary>
     /// <remarks>
     /// A row's items are its first and then its second, leaving out an item of id 0, and an
     /// item that lasts some days and has a quantity of 0 gives 1, as the client shows such an
     /// item by its days alone. A row that gives a second item and no first is refused: a buy
-    /// request places the items by where they are in the row.
+    /// request places the items by where they are in the row. A row's lowest level is its
+    /// stock's, left out when it is the first, which every character has.
     /// </remarks>
     /// <param name="rows">The rows, or none when the table is refused.</param>
     /// <returns>Why the table is refused, or null when it is not.</returns>
@@ -151,7 +152,8 @@ public sealed class ShopTable
         var listed = new List<ShopRow>();
         foreach (var entry in Stocks)
         {
-            foreach (var place in Resolve(entry.Place).Rows)
+            var stock = Resolve(entry.Place);
+            foreach (var place in stock.Rows)
             {
                 var row = Resolve(place);
                 if (row is { FirstItemId: 0, SecondItemId: not 0 })
@@ -159,9 +161,15 @@ public sealed class ShopTable
                     return $"row {row.Id} gives a second item and no first, which the client's rows never do";
                 }
 
-                if (row.BingoCardId == 0 && row.FirstItemId != 0)
+                if (row.BingoCardId != 0 || row.FirstItemId != 0)
                 {
-                    listed.Add(new ShopRow(row.Id, (ShopCurrency)row.Currency, row.Price, ItemsOf(row)));
+                    listed.Add(new ShopRow(
+                        row.Id,
+                        (ShopCurrency)row.Currency,
+                        row.Price,
+                        ItemsOf(row),
+                        row.BingoCardId == 0 ? null : row.BingoCardId,
+                        stock.MinimumLevel <= 1 ? null : stock.MinimumLevel));
                 }
             }
         }
@@ -214,8 +222,8 @@ public sealed class ShopTable
 
     private static ShopRowItem[] ItemsOf(StockInst row)
     {
-        return row.SecondItemId == 0
-            ? [ItemOf(row.FirstItemId, row.FirstQuantity, row.FirstDays)]
+        return row.FirstItemId == 0 ? []
+            : row.SecondItemId == 0 ? [ItemOf(row.FirstItemId, row.FirstQuantity, row.FirstDays)]
             : [ItemOf(row.FirstItemId, row.FirstQuantity, row.FirstDays), ItemOf(row.SecondItemId, row.SecondQuantity, row.SecondDays)];
 
         static ShopRowItem ItemOf(uint itemId, ushort quantity, ushort days) =>

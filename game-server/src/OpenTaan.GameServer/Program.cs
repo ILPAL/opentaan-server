@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using Microsoft.Extensions.Options;
 using OpenTaan.GameServer;
 using OpenTaan.GameServer.Accounts;
+using OpenTaan.GameServer.Bingo;
 using OpenTaan.GameServer.Channels;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Chat;
@@ -156,10 +157,38 @@ builder.Services.AddSingleton(provider =>
     return itemTable;
 });
 
+var bingo = BingoCatalog.LoadConfigured(
+    builder.Configuration.GetSection(BingoOptions.Section),
+    builder.Environment.ContentRootPath,
+    itemTable,
+    out var bingoFound,
+    out var bingoProblem);
+if (bingo is null)
+{
+    Console.Error.WriteLine(bingoProblem);
+    return 1;
+}
+
+builder.Services.AddSingleton(provider =>
+{
+    var log = provider.GetRequiredService<ILogger<BingoCatalog>>();
+    if (bingoFound is null)
+    {
+        log.LogInformation("There are no bingo cards: {Setting} names no file of them", $"{BingoOptions.Section}:{nameof(BingoOptions.CardsFile)}");
+    }
+    else
+    {
+        log.LogInformation("The bingo cards are {Count}, from {Source}", bingo.Count, bingoFound);
+    }
+
+    return bingo;
+});
+
 var shop = ShopCatalog.LoadConfigured(
     builder.Configuration.GetSection(ShopOptions.Section),
     builder.Environment.ContentRootPath,
     itemTable,
+    bingo,
     out var shopFound,
     out var shopProblem);
 if (shop is null)
@@ -178,6 +207,12 @@ builder.Services.AddSingleton(provider =>
     else
     {
         log.LogInformation("The shop sells {Count} rows, from {Source}", shop.Count, shopFound);
+    }
+
+    if (shop.BingoRowsLeftOut > 0)
+    {
+        log.LogWarning("The shop leaves out {Count} rows that sell a bingo card: {Setting} names no file of the cards",
+            shop.BingoRowsLeftOut, $"{BingoOptions.Section}:{nameof(BingoOptions.CardsFile)}");
     }
 
     return shop;
@@ -224,6 +259,7 @@ builder.Services.AddSingleton<MatchHandlers>();
 builder.Services.AddSingleton<ChatHandlers>();
 builder.Services.AddSingleton<InventoryHandlers>();
 builder.Services.AddSingleton<ShopHandlers>();
+builder.Services.AddSingleton<BingoHandlers>();
 builder.Services.AddSingleton(Random.Shared);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<ClientClock>();

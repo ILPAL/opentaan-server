@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using Microsoft.Extensions.Options;
 using OpenTaan.GameServer.Accounts;
+using OpenTaan.GameServer.Bingo;
 using OpenTaan.GameServer.Channels;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Chat;
@@ -13,6 +14,7 @@ using OpenTaan.GameServer.Shop;
 using OpenTaan.GameServer.SoulMates;
 using OpenTaan.Protocol;
 using OpenTaan.Protocol.Accounts;
+using OpenTaan.Protocol.Bingo;
 using OpenTaan.Protocol.Channels;
 using OpenTaan.Protocol.Characters;
 using OpenTaan.Protocol.Chat;
@@ -83,6 +85,7 @@ public sealed partial class PacketDispatcher
         ChatHandlers chat,
         InventoryHandlers inventories,
         ShopHandlers shop,
+        BingoHandlers bingo,
         SoulMateSystem soulMates,
         MailSystem mail,
         PacketNames names,
@@ -98,6 +101,7 @@ public sealed partial class PacketDispatcher
         ArgumentNullException.ThrowIfNull(chat);
         ArgumentNullException.ThrowIfNull(inventories);
         ArgumentNullException.ThrowIfNull(shop);
+        ArgumentNullException.ThrowIfNull(bingo);
         ArgumentNullException.ThrowIfNull(soulMates);
         ArgumentNullException.ThrowIfNull(mail);
         ArgumentNullException.ThrowIfNull(options);
@@ -134,6 +138,9 @@ public sealed partial class PacketDispatcher
             [PqDropInventoryItem.RegistryId] = Route.To<PqDropInventoryItem>(PqDropInventoryItem.TryRead, inventories.DropAsync),
             [PqUseInventoryItem.RegistryId] = Route.To<PqUseInventoryItem>(PqUseInventoryItem.TryRead, inventories.UseAsync),
             [PqShopBuyItem.RegistryId] = Route.To<PqShopBuyItem>(PqShopBuyItem.TryRead, shop.BuyAsync),
+            [PqDeleteBingoCard.RegistryId] = Route.To<PqDeleteBingoCard>(PqDeleteBingoCard.TryRead, bingo.DeleteAsync),
+            [PqFillBingoCell.RegistryId] = Route.To<PqFillBingoCell>(PqFillBingoCell.TryRead, bingo.FillAsync),
+            [PqRewardBingoCard.RegistryId] = Route.To<PqRewardBingoCard>(PqRewardBingoCard.TryRead, bingo.ClaimAsync),
             [PcChatMsg.RegistryId] = Route.To<PcChatMsg>(PcChatMsg.TryRead, chat.GeneralAsync),
             [PcUploadWebImage.RegistryId] = Route.To<PcUploadWebImage>(PcUploadWebImage.TryRead, lobby.UploadPortraitAsync),
             [PqLobbyViewRoomSimpleInfo.RegistryId] = Route.To<PqLobbyViewRoomSimpleInfo>(PqLobbyViewRoomSimpleInfo.TryRead, rooms.RoomInfoAsync),

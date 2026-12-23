@@ -1,3 +1,4 @@
+using OpenTaan.GameServer.Bingo;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.DataSub;
 using OpenTaan.GameServer.Inventories;
@@ -5,6 +6,7 @@ using OpenTaan.GameServer.Rooms;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.Protocol;
 using OpenTaan.Protocol.Accounts;
+using OpenTaan.Protocol.Bingo;
 using OpenTaan.Protocol.Characters;
 using OpenTaan.Protocol.Items;
 using OpenTaan.Protocol.Shop;
@@ -35,15 +37,25 @@ namespace OpenTaan.GameServer.Shop;
 /// the bingo inventory, as the client's bingo cards look for it there, whatever inventory
 /// the client names for it. Which items are bingo materials comes from <see cref="ItemTable"/>.
 /// </para>
+/// <para>
+/// A row may sell a bingo card. The client shows a card's reward before the player asks for
+/// it, so the reward is drawn here, as the card is bought, and the card is sent with it.
+/// </para>
+/// <para>
+/// The client refuses a row to a character below its lowest level before it asks, and has no
+/// message for a server that does, so the answer is the error it does not explain.
+/// </para>
 /// </remarks>
 public sealed partial class ShopHandlers(
     ShopCatalog catalog,
     ItemTable itemTable,
+    BingoCatalog cards,
     IShopStore store,
     ICharacterStore characters,
     RoomDirectory rooms,
     ClientClock clock,
     TimeProvider time,
+    Random random,
     ILogger<ShopHandlers> logger)
 {
     /// <summary>Sells the character in the request's slot the row it names, if it can be sold.</summary>
@@ -90,7 +102,10 @@ public sealed partial class ShopHandlers(
             return BuyStatus.Failed;
         }
 
-        var purchase = await store.BuyAsync(request.CharacterId, row, grants, now, cancellationToken).ConfigureAwait(false);
+        // The shop sells only cards that are in the catalog.
+        var card = row.BingoCardId is { } cardId ? cards.Find(cardId) : null;
+        var cardReward = card is null ? null : BingoRules.Draw(card.Rewards, random);
+        var purchase = await store.BuyAsync(request.CharacterId, row, grants, cardReward, now, cancellationToken).ConfigureAwait(false);
         switch (purchase.Outcome)
         {
             case PurchaseOutcome.Bought:
@@ -100,6 +115,11 @@ public sealed partial class ShopHandlers(
                 return row.Currency == ShopCurrency.Cash ? BuyStatus.NotEnoughCash : BuyStatus.NotEnoughGold;
             case PurchaseOutcome.InventoryFull:
                 return BuyStatus.InventoryFull;
+            case PurchaseOutcome.BingoCardsFull:
+                return BuyStatus.BingoLimit;
+            case PurchaseOutcome.LevelTooLow:
+                LogLevelTooLow(logger, session.Id, request.CharacterId, row.ShopItemId, row.MinimumLevel);
+                return BuyStatus.Failed;
             default:
                 return BuyStatus.Failed;
         }
@@ -115,6 +135,11 @@ public sealed partial class ShopHandlers(
         foreach (var update in ClientInventory.UpdatesOf(slot, purchase.Items, purchase.Changed, clock))
         {
             session.Send(update);
+        }
+
+        if (purchase.Card is { } bought && card is not null)
+        {
+            session.Send(new PcAddBingoCard(slot, ClientBingo.CardOf(bought), ClientBingo.DetailOf(bought, card)));
         }
 
         if (purchase.Changed.Contains(InventoryKind.Equipment)
@@ -183,6 +208,10 @@ public sealed partial class ShopHandlers(
     [LoggerMessage(Level = LogLevel.Warning,
         Message = "Connection {ConnectionId} asked for shop row {ShopItemId} to go to an inventory not of the character in slot {Slot}; refused")]
     private static partial void LogNotItsInventory(ILogger logger, long connectionId, uint shopItemId, byte slot);
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "Connection {ConnectionId} asked to buy shop row {ShopItemId} for character {CharacterId}, which is below its lowest level, {MinimumLevel}; refused")]
+    private static partial void LogLevelTooLow(ILogger logger, long connectionId, uint characterId, uint shopItemId, ushort? minimumLevel);
 
     [LoggerMessage(Level = LogLevel.Information,
         Message = "Connection {ConnectionId}: character {CharacterId} bought shop row {ShopItemId} for {Price} {Currency}")]

@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using OpenTaan.GameServer;
 using OpenTaan.GameServer.Accounts;
+using OpenTaan.GameServer.Bingo;
 using OpenTaan.GameServer.Channels;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Chat;
@@ -20,6 +21,7 @@ using OpenTaan.GameServer.Rooms;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.GameServer.Shop;
 using OpenTaan.GameServer.SoulMates;
+using OpenTaan.Protocol.Bingo;
 using OpenTaan.Transport;
 
 namespace OpenTaan.Tests.GameServer;
@@ -148,18 +150,6 @@ internal static class SessionHarness
         new ItemDropRow(0x0A03, MinQuality: 60, MaxQuality: 100, WeightAtMin: 1, WeightAtMax: 9),
     ]);
 
-    /// <summary>A shop of invented rows, in place of the client's, which the tests never read.</summary>
-    public static ShopCatalog TestShop { get; } = new(
-    [
-        new ShopRow(7001, ShopCurrency.Gold, 1_500, [new ShopRowItem(520_001, 1, Days: 7)]),
-        new ShopRow(7002, ShopCurrency.Gold, 300, [new ShopRowItem(530_001, 5)]),
-        new ShopRow(7003, ShopCurrency.Cash, 900, [new ShopRowItem(520_002, 1, Days: 30)]),
-        new ShopRow(7004, ShopCurrency.LeagueMoney, 200, [new ShopRowItem(520_003, 1)]),
-        new ShopRow(7005, ShopCurrency.Gold, 2_000, [new ShopRowItem(520_004, 1, Days: 7), new ShopRowItem(530_002, 2)]),
-        new ShopRow(7006, ShopCurrency.Cash, 80, [new ShopRowItem(520_005, 1, Days: 7), new ShopRowItem(BingoMaterialId, 3)]),
-        new ShopRow(7007, ShopCurrency.Gold, 400, [new ShopRowItem(BingoMaterialId, 20)]),
-    ]);
-
     /// <summary>The id of an invented bingo material, in <see cref="TestItems"/>, which <see cref="TestShop"/>'s rows 7006 and 7007 give.</summary>
     public const uint BingoMaterialId = 500_001;
 
@@ -173,6 +163,49 @@ internal static class SessionHarness
         new ItemDefinition(BingoMaterialId, ItemType.BingoMaterial),
         new ItemDefinition(510_001, (ItemType)12),
     ]);
+
+    /// <summary>The id of an invented bingo card in <see cref="TestBingo"/>, which <see cref="TestShop"/>'s row 7010 sells.</summary>
+    public const uint BingoCardId = 81;
+
+    /// <summary>
+    /// Invented bingo cards, in place of the client's, which the tests never read. Card 81 is
+    /// three cells wide: a free cell in the middle, a ring in the last and gems in the rest.
+    /// It gives a gem three times in four, and gold otherwise.
+    /// </summary>
+    public static BingoCatalog TestBingo { get; } = new(
+    [
+        new BingoCardDefinition(
+            BingoCardId,
+            GridSize: 3,
+            RequiredLines: 2,
+            [.. Enumerable.Range(0, 9).Select(position => position switch
+            {
+                4 => new BingoCellDefinition(4, BingoCellKind.Free, 0, 0, 0),
+                8 => new BingoCellDefinition(8, BingoCellKind.Ring, 19, 510_001, 1),
+                _ => new BingoCellDefinition((byte)position, BingoCellKind.Material, (uint)(11 + position), BingoMaterialId, 2),
+            })],
+            [
+                new BingoRewardDefinition(BingoRewardKind.Item, BingoMaterialId, Weight: 3, Quantity: 5, 0, 0, 0),
+                new BingoRewardDefinition(BingoRewardKind.Gold, 9_000, Weight: 1, Quantity: 0, 0, 0, 0),
+            ]),
+    ],
+    TestItems);
+
+    /// <summary>A shop of invented rows, in place of the client's, which the tests never read.</summary>
+    public static ShopCatalog TestShop { get; } = new(
+    [
+        new ShopRow(7001, ShopCurrency.Gold, 1_500, [new ShopRowItem(520_001, 1, Days: 7)]),
+        new ShopRow(7002, ShopCurrency.Gold, 300, [new ShopRowItem(530_001, 5)]),
+        new ShopRow(7003, ShopCurrency.Cash, 900, [new ShopRowItem(520_002, 1, Days: 30)]),
+        new ShopRow(7004, ShopCurrency.LeagueMoney, 200, [new ShopRowItem(520_003, 1)]),
+        new ShopRow(7005, ShopCurrency.Gold, 2_000, [new ShopRowItem(520_004, 1, Days: 7), new ShopRowItem(530_002, 2)]),
+        new ShopRow(7006, ShopCurrency.Cash, 80, [new ShopRowItem(520_005, 1, Days: 7), new ShopRowItem(BingoMaterialId, 3)]),
+        new ShopRow(7007, ShopCurrency.Gold, 400, [new ShopRowItem(BingoMaterialId, 20)]),
+        new ShopRow(7008, ShopCurrency.Gold, 150, [new ShopRowItem(520_006, 1)], MinimumLevel: 2),
+        new ShopRow(7010, ShopCurrency.Gold, 100, [], BingoCardId),
+    ],
+    TestItems,
+    TestBingo);
 
     /// <summary>What sessions share, with stores and settings a test may choose.</summary>
     public static SessionServices Services(
@@ -198,7 +231,8 @@ internal static class SessionHarness
         ISoulMateStore? soulMateStore = null,
         Func<IPAddress>? detectAddress = null,
         ShopCatalog? shop = null,
-        ItemTable? items = null)
+        ItemTable? items = null,
+        BingoCatalog? bingo = null)
     {
         store ??= new InMemoryAccountStore();
         var memoryCharacters = characterStore as InMemoryCharacterStore
@@ -216,6 +250,7 @@ internal static class SessionHarness
             time ?? TimeProvider.System, NullLogger<MailSystem>.Instance);
         var clock = new ClientClock(time ?? TimeProvider.System);
         var inventoryStore = characterStore as IInventoryStore ?? memoryCharacters;
+        bingo ??= TestBingo;
         var accounts = new AccountHandlers(
             store,
             characterStore,
@@ -253,6 +288,15 @@ internal static class SessionHarness
             friends,
             soulMates,
             NullLogger<RoomDirectory>.Instance);
+        var bingoCards = new BingoHandlers(
+            bingo,
+            characterStore as IBingoStore ?? memoryCharacters,
+            characterStore,
+            items ?? TestItems,
+            rooms,
+            clock,
+            time ?? TimeProvider.System,
+            NullLogger<BingoHandlers>.Instance);
 
         var names = new PacketNames();
         var chat = new ChatHandlers(rooms, friends);
@@ -275,6 +319,7 @@ internal static class SessionHarness
                 messenger,
                 soulMates,
                 mail,
+                bingoCards,
                 Options.Create(portraitOptions ?? new PortraitOptions()),
                 NullLogger<LobbyHandlers>.Instance),
             new RoomHandlers(rooms, channels, characterStore, friendActions, roomSettings, NullLogger<RoomHandlers>.Instance),
@@ -282,8 +327,9 @@ internal static class SessionHarness
             chat,
             new InventoryHandlers(inventoryStore, characterStore, items ?? TestItems, rooms, clock, time ?? TimeProvider.System,
                 NullLogger<InventoryHandlers>.Instance),
-            new ShopHandlers(shop ?? TestShop, items ?? TestItems, characterStore as IShopStore ?? memoryCharacters, characterStore, rooms, clock,
-                time ?? TimeProvider.System, NullLogger<ShopHandlers>.Instance),
+            new ShopHandlers(shop ?? TestShop, items ?? TestItems, bingo, characterStore as IShopStore ?? memoryCharacters, characterStore, rooms, clock,
+                time ?? TimeProvider.System, random ?? Random.Shared, NullLogger<ShopHandlers>.Instance),
+            bingoCards,
             soulMates,
             mail,
             names,

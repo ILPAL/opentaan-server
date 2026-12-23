@@ -93,6 +93,20 @@ public static class ClientDataCommand
                 return null;
             },
             (ReadOnlySpan<byte> json) => ItemDefTableJson.TryRead(json, out _)),
+        new TableForms<BingoCardTable>(
+            BingoCardTable.Name,
+            nameof(BingoCardTable),
+            BingoCardTable.TryRead,
+            table => table.ToRecords(),
+            BingoCardTableXml.TryRead,
+            BingoCardTableXml.Write,
+            (BingoCardTable table, out byte[] json) =>
+            {
+                var problem = table.TryGetDefinitions(out var cards);
+                json = problem is null ? BingoCardTableJson.Write(cards) : [];
+                return problem;
+            },
+            (ReadOnlySpan<byte> json) => BingoCardTableJson.TryRead(json, out _)),
     ];
 
     private delegate string? RecordsReader<T>(ReadOnlySpan<byte> records, out T table);

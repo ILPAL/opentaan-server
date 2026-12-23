@@ -1,5 +1,6 @@
 using System.Text;
 using Microsoft.Extensions.Configuration;
+using OpenTaan.GameServer.Bingo;
 using OpenTaan.GameServer.DataSub;
 using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Shop;
@@ -33,7 +34,7 @@ public sealed class ShopCatalogTests : IDisposable
         var data = _root.CreateSubdirectory("client-data");
         File.WriteAllText(Path.Combine(data.FullName, "shop.json"), ValidFile);
 
-        var shop = ShopCatalog.LoadConfigured(ShopWith("client-data/shop.json"), contentRoot.FullName, Items, out var found, out var problem);
+        var shop = ShopCatalog.LoadConfigured(ShopWith("client-data/shop.json"), contentRoot.FullName, Items, BingoCatalog.None, out var found, out var problem);
 
         Assert.Null(problem);
         Assert.Equal(Path.Combine(data.FullName, "shop.json"), found);
@@ -51,7 +52,7 @@ public sealed class ShopCatalogTests : IDisposable
     [InlineData("")]
     public void NoFileNamedClosesTheShop(string? file)
     {
-        var shop = ShopCatalog.LoadConfigured(ShopWith(file), _root.FullName, ItemTable.None, out var found, out var problem);
+        var shop = ShopCatalog.LoadConfigured(ShopWith(file), _root.FullName, ItemTable.None, BingoCatalog.None, out var found, out var problem);
 
         Assert.Same(ShopCatalog.Closed, shop);
         Assert.Equal((0, null, null), (shop!.Count, found, problem));
@@ -61,7 +62,7 @@ public sealed class ShopCatalogTests : IDisposable
     [Fact]
     public void AFileNotThereIsRefusedNamingTheSettingAndWhereItWasLookedFor()
     {
-        Assert.Null(ShopCatalog.LoadConfigured(ShopWith("missing.json"), _root.FullName, Items, out _, out var problem));
+        Assert.Null(ShopCatalog.LoadConfigured(ShopWith("missing.json"), _root.FullName, Items, BingoCatalog.None, out _, out var problem));
         Assert.Contains("Shop:CatalogFile", problem, StringComparison.Ordinal);
         Assert.Contains("missing.json", problem, StringComparison.Ordinal);
         Assert.Contains(_root.FullName, problem, StringComparison.Ordinal);
@@ -92,7 +93,7 @@ public sealed class ShopCatalogTests : IDisposable
         var path = Path.Combine(_root.FullName, "shop.json");
         File.WriteAllText(path, contents);
 
-        Assert.Null(ShopCatalog.LoadConfigured(ShopWith("shop.json"), _root.FullName, Items, out _, out var problem));
+        Assert.Null(ShopCatalog.LoadConfigured(ShopWith("shop.json"), _root.FullName, Items, BingoCatalog.None, out _, out var problem));
         Assert.Contains(path, problem, StringComparison.Ordinal);
     }
 
@@ -116,7 +117,7 @@ public sealed class ShopCatalogTests : IDisposable
 
         foreach (var file in new[] { "own", "xml", "json" })
         {
-            var shop = ShopCatalog.LoadConfigured(ShopWith(file), _root.FullName, Items, out _, out var problem);
+            var shop = ShopCatalog.LoadConfigured(ShopWith(file), _root.FullName, Items, BingoCatalog.None, out _, out var problem);
 
             Assert.Null(problem);
             Assert.Equal(2, shop!.Count);
@@ -132,7 +133,7 @@ public sealed class ShopCatalogTests : IDisposable
         File.WriteAllText(Path.Combine(_root.FullName, "shop.json"), ValidFile);
         var items = new ItemTable([new ItemDefinition(530_001, ItemType.BingoMaterial), new ItemDefinition(520_001, ItemType.Rename)]);
 
-        var shop = ShopCatalog.LoadConfigured(ShopWith("shop.json"), _root.FullName, items, out _, out var problem);
+        var shop = ShopCatalog.LoadConfigured(ShopWith("shop.json"), _root.FullName, items, BingoCatalog.None, out _, out var problem);
 
         Assert.Null(problem);
         Assert.Equal(3, shop!.Count);
@@ -144,7 +145,7 @@ public sealed class ShopCatalogTests : IDisposable
     {
         File.WriteAllText(Path.Combine(_root.FullName, "shop.json"), ValidFile);
 
-        Assert.Null(ShopCatalog.LoadConfigured(ShopWith("shop.json"), _root.FullName, ItemTable.None, out _, out var problem));
+        Assert.Null(ShopCatalog.LoadConfigured(ShopWith("shop.json"), _root.FullName, ItemTable.None, BingoCatalog.None, out _, out var problem));
         Assert.Equal(
             "Shop:CatalogFile needs Items:DefinitionsFile too: without the client's items the server cannot tell which items the shop's rows give are bingo materials, which go in the bingo inventory",
             problem);
@@ -156,7 +157,7 @@ public sealed class ShopCatalogTests : IDisposable
         var items = new ItemTable([new ItemDefinition(530_001, ItemType.BingoMaterial)]);
         ShopRow[] rows = [new ShopRow(7, ShopCurrency.Gold, 1, [new ShopRowItem(520_001, 1), new ShopRowItem(530_001, 3, Days: 7)])];
 
-        var problem = Assert.Throws<ArgumentException>(() => new ShopCatalog(rows, items));
+        var problem = Assert.Throws<ArgumentException>(() => new ShopCatalog(rows, items, BingoCatalog.None));
 
         Assert.StartsWith(
             "Row 7 cannot be sold: it gives a bingo material that expires, and the client never looks for expired items in the bingo inventory.",
@@ -171,7 +172,7 @@ public sealed class ShopCatalogTests : IDisposable
         var items = new ItemTable([new ItemDefinition(530_001, ItemType.BingoMaterial)]);
         ShopRow[] rows = [new ShopRow(7, ShopCurrency.Gold, 1, [new ShopRowItem(530_001, Quantity: 0)])];
 
-        Assert.Throws<ArgumentException>(() => new ShopCatalog(rows, items));
+        Assert.Throws<ArgumentException>(() => new ShopCatalog(rows, items, BingoCatalog.None));
     }
 
     [Fact]
@@ -181,8 +182,39 @@ public sealed class ShopCatalogTests : IDisposable
         var path = Path.Combine(_root.FullName, "shop");
         File.WriteAllBytes(path, OriginalFile.Write(drops, default));
 
-        Assert.Null(ShopCatalog.LoadConfigured(ShopWith("shop"), _root.FullName, Items, out _, out var problem));
+        Assert.Null(ShopCatalog.LoadConfigured(ShopWith("shop"), _root.FullName, Items, BingoCatalog.None, out _, out var problem));
         Assert.Equal($"The shop's rows in {path} cannot be used: it holds the client's item drop table, not the client's shop table", problem);
+    }
+
+    [Fact]
+    public void ARowThatSellsABingoCardIsSoldWhenThereAreCardsAndLeftOutAndCountedWhenThereAreNone()
+    {
+        ShopRow[] rows =
+        [
+            new ShopRow(7, ShopCurrency.Gold, 1, [], SessionHarness.BingoCardId),
+            new ShopRow(8, ShopCurrency.Gold, 1, [new ShopRowItem(520_001, 1)], SessionHarness.BingoCardId, MinimumLevel: 51),
+            new ShopRow(9, ShopCurrency.Gold, 1, [new ShopRowItem(520_001, 1)]),
+        ];
+
+        var withCards = new ShopCatalog(rows, Items, SessionHarness.TestBingo);
+        var without = new ShopCatalog(rows, Items, BingoCatalog.None);
+
+        Assert.Equal((3, 0), (withCards.Count, withCards.BingoRowsLeftOut));
+        Assert.Equal(rows[1], withCards.Find(8));
+        Assert.Equal((1, 2), (without.Count, without.BingoRowsLeftOut));
+        Assert.Null(without.Find(7));
+        Assert.NotNull(without.Find(9));
+    }
+
+    [Theory]
+    [InlineData(82u, "Row 7 cannot be sold: it sells bingo card 82, which is not among the bingo cards.")]
+    [InlineData(0u, "Row 7 cannot be sold: the client names no bingo card 0.")]
+    public void ARowThatSellsABingoCardThereIsNotIsRefused(uint cardId, string expected)
+    {
+        var refusal = Assert.Throws<ArgumentException>(
+            () => new ShopCatalog([new ShopRow(7, ShopCurrency.Gold, 1, [], cardId)], Items, SessionHarness.TestBingo));
+
+        Assert.StartsWith(expected, refusal.Message, StringComparison.Ordinal);
     }
 
     public void Dispose() => _root.Delete(recursive: true);

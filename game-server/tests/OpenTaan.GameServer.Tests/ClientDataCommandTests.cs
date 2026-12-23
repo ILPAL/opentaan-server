@@ -14,7 +14,7 @@ public sealed class ClientDataCommandTests : IDisposable
 
     private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("client-data-command-");
 
-    public static TheoryData<int> EachTable => [0, 1, 2];
+    public static TheoryData<int> EachTable => [0, 1, 2, 3];
 
     [Theory]
     [InlineData(true, "identify")]
@@ -43,6 +43,7 @@ public sealed class ClientDataCommandTests : IDisposable
         Write("data/i", "notes"u8.ToArray());
         Write("data/j", OriginalFile.Write(Shop().ToRecords()[..^1], Wrapping));
         _root.CreateSubdirectory("data/k");
+        Write("data/l", OriginalFile.Write(Cards().ToRecords(), Wrapping));
 
         var (code, output, error) = Run("identify", "data");
 
@@ -58,6 +59,7 @@ public sealed class ClientDataCommandTests : IDisposable
             $"{Path.Combine(data.FullName, "h")}: JSON of no table this server reads",
             $"{Path.Combine(data.FullName, "i")}: it is not the client's own file, nor XML, nor JSON",
             $"{Path.Combine(data.FullName, "j")}: the client's own file, refused: its records cannot be read as the client's shop table: ",
+            $"{Path.Combine(data.FullName, "l")}: the client's own file of the client's bingo card table",
         ];
         var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal((ClientDataCommand.Done, string.Empty, expected.Length), (code, error, lines.Length));
@@ -207,6 +209,9 @@ public sealed class ClientDataCommandTests : IDisposable
         ],
         [new KeyedPlace<StockInst>(7001, new ObjectPlace<StockInst>(1, null))]);
 
+    private static BingoCardTable Cards() => new(
+        [new BingoCardDef(7, 0, 7, "Ring", 1, 3, 1, "ring", 0, [], [new BingoCellDef(1, 0, 0, 5, 530_001, 1)], [new BingoRewardDef(2, 1, 540_001, 1, 1, 0, 0, 0, 0, 0x5451FFFF)])]);
+
     private static ItemDefTable Items() => new([new ItemEntry(590_001, 0, Item(590_001, null))]);
 
     private static ItemDef Item(uint id, TreePlace? tree) => new(
@@ -237,6 +242,9 @@ public sealed class ClientDataCommandTests : IDisposable
             case 1:
                 Assert.Null(Shop().TryGetListedRows(out var rows));
                 return ("the client's shop table", Shop().ToRecords(), ShopTableJson.Write(rows));
+            case 2:
+                Assert.Null(Cards().TryGetDefinitions(out var cards));
+                return ("the client's bingo card table", Cards().ToRecords(), BingoCardTableJson.Write(cards));
             default:
                 return ("the client's item table", Items().ToRecords(), ItemDefTableJson.Write(Items().ToDefinitions()));
         }

@@ -14,7 +14,7 @@ public sealed class ShopTableTests
     private const uint StockClass = 0x0DF50313;
     private const uint RowClass = 0x11C503A2;
 
-    private const string StockFields = """field18="0" field1C="" field20="" field24="" field28="0" field2A="0" """;
+    private const string StockFields = """field18="0" field1C="" field20="" field24="" minimumLevel="0" field2A="0" """;
     private const string RowFields = """firstItemId="1" firstQuantity="1" firstDays="0" secondItemId="0" secondQuantity="0" secondDays="0" bingoCardId="0" field24="0" currency="0" price="1" field30="0" field34="" field38="1" """;
 
     private static readonly EnvelopeWrapping Wrapping = new(Compressed: true, ScrambleKey: 0x0BADF00D);
@@ -44,7 +44,7 @@ public sealed class ShopTableTests
         var stockEntry = Assert.Single(table.Stocks);
         var stock = stockEntry.Place.Written!;
         Assert.Equal((101u, (ushort)0), (stockEntry.Key, stockEntry.Place.ObjectKey));
-        Assert.Equal((101u, (ushort)10, "Rose", "rose_icon", "A rose", (ushort)1, (byte)0), (stock.Id, stock.Field18, stock.Field1C, stock.Field20, stock.Field24, stock.Field28, stock.Field2A));
+        Assert.Equal((101u, (ushort)10, "Rose", "rose_icon", "A rose", (ushort)1, (byte)0), (stock.Id, stock.Field18, stock.Field1C, stock.Field20, stock.Field24, stock.MinimumLevel, stock.Field2A));
         var listed = Assert.Single(stock.Rows);
         Assert.Equal(
             new StockInst(125, new ObjectPlace<StockDef>(0, null), 520_001, 1, 7, 0, 0, 0, BingoCardId: 0, Field24: 2400, Currency: 0, Price: 4000, Field30: 0, Field34: "TAAN01", Field38: 1),
@@ -224,6 +224,13 @@ public sealed class ShopTableTests
                   ]
                 },
                 {
+                  "shopItemId": 11,
+                  "currency": "Gold",
+                  "price": 100,
+                  "items": [],
+                  "bingoCardId": 7
+                },
+                {
                   "shopItemId": 13,
                   "currency": "Cash",
                   "price": 900,
@@ -249,6 +256,26 @@ public sealed class ShopTableTests
                       "quantity": 2
                     }
                   ]
+                },
+                {
+                  "shopItemId": 15,
+                  "currency": "Gold",
+                  "price": 300,
+                  "items": [
+                    {
+                      "itemId": 520006,
+                      "quantity": 1
+                    }
+                  ],
+                  "bingoCardId": 8
+                },
+                {
+                  "shopItemId": 16,
+                  "currency": "Gold",
+                  "price": 700,
+                  "items": [],
+                  "bingoCardId": 9,
+                  "minimumLevel": 51
                 }
               ]
             }
@@ -300,14 +327,14 @@ public sealed class ShopTableTests
             """<?xml version="1.0" encoding="utf-8"?>""",
             """<ShopTable compressed="true" scrambleKey="0x0BADF00D">""",
             """  <Stocks>""",
-            """    <Stock id="101" field18="10" field1C="Rose" field20="rose_icon" field24="A rose" field28="1" field2A="0">""",
+            """    <Stock id="101" field18="10" field1C="Rose" field20="rose_icon" field24="A rose" minimumLevel="1" field2A="0">""",
             """      <Row id="125" firstItemId="520001" firstQuantity="1" firstDays="7" secondItemId="0" secondQuantity="0" secondDays="0" bingoCardId="0" field24="2400" currency="0" price="4000" field30="0" field34="TAAN01" field38="1" />""",
             """    </Stock>""",
             """  </Stocks>""",
             """  <Rows>""",
             """    <RowRef id="125" />""",
             """    <Row id="1651" firstItemId="520002" firstQuantity="0" firstDays="30" secondItemId="530001" secondQuantity="5" secondDays="0" bingoCardId="0" field24="0" currency="1" price="900" field30="0" field34="" field38="0">""",
-            """      <Stock id="110" field18="10" field1C="Lily" field20="" field24="" field28="1" field2A="2" />""",
+            """      <Stock id="110" field18="10" field1C="Lily" field20="" field24="" minimumLevel="1" field2A="2" />""",
             """    </Row>""",
             """  </Rows>""",
             """</ShopTable>""",
@@ -341,14 +368,14 @@ public sealed class ShopTableTests
         const string Xml = $"""
             <ShopTable compressed="false" scrambleKey="0">
               <Stocks>
-                <Stock id="0x65" field18="10" field1C="Rose" field20="rose_icon" field24="A rose" field28="1" field2A="0">
+                <Stock id="0x65" field18="10" field1C="Rose" field20="rose_icon" field24="A rose" minimumLevel="1" field2A="0">
                   <Row id="125" firstItemId="0x7EF41" firstQuantity="1" firstDays="7" secondItemId="0" secondQuantity="0" secondDays="0" bingoCardId="0" field24="2400" currency="0" price="4000" field30="0" field34="TAAN01" field38="1" />
                 </Stock>
               </Stocks>
               <Rows>
                 <RowRef id="125" />
                 <Row id="1651" firstItemId="520002" firstQuantity="0" firstDays="30" secondItemId="530001" secondQuantity="5" secondDays="0" bingoCardId="0" field24="0" currency="1" price="900" field30="0" field34="" field38="0">
-                  <Stock id="110" field18="10" field1C="Lily" field20="" field24="" field28="1" field2A="2" />
+                  <Stock id="110" field18="10" field1C="Lily" field20="" field24="" minimumLevel="1" field2A="2" />
                 </Row>
               </Rows>
             </ShopTable>
@@ -379,7 +406,7 @@ public sealed class ShopTableTests
     [InlineData($"""<ShopTable compressed="true" scrambleKey="0"><Stocks /><Rows><Row id="7" {RowFields}><Stock key="3" id="5" {StockFields}/></Row></Rows></ShopTable>""", "Stock has key, which it does not take")]
     [InlineData($"""<ShopTable compressed="true" scrambleKey="0"><Stocks><Stock id="5" {StockFields}>a row</Stock></Stocks><Rows /></ShopTable>""", "Stock holds text, where it holds only elements")]
     [InlineData($"""<ShopTable compressed="true" scrambleKey="0"><Stocks><Stock id="5" {StockFields}><Row id="7" firstItemId="1" /></Stock></Stocks><Rows /></ShopTable>""", "Row has no firstQuantity")]
-    [InlineData($"""<ShopTable compressed="true" scrambleKey="0"><Stocks><Stock id="5" field18="65536" field1C="" field20="" field24="" field28="0" field2A="0" /></Stocks><Rows /></ShopTable>""", "field18 is 65536, which is no number its field holds")]
+    [InlineData($"""<ShopTable compressed="true" scrambleKey="0"><Stocks><Stock id="5" field18="65536" field1C="" field20="" field24="" minimumLevel="0" field2A="0" /></Stocks><Rows /></ShopTable>""", "field18 is 65536, which is no number its field holds")]
     [InlineData($"""<ShopTable compressed="true" scrambleKey="0"><Stocks><Stock id="5" {StockFields} price="1" /></Stocks><Rows /></ShopTable>""", "Stock has price, which it does not take")]
     [InlineData($"""<ShopTable compressed="true" scrambleKey="0"><Stocks><Stock id="5" objectKey="1" {StockFields}><Row id="7" {RowFields}/></Stock></Stocks><Rows /></ShopTable>""", "two objects have the key 1")]
     public void XmlThatIsNotTheTableIsRefusedSayingWhy(string xml, string expected)
@@ -496,7 +523,7 @@ public sealed class ShopTableTests
             Field1C: "line\r\nbreak\ttab & <\"quotes\"> Rừng",
             Field20: string.Empty,
             Field24: string.Empty,
-            Field28: ushort.MaxValue,
+            MinimumLevel: ushort.MaxValue,
             Field2A: byte.MaxValue,
             Rows:
             [
@@ -518,8 +545,8 @@ public sealed class ShopTableTests
 
     // A stock the shop lists, with a row of each kind: one it sells, one that sells a bingo
     // card, one that sells nothing, one with two items, the first a quantity of 0 that lasts
-    // some days, one paid in league money, and one that sells a bingo card with an item;
-    // then a row no stock lists.
+    // some days, one paid in league money, and one that sells a bingo card with an item; then
+    // a stock for a character of level 51 and up, with a bingo card, and a row no stock lists.
     private static ShopTable Listing() => new(
         [
             new KeyedPlace<StockDef>(1, new ObjectPlace<StockDef>(0, Stock(1,
@@ -529,6 +556,8 @@ public sealed class ShopTableTests
                 new ObjectPlace<StockInst>(4, Row(13, Before<StockDef>(0), first: (520_002, 0, 30), second: (530_001, 5, 0), currency: 1, price: 900)),
                 new ObjectPlace<StockInst>(5, Row(14, Before<StockDef>(0), first: (520_003, 2, 0), currency: 2, price: 50)),
                 new ObjectPlace<StockInst>(6, Row(15, Before<StockDef>(0), first: (520_006, 1, 0), bingoCardId: 8, price: 300))))),
+            new KeyedPlace<StockDef>(2, new ObjectPlace<StockDef>(8, Stock(2,
+                new ObjectPlace<StockInst>(9, Row(16, Before<StockDef>(8), bingoCardId: 9, price: 700))) with { MinimumLevel = 51 })),
         ],
         [
             new KeyedPlace<StockInst>(10, Before<StockInst>(1)),
@@ -536,7 +565,7 @@ public sealed class ShopTableTests
         ]);
 
     private static StockDef Stock(uint id, params ObjectPlace<StockInst>[] rows) =>
-        new(id, Field18: 10, Field1C: string.Empty, Field20: string.Empty, Field24: string.Empty, Field28: 1, Field2A: 0, rows);
+        new(id, Field18: 10, Field1C: string.Empty, Field20: string.Empty, Field24: string.Empty, MinimumLevel: 1, Field2A: 0, rows);
 
     private static StockInst Row(
         uint id,

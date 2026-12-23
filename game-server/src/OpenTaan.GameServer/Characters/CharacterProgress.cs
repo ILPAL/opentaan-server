@@ -3,7 +3,7 @@ using OpenTaan.Protocol.Characters;
 
 namespace OpenTaan.GameServer.Characters;
 
-/// <summary>What a match and a result card change about a character: its level and experience, its gold, and its record.</summary>
+/// <summary>What a match, a result card and a bingo card change about a character: its level and experience, its gold, and its record.</summary>
 /// <param name="Level">The level, the one <paramref name="Experience"/> reaches; see <see cref="LevelTable"/>.</param>
 /// <param name="Experience">The experience, a running total.</param>
 /// <param name="Gold">The gold.</param>
@@ -63,11 +63,14 @@ public readonly record struct CharacterProgress(
         return this with { Level = LevelTable.LevelOf(total), Experience = total };
     }
 
+    /// <summary>The progress with <paramref name="gold"/> more gold, which stops at the most the client can be sent.</summary>
+    public CharacterProgress WithGold(uint gold) => this with { Gold = Added(Gold, gold) };
+
     /// <summary>The progress after a result card, with the same wins, losses and medals.</summary>
     public CharacterProgress AfterCard(CardRewardKind kind, uint amount) => kind switch
     {
         CardRewardKind.Experience => WithExperience(amount),
-        CardRewardKind.Gold => this with { Gold = Added(Gold, amount) },
+        CardRewardKind.Gold => WithGold(amount),
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Not a result-card reward."),
     };
 
