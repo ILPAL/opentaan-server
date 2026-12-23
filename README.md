@@ -145,6 +145,7 @@ checked, with what those checks caught, is in
 | Game server: scoreboard stats, team payouts based on play, and medals | Done |
 | Game server: inventories, the shop, and moving, wearing, throwing away and using items | Done |
 | Game server: bingo cards bought, filled and claimed for their reward | Done |
+| Game server: abilities drawn for each ring and kept with it | Done |
 | Game server: the client's tables read from its own files, their XML or JSON, with commands that identify and convert them | Done |
 | Game server: gifts, and the part an item is worn as checked on the server | Planned |
 | Admin server: account lookup, contract-first API, permission model | Done |
