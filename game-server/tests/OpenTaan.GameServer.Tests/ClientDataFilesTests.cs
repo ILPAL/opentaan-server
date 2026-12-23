@@ -1,4 +1,6 @@
+using OpenTaan.GameServer.Bingo;
 using OpenTaan.GameServer.DataSub;
+using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.Protocol.Data;
 
@@ -123,6 +125,38 @@ public sealed class ClientDataFilesTests : IDisposable
     }
 
     [Fact]
+    public void TheBingoCardTableIsFoundByItsContentAndConvertsToXmlAndBackByteForByte()
+    {
+        var (_, records, wrapping, table) = Assert.Single(OwnFilesOf<BingoCardTable>(BingoCardTable.TryRead));
+
+        Assert.Equal(records, table.ToRecords());
+
+        var xml = BingoCardTableXml.Write(table, wrapping);
+        Assert.DoesNotContain("objectKey=", System.Text.Encoding.UTF8.GetString(xml), StringComparison.Ordinal);
+        Assert.Null(BingoCardTableXml.TryRead(xml, out var fromXml, out var wrappingFromXml));
+        Assert.Equal(records, fromXml.ToRecords());
+        Assert.Equal(wrapping, wrappingFromXml);
+    }
+
+    [Fact]
+    public void TheBingoCardTableGivesTheSameCardsInEveryFormatAndEveryOneCanBePlayed()
+    {
+        var (path, _, wrapping, table) = Assert.Single(OwnFilesOf<BingoCardTable>(BingoCardTable.TryRead));
+        var (_, _, _, items) = Assert.Single(OwnFilesOf<ItemDefTable>(ItemDefTable.TryRead));
+        Assert.Null(table.TryGetDefinitions(out var cards));
+        Assert.NotEmpty(cards);
+        byte[][] files = [File.ReadAllBytes(path), BingoCardTableXml.Write(table, wrapping), BingoCardTableJson.Write(cards)];
+
+        foreach (var file in files)
+        {
+            Assert.Null(BingoCardTable.TryReadDefinitions(file, out var read));
+            Assert.Equal(BingoCardTableJson.Write(cards), BingoCardTableJson.Write(read));
+        }
+
+        Assert.Equal(cards.Count, new BingoCatalog(cards, new ItemTable(items.ToDefinitions())).Count);
+    }
+
+    [Fact]
     public void TheIdentifyCommandNamesEachTableTheServerReadsInExactlyOneOfTheClientsFiles()
     {
         var folder = Environment.GetEnvironmentVariable(FolderVariable);
@@ -133,7 +167,7 @@ public sealed class ClientDataFilesTests : IDisposable
 
         Assert.Equal(ClientDataCommand.Done, code);
         var lines = output.ToString().Split(Environment.NewLine);
-        foreach (var table in new[] { "the client's item drop table", "the client's shop table", "the client's item table" })
+        foreach (var table in new[] { "the client's item drop table", "the client's shop table", "the client's item table", "the client's bingo card table" })
         {
             Assert.Single(lines, line => line.EndsWith($": the client's own file of {table}", StringComparison.Ordinal));
         }

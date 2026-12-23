@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using Microsoft.Extensions.Options;
 using OpenTaan.GameServer;
 using OpenTaan.GameServer.Accounts;
+using OpenTaan.GameServer.Bingo;
 using OpenTaan.GameServer.Channels;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Chat;
@@ -154,6 +155,33 @@ builder.Services.AddSingleton(provider =>
     }
 
     return itemTable;
+});
+
+var bingo = BingoCatalog.LoadConfigured(
+    builder.Configuration.GetSection(BingoOptions.Section),
+    builder.Environment.ContentRootPath,
+    itemTable,
+    out var bingoFound,
+    out var bingoProblem);
+if (bingo is null)
+{
+    Console.Error.WriteLine(bingoProblem);
+    return 1;
+}
+
+builder.Services.AddSingleton(provider =>
+{
+    var log = provider.GetRequiredService<ILogger<BingoCatalog>>();
+    if (bingoFound is null)
+    {
+        log.LogInformation("There are no bingo cards: {Setting} names no file of them", $"{BingoOptions.Section}:{nameof(BingoOptions.CardsFile)}");
+    }
+    else
+    {
+        log.LogInformation("The bingo cards are {Count}, from {Source}", bingo.Count, bingoFound);
+    }
+
+    return bingo;
 });
 
 var shop = ShopCatalog.LoadConfigured(
