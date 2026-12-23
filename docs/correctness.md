@@ -193,9 +193,10 @@ with real tokens:
   The claim was narrowed to what is true for every service.
 - **A vulnerable web server.** The first run of the image scan found three
   CRITICAL advisories in the Tomcat that Spring Boot 4.1.1 embeds, all fixed in a
-  newer patch release that Spring Boot did not ship yet. The admin server now
-  overrides the Tomcat version, with a comment saying when to remove the
-  override.
+  newer patch release that Spring Boot did not ship yet. The admin server
+  overrode the Tomcat version until it did. The override outlived its reason: it
+  later held Tomcat below the fix for a fourth advisory, which the same scan
+  found, and it is gone.
 - **A test runner that fails on nothing.** The .NET 10 test runner counts a
   test project with no tests as a failure, so the transport's test project
   waited for the transport instead of existing empty.
