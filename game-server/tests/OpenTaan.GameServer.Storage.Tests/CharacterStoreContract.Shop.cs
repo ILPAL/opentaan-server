@@ -42,6 +42,37 @@ public abstract partial class CharacterStoreContract
     }
 
     [Theory]
+    [InlineData(ShopCurrency.Gold, 1_000u, StartingGold - 500 + 1_000)]
+    [InlineData(ShopCurrency.Cash, 1_000u, StartingGold + 1_000)]
+    [InlineData(ShopCurrency.Cash, uint.MaxValue, uint.MaxValue)]
+    public async Task APurchaseGivesTheRowsGoldToItsBuyerUpToTheMostACharacterCanHold(ShopCurrency currency, uint given, uint expected)
+    {
+        var store = await NewStoreAsync();
+        var (kimi, rong) = await TwoBuyersAsync(store);
+        var row = Row(7004, currency, 500, new ShopRowItem(520_001, 1)) with { GivenGold = given };
+
+        var bought = await ((IShopStore)store).BuyAsync(kimi, row, Grants(row), null, BoughtAt, Cancel);
+
+        Assert.Equal((PurchaseOutcome.Bought, BalanceOf(currency) - 500, expected), (bought.Outcome, bought.Balance, bought.GoldAfterGift));
+        var reopened = await ReopenAsync(store);
+        Assert.Equal(expected, (await BalancesAsync(reopened, kimi))[0]);
+        Assert.Equal(Starting(), await BalancesAsync(reopened, rong));
+    }
+
+    [Fact]
+    public async Task ARefusedPurchaseGivesNoGold()
+    {
+        var store = await NewStoreAsync();
+        var (kimi, _) = await TwoBuyersAsync(store);
+        var row = Row(7004, ShopCurrency.Cash, BalanceOf(ShopCurrency.Cash) + 1, new ShopRowItem(520_001, 1)) with { GivenGold = 1_000 };
+
+        var refused = await ((IShopStore)store).BuyAsync(kimi, row, Grants(row), null, BoughtAt, Cancel);
+
+        Assert.Equal((PurchaseOutcome.NotEnoughMoney, null), (refused.Outcome, refused.GoldAfterGift));
+        Assert.Equal(Starting(), await BalancesAsync(await ReopenAsync(store), kimi));
+    }
+
+    [Theory]
     [InlineData(ShopCurrency.Gold)]
     [InlineData(ShopCurrency.LeagueMoney)]
     [InlineData(ShopCurrency.Cash)]

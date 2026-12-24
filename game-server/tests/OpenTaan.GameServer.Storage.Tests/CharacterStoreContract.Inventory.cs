@@ -395,6 +395,9 @@ public abstract partial class CharacterStoreContract
         Assert.Equal(granted.Items, await ((IInventoryStore)reopened).ReadItemsAsync(kimi, Cancel));
         Assert.Equal(new OptionList([.. hat.Options, .. ring.Options]), (await reopened.FindByIdAsync(kimi, Cancel))!.WornOptions);
         Assert.Equal(OptionList.Empty, (await reopened.FindByIdAsync(rong, Cancel))!.WornOptions);
+        var wearer = Assert.Single(await reopened.FindByAccountAsync((await reopened.FindByIdAsync(kimi, Cancel))!.AccountId, Cancel));
+        Assert.Equal(wearer.WornOptions, wearer.Worn.OptionsAt(GrantedAt.AddHours(23)));
+        Assert.Equal(hat, wearer.Worn.OptionsAt(GrantedAt.AddDays(1).AddSeconds(1)));
 
         await items.MoveAsync(kimi, Seen(granted.Items[0]), new ItemPlace(InventoryKind.Items, 9), 0, Cancel);
         Assert.Equal(ring, (await reopened.FindByIdAsync(kimi, Cancel))!.WornOptions);

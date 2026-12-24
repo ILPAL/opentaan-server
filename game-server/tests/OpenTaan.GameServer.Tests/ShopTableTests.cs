@@ -15,7 +15,7 @@ public sealed class ShopTableTests
     private const uint RowClass = 0x11C503A2;
 
     private const string StockFields = """field18="0" field1C="" field20="" field24="" minimumLevel="0" field2A="0" """;
-    private const string RowFields = """firstItemId="1" firstQuantity="1" firstDays="0" secondItemId="0" secondQuantity="0" secondDays="0" bingoCardId="0" field24="0" currency="0" price="1" field30="0" field34="" field38="1" """;
+    private const string RowFields = """firstItemId="1" firstQuantity="1" firstDays="0" secondItemId="0" secondQuantity="0" secondDays="0" bingoCardId="0" givenGold="0" currency="0" price="1" field30="0" field34="" field38="1" """;
 
     private static readonly EnvelopeWrapping Wrapping = new(Compressed: true, ScrambleKey: 0x0BADF00D);
 
@@ -47,7 +47,7 @@ public sealed class ShopTableTests
         Assert.Equal((101u, (ushort)10, "Rose", "rose_icon", "A rose", (ushort)1, (byte)0), (stock.Id, stock.Field18, stock.Field1C, stock.Field20, stock.Field24, stock.MinimumLevel, stock.Field2A));
         var listed = Assert.Single(stock.Rows);
         Assert.Equal(
-            new StockInst(125, new ObjectPlace<StockDef>(0, null), 520_001, 1, 7, 0, 0, 0, BingoCardId: 0, Field24: 2400, Currency: 0, Price: 4000, Field30: 0, Field34: "TAAN01", Field38: 1),
+            new StockInst(125, new ObjectPlace<StockDef>(0, null), 520_001, 1, 7, 0, 0, 0, BingoCardId: 0, GivenGold: 2400, Currency: 0, Price: 4000, Field30: 0, Field34: "TAAN01", Field38: 1),
             listed.Written);
 
         Assert.Equal([125u, 1651u], table.Rows.Select(entry => entry.Key));
@@ -244,7 +244,8 @@ public sealed class ShopTableTests
                       "itemId": 530001,
                       "quantity": 5
                     }
-                  ]
+                  ],
+                  "givenGold": 27000
                 },
                 {
                   "shopItemId": 14,
@@ -328,12 +329,12 @@ public sealed class ShopTableTests
             """<ShopTable compressed="true" scrambleKey="0x0BADF00D">""",
             """  <Stocks>""",
             """    <Stock id="101" field18="10" field1C="Rose" field20="rose_icon" field24="A rose" minimumLevel="1" field2A="0">""",
-            """      <Row id="125" firstItemId="520001" firstQuantity="1" firstDays="7" secondItemId="0" secondQuantity="0" secondDays="0" bingoCardId="0" field24="2400" currency="0" price="4000" field30="0" field34="TAAN01" field38="1" />""",
+            """      <Row id="125" firstItemId="520001" firstQuantity="1" firstDays="7" secondItemId="0" secondQuantity="0" secondDays="0" bingoCardId="0" givenGold="2400" currency="0" price="4000" field30="0" field34="TAAN01" field38="1" />""",
             """    </Stock>""",
             """  </Stocks>""",
             """  <Rows>""",
             """    <RowRef id="125" />""",
-            """    <Row id="1651" firstItemId="520002" firstQuantity="0" firstDays="30" secondItemId="530001" secondQuantity="5" secondDays="0" bingoCardId="0" field24="0" currency="1" price="900" field30="0" field34="" field38="0">""",
+            """    <Row id="1651" firstItemId="520002" firstQuantity="0" firstDays="30" secondItemId="530001" secondQuantity="5" secondDays="0" bingoCardId="0" givenGold="0" currency="1" price="900" field30="0" field34="" field38="0">""",
             """      <Stock id="110" field18="10" field1C="Lily" field20="" field24="" minimumLevel="1" field2A="2" />""",
             """    </Row>""",
             """  </Rows>""",
@@ -369,12 +370,12 @@ public sealed class ShopTableTests
             <ShopTable compressed="false" scrambleKey="0">
               <Stocks>
                 <Stock id="0x65" field18="10" field1C="Rose" field20="rose_icon" field24="A rose" minimumLevel="1" field2A="0">
-                  <Row id="125" firstItemId="0x7EF41" firstQuantity="1" firstDays="7" secondItemId="0" secondQuantity="0" secondDays="0" bingoCardId="0" field24="2400" currency="0" price="4000" field30="0" field34="TAAN01" field38="1" />
+                  <Row id="125" firstItemId="0x7EF41" firstQuantity="1" firstDays="7" secondItemId="0" secondQuantity="0" secondDays="0" bingoCardId="0" givenGold="2400" currency="0" price="4000" field30="0" field34="TAAN01" field38="1" />
                 </Stock>
               </Stocks>
               <Rows>
                 <RowRef id="125" />
-                <Row id="1651" firstItemId="520002" firstQuantity="0" firstDays="30" secondItemId="530001" secondQuantity="5" secondDays="0" bingoCardId="0" field24="0" currency="1" price="900" field30="0" field34="" field38="0">
+                <Row id="1651" firstItemId="520002" firstQuantity="0" firstDays="30" secondItemId="530001" secondQuantity="5" secondDays="0" bingoCardId="0" givenGold="0" currency="1" price="900" field30="0" field34="" field38="0">
                   <Stock id="110" field18="10" field1C="Lily" field20="" field24="" minimumLevel="1" field2A="2" />
                 </Row>
               </Rows>
@@ -537,7 +538,7 @@ public sealed class ShopTableTests
             ],
             [
                 new KeyedPlace<StockInst>(125, Before<StockInst>(1)),
-                new KeyedPlace<StockInst>(999, new ObjectPlace<StockInst>(5, Row(1651, Before<StockDef>(3), first: (520_002, 0, 30), second: (530_001, 5, 0), currency: 1, price: uint.MaxValue))),
+                new KeyedPlace<StockInst>(999, new ObjectPlace<StockInst>(5, Row(1651, Before<StockDef>(3), first: (520_002, 0, 30), second: (530_001, 5, 0), currency: 1, price: uint.MaxValue, givenGold: uint.MaxValue - 1))),
                 new KeyedPlace<StockInst>(128, new ObjectPlace<StockInst>(6, Row(128, new ObjectPlace<StockDef>(7, Stock(110)), bingoCardId: 7))),
                 new KeyedPlace<StockInst>(129, new ObjectPlace<StockInst>(8, Row(129, Before<StockDef>(0), first: (520_004, 1, 0)))),
             ]);
@@ -553,7 +554,7 @@ public sealed class ShopTableTests
                 new ObjectPlace<StockInst>(1, Row(10, Before<StockDef>(0), first: (520_001, 1, 7), price: 4000)),
                 new ObjectPlace<StockInst>(2, Row(11, Before<StockDef>(0), bingoCardId: 7, price: 100)),
                 new ObjectPlace<StockInst>(3, Row(12, Before<StockDef>(0))),
-                new ObjectPlace<StockInst>(4, Row(13, Before<StockDef>(0), first: (520_002, 0, 30), second: (530_001, 5, 0), currency: 1, price: 900)),
+                new ObjectPlace<StockInst>(4, Row(13, Before<StockDef>(0), first: (520_002, 0, 30), second: (530_001, 5, 0), currency: 1, price: 900, givenGold: 27_000)),
                 new ObjectPlace<StockInst>(5, Row(14, Before<StockDef>(0), first: (520_003, 2, 0), currency: 2, price: 50)),
                 new ObjectPlace<StockInst>(6, Row(15, Before<StockDef>(0), first: (520_006, 1, 0), bingoCardId: 8, price: 300))))),
             new KeyedPlace<StockDef>(2, new ObjectPlace<StockDef>(8, Stock(2,
@@ -574,9 +575,10 @@ public sealed class ShopTableTests
         (uint ItemId, ushort Quantity, ushort Days) second = default,
         uint bingoCardId = 0,
         byte currency = 0,
-        uint price = 0) =>
+        uint price = 0,
+        uint givenGold = 0) =>
         new(id, stock, first.ItemId, first.Quantity, first.Days, second.ItemId, second.Quantity, second.Days, bingoCardId,
-            Field24: 0, currency, price, Field30: 0, Field34: string.Empty, Field38: 1);
+            givenGold, currency, price, Field30: 0, Field34: string.Empty, Field38: 1);
 
     private static ObjectPlace<T> Before<T>(ushort objectKey)
         where T : class => new(objectKey, null);

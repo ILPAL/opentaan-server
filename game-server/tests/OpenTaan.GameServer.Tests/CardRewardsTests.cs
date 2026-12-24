@@ -82,6 +82,14 @@ public sealed class CardRewardsTests
     }
 
     [Fact]
+    public void ADoubledGoldCardStopsAtTheMostACardCanShow()
+    {
+        MatchCardOffer[] offers = [new(1001, 0, CardRewardKind.Gold, uint.MaxValue - 1), new(2002, 3, CardRewardKind.Gold, 7)];
+
+        Assert.Equal([offers[0] with { Amount = uint.MaxValue }, offers[1]], CardRewards.DoubleGold(offers, slot => slot == 0));
+    }
+
+    [Fact]
     public void BothCardKindsAreDrawnWithTheConfiguredRelativeChance()
     {
         uint?[] characters = [1001, null, null, null, null, null, null, null];

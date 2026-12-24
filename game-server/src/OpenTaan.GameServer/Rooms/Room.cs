@@ -1,6 +1,7 @@
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Sessions;
+using OpenTaan.Protocol.Items;
 using OpenTaan.Protocol.Lobby;
 using OpenTaan.Protocol.Matches;
 using OpenTaan.Protocol.Rooms;
@@ -41,7 +42,7 @@ internal sealed class Room
     /// </summary>
     /// <remarks>
     /// Only the rules are taken from the request. The status, the player counts and the
-    /// map are the server's, and the field the create dialog leaves at 0 stays 0.
+    /// map are the server's, and so is the grade, which its host's necklace decides.
     /// </remarks>
     public Room(ushort number, GameSessionInfo requested, RoomMember host)
     {
@@ -93,6 +94,15 @@ internal sealed class Room
 
     /// <summary>Where the room stands: waiting for players, or playing a match, its result screen included.</summary>
     public RoomStatus Status { get; private set; } = RoomStatus.Waiting;
+
+    /// <summary>
+    /// Whether it is a Super room, as its host's necklace made it when <see cref="Regrade"/>
+    /// last looked.
+    /// </summary>
+    public bool IsSuper { get; private set; }
+
+    /// <summary>The room's grade, as the client is told it.</summary>
+    public byte Grade => IsSuper ? GameSessionInfo.SuperGrade : (byte)0;
 
     /// <summary>The match the room plays, from its start until the room waits again, or null.</summary>
     public Match? Match { get; private set; }
@@ -177,7 +187,10 @@ internal sealed class Room
     /// <summary>The level of the character in each slot, null for a slot with none, by slot.</summary>
     public IReadOnlyList<ushort?> Levels() => [.. _seats.Select(seat => seat?.Character.Info.Level)];
 
-    /// <summary>The character in each slot, null for a slot with none, by slot.</summary>
+    /// <summary>The character in each slot as it is now, null for a slot with none, by slot.</summary>
+    public IReadOnlyList<Character?> Characters() => [.. _seats.Select(seat => seat?.Character)];
+
+    /// <summary>The id of the character in each slot, null for a slot with none, by slot.</summary>
     public IReadOnlyList<uint?> CharacterIds() => [.. _seats.Select(seat => seat?.Character.CharacterId)];
 
     /// <summary>The slots holding characters, in rising order.</summary>
@@ -360,6 +373,19 @@ internal sealed class Room
         return held;
     }
 
+    /// <summary>
+    /// Makes the room a Super room if a character of its host's wears a necklace for one that
+    /// has not expired at <paramref name="now"/>, or else an ordinary one, and returns whether
+    /// that changed.
+    /// </summary>
+    public bool Regrade(DateTimeOffset now)
+    {
+        var was = IsSuper;
+        IsSuper = _seats.OfType<TakenSlot>().Any(seat => seat.Member.Session == Host.Session
+            && seat.Character.Worn.OptionsAt(now).Options.Any(option => option.Type == AbilityTypes.SuperRoom));
+        return IsSuper != was;
+    }
+
     /// <summary>Empties every slot <paramref name="session"/> holds, and returns them in rising order. Its characters no longer volunteer.</summary>
     public IReadOnlyList<byte> Vacate(ClientSession session)
     {
@@ -460,7 +486,7 @@ internal sealed class Room
     private GameSessionInfo Info(int maxPlayers, string? password) => new(
         RoomNumber: Number,
         Status: Status,
-        Grade: 0,
+        Grade: Grade,
         Name: Name,
         GameType: GameType,
         GameMode: GameMode,

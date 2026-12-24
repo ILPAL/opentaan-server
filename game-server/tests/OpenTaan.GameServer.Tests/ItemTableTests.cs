@@ -113,7 +113,7 @@ public sealed class ItemTableTests : IDisposable
     }
 
     [Fact]
-    public void ARingsAbilitiesComeWithItInEveryFormatAlsoFromAGroupWrittenInAnItemBeforeIt()
+    public void AnItemsAbilitiesComeWithItInEveryFormatAlsoFromAGroupWrittenInAnItemBeforeIt()
     {
         ItemOptionGroupEntry Entry(byte type, float from, float to) =>
             new(type, BitConverter.SingleToUInt32Bits(from), BitConverter.SingleToUInt32Bits(to));
@@ -122,7 +122,8 @@ public sealed class ItemTableTests : IDisposable
         var records = new ItemDefTable(
         [
             new ItemEntry(1, 0, Item(1, (ItemType)23) with { OptionGroups = [shared] }),
-            new ItemEntry(2, 1, Item(2, ItemType.Ring) with { OptionGroups = [shared with { Written = null }, empty] }),
+            new ItemEntry(2, 1, Item(2, (ItemType)25) with { OptionGroups = [shared with { Written = null }, empty] }),
+            new ItemEntry(3, 2, Item(3, (ItemType)25)),
         ]);
         var wrapping = new EnvelopeWrapping(Compressed: true, ScrambleKey: 0x0BADF00D);
         byte[][] files =
@@ -135,8 +136,9 @@ public sealed class ItemTableTests : IDisposable
         foreach (var file in files)
         {
             Assert.Null(ItemDefTable.TryReadDefinitions(file, out var items));
-            Assert.Null(items[0].OptionGroups);
+            Assert.Equal([[new OptionRange(7, 5, 25), new OptionRange(9, -5, -12.5f)]], items[0].OptionGroups);
             Assert.Equal([[new OptionRange(7, 5, 25), new OptionRange(9, -5, -12.5f)], []], items[1].OptionGroups);
+            Assert.Null(items[2].OptionGroups);
         }
     }
 
@@ -145,7 +147,7 @@ public sealed class ItemTableTests : IDisposable
     [InlineData(5, float.PositiveInfinity)]
     public void AnAbilityWhoseValueIsNoNumberIsRefused(float from, float to)
     {
-        var refused = Assert.Throws<ArgumentException>(() => new ItemTable([new ItemDefinition(9, ItemType.Ring, [[new OptionRange(7, from, to)]])]));
+        var refused = Assert.Throws<ArgumentException>(() => new ItemTable([new ItemDefinition(9, (ItemType)25, [[new OptionRange(7, from, to)]])]));
 
         Assert.Contains("the item 9", refused.Message, StringComparison.Ordinal);
     }

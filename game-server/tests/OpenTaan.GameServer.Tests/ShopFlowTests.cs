@@ -50,10 +50,10 @@ public sealed class ShopFlowTests
     }
 
     [Fact]
-    public async Task ARingBoughtIsKeptAndSentWithAbilitiesOfItsOwn()
+    public async Task AnItemBoughtIsKeptAndSentWithTheAbilitiesItShouldHave()
     {
         var shop = Shop(catalog: new ShopCatalog(
-            [new ShopRow(7020, ShopCurrency.Gold, 10, [new ShopRowItem(SessionHarness.RingId, 1), new ShopRowItem(510_001, 1)])],
+            [new ShopRow(7020, ShopCurrency.Gold, 10, [new ShopRowItem(SessionHarness.RingId, 1), new ShopRowItem(SessionHarness.NecklaceId, 1)])],
             SessionHarness.TestItems, SessionHarness.TestBingo));
         await using var player = await ArriveAsync(shop.Services, 0, "Kimi");
 
@@ -61,8 +61,9 @@ public sealed class ShopFlowTests
 
         await player.ReceiveAsync<PcUpdateMoney>(PcUpdateMoney.TryRead);
         var items = (await player.ReceiveAsync<PcUpdateInventory>(PcUpdateInventory.TryRead)).Inventory.Items;
-        Assert.Equal([3, null], items.Select(item => item.Options?.Options.Count));
-        Assert.Equal(items[0].Options, (await shop.Characters.ReadItemsAsync(player.CharacterIds[0], Cancel))[0].Details.Options);
+        Assert.Equal(3, items[0].Options!.Options.Count);
+        Assert.Equal(new OptionList([new ItemOption(AbilityTypes.Necklace, 1)]), items[1].Options);
+        Assert.Equal(items.Select(item => item.Options), (await shop.Characters.ReadItemsAsync(player.CharacterIds[0], Cancel)).Select(item => item.Details.Options));
     }
 
     [Fact]
@@ -85,6 +86,43 @@ public sealed class ShopFlowTests
             await player.SendAsync(new PcUpdateCash(0, slot));
             Assert.Equal(new PcUpdateCash(cash, slot), await player.ReceiveAsync<PcUpdateCash>(PcUpdateCash.TryRead));
         }
+    }
+
+    // A tenth more for a necklace that has not expired, rounded down, and only on what cash buys.
+    [Theory]
+    [InlineData(ShopCurrency.Cash, null, 27_015u, 32_015u)]
+    [InlineData(ShopCurrency.Cash, 1, 27_015u, 34_716u)]
+    [InlineData(ShopCurrency.Cash, 0, 27_015u, 32_015u)]
+    [InlineData(ShopCurrency.LeagueMoney, 1, 27_015u, 32_015u)]
+    [InlineData(ShopCurrency.Cash, 1, uint.MaxValue, uint.MaxValue)]
+    public async Task TheGoldARowGivesIsPaidAndToldAfterItsPriceWithATenthMoreForANecklaceOnACashPurchase(
+        ShopCurrency currency, int? necklaceDaysLeft, uint given, uint expected)
+    {
+        var shop = Shop(catalog: new ShopCatalog([new ShopRow(7021, currency, 10, [new ShopRowItem(520_001, 1)], GivenGold: given)]));
+        await using var player = await ArriveAsync(shop.Services, 0, "Kimi");
+        var kimi = player.CharacterIds[0];
+        if (necklaceDaysLeft is { } left)
+        {
+            await shop.Characters.GrantAsync(kimi,
+                [new(SessionHarness.NecklaceId, 1, Days: 1, WornAs: 12, 0, 0, 0) { Options = new OptionList([new ItemOption(AbilityTypes.Necklace, 1)]) }],
+                shop.Time.GetUtcNow().AddDays(left - 1), Cancel);
+        }
+
+        await player.SendAsync(Buy(0, kimi, 7021) with { Price = 10 });
+
+        if (currency == ShopCurrency.Cash)
+        {
+            Assert.Equal(new PcUpdateCash(1_990, 0), await player.ReceiveAsync<PcUpdateCash>(PcUpdateCash.TryRead));
+        }
+        else
+        {
+            await player.ReceiveAsync<PcUpdateMoney>(PcUpdateMoney.TryRead);
+        }
+
+        Assert.Equal(PcUpdateMoney.GoldOf(0, expected), await player.ReceiveAsync<PcUpdateMoney>(PcUpdateMoney.TryRead));
+        await player.ReceiveAsync<PcUpdateInventory>(PcUpdateInventory.TryRead);
+        Assert.Equal(new PrShopBuyItem(BuyStatus.Bought, false, 7021), await player.ReceiveAsync<PrShopBuyItem>(PrShopBuyItem.TryRead));
+        Assert.Equal(expected, (await shop.Characters.FindByIdAsync(kimi, Cancel))!.Info.Gold);
     }
 
     [Fact]

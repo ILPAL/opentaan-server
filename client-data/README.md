@@ -202,7 +202,8 @@ days alone. A row the shop lists nowhere is not sold.
 A row that sells a bingo card names it by its id in the client's bingo card table, so it
 is sold only with that table too; see [The bingo card table](#the-bingo-card-table). A
 stock may be for characters of some level and up: the client offers it to no lower one,
-and the server refuses it.
+and the server refuses it. A row may also give gold with its item, which the client lists
+among what the buyer gets at once.
 
 A bingo material a row gives, such as the gems most rows paid in cash give with their
 item, goes in the buyer's bingo inventory. The server tells those items from the item
@@ -215,7 +216,7 @@ The JSON lists the rows under `rows`:
 {
   "rows": [
     { "shopItemId": 7001, "currency": "Gold", "price": 1500, "items": [ { "itemId": 520001, "quantity": 1, "days": 7 } ] },
-    { "shopItemId": 7002, "currency": "Cash", "price": 900, "items": [ { "itemId": 520002, "quantity": 1 }, { "itemId": 530001, "quantity": 5 } ] },
+    { "shopItemId": 7002, "currency": "Cash", "price": 900, "items": [ { "itemId": 520002, "quantity": 1 }, { "itemId": 530001, "quantity": 5 } ], "givenGold": 27000 },
     { "shopItemId": 7010, "currency": "Gold", "price": 100, "items": [], "bingoCardId": 81, "minimumLevel": 5 }
   ]
 }
@@ -223,7 +224,7 @@ The JSON lists the rows under `rows`:
 
 Each row has a unique `shopItemId`, a `currency` of `Gold`, `Cash` or `LeagueMoney`,
 a `price`, and one or two `items`, or a `bingoCardId`, or both. One for characters of
-some level and up has a `minimumLevel`. An item has an `itemId`, a `quantity` from 1 to
+some level and up has a `minimumLevel`, and one that gives gold a `givenGold`. An item has an `itemId`, a `quantity` from 1 to
 65535 and, if it lasts a number of days from its purchase, `days`; without it, the item
 never expires. Gold and league money are the character's, cash is the account's.
 
@@ -234,12 +235,12 @@ id, in the client's order, each field an attribute:
 <ShopTable compressed="true" scrambleKey="0x0BADF00D">
   <Stocks>
     <Stock id="7000" field18="10" field1C="Rose" field20="rose" field24="A red rose" minimumLevel="1" field2A="0">
-      <Row id="7001" firstItemId="520001" firstQuantity="1" firstDays="7" secondItemId="0" secondQuantity="0" secondDays="0" bingoCardId="0" field24="0" currency="0" price="1500" field30="0" field34="" field38="1" />
+      <Row id="7001" firstItemId="520001" firstQuantity="1" firstDays="7" secondItemId="0" secondQuantity="0" secondDays="0" bingoCardId="0" givenGold="0" currency="0" price="1500" field30="0" field34="" field38="1" />
     </Stock>
   </Stocks>
   <Rows>
     <RowRef id="7001" />
-    <Row id="7003" stock="7000" firstItemId="520003" firstQuantity="1" firstDays="0" secondItemId="0" secondQuantity="0" secondDays="0" bingoCardId="0" field24="0" currency="1" price="200" field30="0" field34="" field38="0" />
+    <Row id="7003" stock="7000" firstItemId="520003" firstQuantity="1" firstDays="0" secondItemId="0" secondQuantity="0" secondDays="0" bingoCardId="0" givenGold="0" currency="1" price="200" field30="0" field34="" field38="0" />
   </Rows>
 </ShopTable>
 ```
@@ -249,7 +250,9 @@ row of that stock; one anywhere else names its stock by its id in `stock`, or ho
 `Stock` where the client's file writes it first. A `RowRef` or a `StockRef` names a row
 or a stock written before it, by its `id`. A row's `currency` is 0 for gold, 1 for cash
 and 2 for league money, and an item or a bingo card of id 0 is none. A stock's
-`minimumLevel` is the lowest level that may buy its rows. A field named by an offset, such
+`minimumLevel` is the lowest level that may buy its rows, and a row's `givenGold` the gold
+it gives. An XML or a JSON of the table made before `givenGold` was read must be converted
+again: such an XML is refused, and such a JSON gives no gold. A field named by an offset, such
 as `field18`, is one whose order and width are known but not its meaning. A `key` and
 an `objectKey` are written only where they differ from what the client's table gives
 them: the object's `id`, and its place among the objects written, from 0. A number is
@@ -293,18 +296,19 @@ The JSON lists the items under `items`:
 ```
 
 Each item has a unique `itemId` and the `type` the client's game data gives it. The
-server acts on three types. `40` is an item that renames its owner's character: using one
+server acts on two types. `40` is an item that renames its owner's character: using one
 takes one of the stack, as long as it has not expired and no other character has the
 new name. Every other item a player uses is refused. `28` is a bingo material, which a
 purchase from the shop or a completed bingo card puts in the character's bingo
-inventory. `25` is a ring, which is given abilities of its own.
+inventory.
 
-A ring's `optionGroups` say which abilities it can be given: one drawn from each group,
-and for each empty group one more from any of the ring's groups that it does not have
-yet. An ability has the `type` the client knows it by, from 0 to 255, and a value drawn
-between `from` and `to`, either of which may be the larger. A ring without
-`optionGroups` is given no abilities, so JSON converted before the server read them has
-to be converted again. The client's own file and its XML hold them already.
+An item's `optionGroups`, such as those of a ring, a bracelet or a necklace, say which
+abilities it can be given: one drawn from each group, and for each empty group one more
+from any of the item's groups that it does not have yet. An ability has the `type` the
+client knows it by, from 0 to 255, and a value drawn between `from` and `to`, either of
+which may be the larger. An item without `optionGroups` is given no abilities, so JSON
+converted before the server read them, or when it read only those of rings, has to be
+converted again. The client's own file and its XML hold them already.
 
 The XML holds the items in the client's order, each an element named by its class and
 each field an attribute:

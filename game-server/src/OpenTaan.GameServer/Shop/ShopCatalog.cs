@@ -185,6 +185,7 @@ public sealed class ShopCatalog
         _ when row.Items.Any(item => item.ItemId == 0) => "it sells item 0, which is no item",
         _ when row.Items.Any(item => item.Quantity == 0) => "it sells none of an item",
         _ when row.Items.Any(item => item.Days == 0) => "an item that expires lasts at least a day",
+        { GivenGold: 0 } => "a row that gives gold gives some",
         _ when !Enum.IsDefined(row.Currency) => "it is paid in no currency the client has",
         _ => null,
     };

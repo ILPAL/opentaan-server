@@ -203,7 +203,7 @@ public sealed partial class InMemoryCharacterStore : IInventoryStore
         return character with
         {
             Appearance = new(appearance.Gender, appearance.Field08, appearance.Field0C, InventoryRules.Look(appearance.Slots, equipment)),
-            WornOptions = InventoryRules.WornOptions(owned),
+            Worn = InventoryRules.WornOf(owned),
         };
     }
 }

@@ -167,6 +167,14 @@ public sealed class ShopCatalogTests : IDisposable
     }
 
     [Fact]
+    public void ARowThatSaysItGivesGoldAndGivesNoneIsRefused()
+    {
+        ShopRow[] rows = [new ShopRow(7, ShopCurrency.Cash, 1, [new ShopRowItem(520_001, 1)], GivenGold: 0)];
+
+        Assert.Throws<ArgumentException>(() => new ShopCatalog(rows));
+    }
+
+    [Fact]
     public void ARowThatGivesABingoMaterialIsStillRefusedWhenItCouldNotBeSold()
     {
         var items = new ItemTable([new ItemDefinition(530_001, ItemType.BingoMaterial)]);
@@ -220,7 +228,7 @@ public sealed class ShopCatalogTests : IDisposable
     public void Dispose() => _root.Delete(recursive: true);
 
     private static StockInst Row(uint id, uint item, ushort days, byte currency, uint price) =>
-        new(id, new ObjectPlace<StockDef>(0, null), item, 1, days, 0, 0, 0, BingoCardId: 0, Field24: 0, currency, price, Field30: 0, Field34: string.Empty, Field38: 1);
+        new(id, new ObjectPlace<StockDef>(0, null), item, 1, days, 0, 0, 0, BingoCardId: 0, GivenGold: 0, currency, price, Field30: 0, Field34: string.Empty, Field38: 1);
 
     private static IConfigurationSection ShopWith(string? file)
     {

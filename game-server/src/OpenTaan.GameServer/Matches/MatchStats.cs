@@ -22,7 +22,6 @@ public readonly record struct MatchStatistics(byte Kills, uint Damage, uint Supp
 internal sealed class MatchStats(uint assistSupportPoints, uint itemGiftSupportPoints)
 {
     private const byte FirstEnemySlot = 100;
-    private const byte ItemSlots = 3;
 
     private readonly Totals[] _slots = new Totals[GameSlotInfo.SlotCount];
     private readonly Dictionary<byte, HashSet<byte>> _contributors = [];
@@ -108,7 +107,7 @@ internal sealed class MatchStats(uint assistSupportPoints, uint itemGiftSupportP
         var team = Seating.TeamOf(giver);
         if (match.Phase != MatchPhase.Turn || match.TurnSlot is not { } receiver || receiver == giver
             || !match.InPlay(receiver) || Seating.TeamOf(receiver) != team || use.Team != team
-            || use.ItemSlot >= ItemSlots || use.ItemId is ItemDrops.NoItem or ushort.MaxValue
+            || use.ItemSlot >= ItemSlotsOf(match, giver) || use.ItemId is ItemDrops.NoItem or ushort.MaxValue
             || match.EndingOf(giver) != MatchEnding.Played)
         {
             return;
@@ -123,6 +122,10 @@ internal sealed class MatchStats(uint assistSupportPoints, uint itemGiftSupportP
             AddSupport(giver, itemGiftSupportPoints);
         }
     }
+
+    // The item slots the client gives the character.
+    private static int ItemSlotsOf(Match match, byte slot) =>
+        match.WearsNecklace(slot) ? 4 : 3;
 
     private bool IsEnemyInPlay(Match match, byte shooterTeam, byte target) => match.IsMission
         ? target >= FirstEnemySlot && !_missionDeaths.Contains(target)

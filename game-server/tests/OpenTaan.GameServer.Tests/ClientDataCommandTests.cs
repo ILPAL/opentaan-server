@@ -153,6 +153,20 @@ public sealed class ClientDataCommandTests : IDisposable
     }
 
     [Fact]
+    public void ConvertRefusesJsonOfAnAbilityWhoseValueIsNoNumberAndWritesNothing()
+    {
+        var group = new ItemOptionGroupDef([new ItemOptionGroupEntry(7, 0, uint.MaxValue)]);
+        var items = new ItemDefTable([new ItemEntry(590_001, 0, Item(590_001, null) with { OptionGroups = [new ObjectPlace<ItemOptionGroupDef>(1, group)] })]);
+        Write("own", OriginalFile.Write(items.ToRecords(), Wrapping));
+
+        var (code, error) = Refusal(Run("convert", "own", "own.json", "--to", "json"));
+
+        Assert.Equal(ClientDataCommand.Refused, code);
+        Assert.Contains("an ability of the item 590001 has a value that is not a number", error, StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(_root.FullName, "own.json")));
+    }
+
+    [Fact]
     public void ConvertRefusesATreePlainXmlCannotHoldAndWritesNothing()
     {
         var table = new ItemDefTable([new ItemEntry(7, 0, Item(7, new TreePlace(0, new DataNode("a b", string.Empty, [], []))))]);
@@ -204,7 +218,7 @@ public sealed class ClientDataCommandTests : IDisposable
         [
             new KeyedPlace<StockDef>(7000, new ObjectPlace<StockDef>(0, new StockDef(7000, 10, "Rose", "rose", "A rose", 1, 0,
             [
-                new ObjectPlace<StockInst>(1, new StockInst(7001, new ObjectPlace<StockDef>(0, null), 520_001, 1, 7, 0, 0, 0, BingoCardId: 0, Field24: 0, Currency: 0, Price: 1500, Field30: 0, Field34: string.Empty, Field38: 1)),
+                new ObjectPlace<StockInst>(1, new StockInst(7001, new ObjectPlace<StockDef>(0, null), 520_001, 1, 7, 0, 0, 0, BingoCardId: 0, GivenGold: 0, Currency: 0, Price: 1500, Field30: 0, Field34: string.Empty, Field38: 1)),
             ]))),
         ],
         [new KeyedPlace<StockInst>(7001, new ObjectPlace<StockInst>(1, null))]);

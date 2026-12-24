@@ -15,6 +15,9 @@ namespace OpenTaan.GameServer.Matches;
 /// </remarks>
 public static class MatchRules
 {
+    // The per cent of a match's own pay a Super room adds, as the client's text for its necklace says.
+    private const uint SuperRoomPercent = 10;
+
     /// <summary>The team a mission's players are on: the room's first team.</summary>
     public const byte PlayersTeam = 1;
 
@@ -275,6 +278,61 @@ public static class MatchRules
             Gold = payment.Gold + bonus.Gold,
             MvpBonus = bonus,
         };
+    }
+
+    /// <summary>
+    /// Adds to each of <paramref name="payments"/> what the character's accessories pay for the
+    /// match: a share of what the match itself pays, so it is awarded before any other bonus.
+    /// </summary>
+    internal static void AwardAccessories(MatchPayment[] payments, Match match, IReadOnlyList<MatchStatistics> stats)
+    {
+        for (var index = 0; index < payments.Length; index++)
+        {
+            var payment = payments[index];
+            var medals = payment.Medals;
+            var (experience, gold) = AccessoryBonuses.Of(
+                new Earning(payment.Experience, payment.Gold),
+                match.UnexpiredOptions(payment.Slot),
+                new MatchDeeds(
+                    payment.Won,
+                    medals.Force + medals.Kill + medals.Support,
+                    match.IsMission ? 0 : stats[payment.Slot].Kills,
+                    WonAsCaptain: payment.Won && match.IsCaptain(payment.Slot),
+                    Survived: !match.IsDead(payment.Slot)));
+            var bonus = CappedBonus(payment, ResultBonus.AccessoryType, experience, gold);
+            if (bonus.Experience != 0 || bonus.Gold != 0)
+            {
+                payments[index] = payment with
+                {
+                    Experience = payment.Experience + bonus.Experience,
+                    Gold = payment.Gold + bonus.Gold,
+                    AccessoryBonus = bonus,
+                };
+            }
+        }
+    }
+
+    /// <summary>
+    /// Adds to each of <paramref name="payments"/> what a Super room pays everyone who plays in
+    /// it: a share of <paramref name="basePay"/>, what the match itself paid each, in the same order.
+    /// </summary>
+    internal static void AwardSuperRoom(MatchPayment[] payments, IReadOnlyList<Earning> basePay)
+    {
+        for (var index = 0; index < payments.Length; index++)
+        {
+            var payment = payments[index];
+            var bonus = CappedBonus(payment, ResultBonus.AccessoryType,
+                (ulong)basePay[index].Experience * SuperRoomPercent / 100, (ulong)basePay[index].Gold * SuperRoomPercent / 100);
+            if (bonus.Experience != 0 || bonus.Gold != 0)
+            {
+                payments[index] = payment with
+                {
+                    Experience = payment.Experience + bonus.Experience,
+                    Gold = payment.Gold + bonus.Gold,
+                    SuperRoomBonus = bonus,
+                };
+            }
+        }
     }
 
     internal static void AwardFriendship(MatchPayment[] payments, IReadOnlySet<(uint First, uint Second)> pairs, RewardOptions rewards)

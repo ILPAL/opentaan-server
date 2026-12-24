@@ -550,7 +550,8 @@ public sealed partial class RoomDirectory(
     /// </summary>
     /// <remarks>
     /// A room that waits for a match sends everyone in it the character's slot again; the
-    /// client draws a slot it is sent over the one it shows. During a match only the room's
+    /// client draws a slot it is sent over the one it shows. What a host wears may also make
+    /// its room a Super room, or no longer one. During a match only the room's
     /// copy changes, so anyone who enters the room after it sees the character as it is.
     /// </remarks>
     public void Refresh(ClientSession session, Character character)
@@ -570,6 +571,10 @@ public sealed partial class RoomDirectory(
             {
                 SendToRoomLocked(room,
                     recipient => new PcGameSessionUpdateSlot(SlotChange.Seated, room.SlotInfo(slot, recipient), TeamName: string.Empty));
+                if (RegradeLocked(room))
+                {
+                    lobbies.Tell(room.ChannelId, new PcLobbyUpdateRoomList([room.Listing()]));
+                }
             }
         }
     }
@@ -681,8 +686,23 @@ public sealed partial class RoomDirectory(
             LogHandedOver(logger, room.Number, host.Session.Id);
         }
 
+        RegradeLocked(room);
         lobbies.Tell(room.ChannelId, new PcLobbyUpdateRoomList([room.Listing()]));
         AfterLeavingMatchLocked(room);
+        return true;
+    }
+
+    // Grades a waiting room afresh, by its host and what the host wears now, and tells everyone
+    // in it when that changes its grade; the lobby is the caller's to tell. A room that plays a
+    // match keeps its grade until it waits again, so the match pays what the room showed.
+    private bool RegradeLocked(Room room, ClientSession? except = null)
+    {
+        if (room.Status != RoomStatus.Waiting || !room.Regrade(time.GetUtcNow()))
+        {
+            return false;
+        }
+
+        SendToRoomLocked(room, new PcGameSessionUpdateRoomGrade(room.Grade), except);
         return true;
     }
 
@@ -699,6 +719,7 @@ public sealed partial class RoomDirectory(
     {
         room.Seat(member, slots);
         _roomOf[member.Session] = room;
+        RegradeLocked(room, except: member.Session);
         lobbies.Leave(member.Session);
 
         foreach (var slot in slots)

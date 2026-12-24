@@ -162,13 +162,20 @@ internal static class SessionHarness
     /// </summary>
     public const uint RingId = 525_001;
 
+    /// <summary>
+    /// The id of an invented necklace, in <see cref="TestItems"/>: its one ability gives its
+    /// wearer a fourth item slot in a match.
+    /// </summary>
+    public const uint NecklaceId = 523_001;
+
     /// <summary>A table of invented items, in place of the client's, which the tests never read.</summary>
     public static ItemTable TestItems { get; } = new(
     [
         new ItemDefinition(RenameItemId, ItemType.Rename),
         new ItemDefinition(BingoMaterialId, ItemType.BingoMaterial),
         new ItemDefinition(510_001, (ItemType)12),
-        new ItemDefinition(RingId, ItemType.Ring,
+        new ItemDefinition(NecklaceId, (ItemType)23, [[new OptionRange(200, 1, 1)]]),
+        new ItemDefinition(RingId, (ItemType)25,
         [
             [new OptionRange(7, 5, 25), new OptionRange(9, -5, -25)],
             [new OptionRange(32, 3, 12), new OptionRange(33, 3, 12), new OptionRange(34, 3, 12)],

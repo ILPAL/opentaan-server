@@ -249,7 +249,7 @@ public sealed class PostgresCharacterStoreTests(PostgresServer server) : Charact
         var store = await NewStoreAsync();
         await GivenAccountsAsync(1001);
         var kimi = (await store.CreateAsync(1001, "Kimi", id => NewCharacter(id, 1001, "Kimi"), Cancel)).Character!.CharacterId;
-        var row = new ShopRow(7005, ShopCurrency.Cash, 1_250, [new ShopRowItem(520_004, 1, Days: 7), new ShopRowItem(530_002, 2)]);
+        var row = new ShopRow(7005, ShopCurrency.Cash, 1_250, [new ShopRowItem(520_004, 1, Days: 7), new ShopRowItem(530_002, 2)], GivenGold: 37_500);
         ItemGrant[] grants = [new(520_004, 1, 7, null, 0, 0, 0), new(530_002, 2, null, null, 0, 0, 0)];
 
         var bought = await ((IShopStore)store).BuyAsync(kimi, row, grants, null, new DateTimeOffset(2026, 12, 22, 10, 15, 30, TimeSpan.FromHours(7)), Cancel);
@@ -257,8 +257,8 @@ public sealed class PostgresCharacterStoreTests(PostgresServer server) : Charact
 
         Assert.Equal(PurchaseOutcome.Bought, bought.Outcome);
         Assert.Equal(
-            $"1001 {kimi} 7005 cash 1250 {StartingCash - 1_250} 2026-12-22 03:15:30",
-            await TextAsync("SELECT concat_ws(' ', account_id, character_id, shop_item_id, currency, price, balance_after, " +
+            $"1001 {kimi} 7005 cash 1250 {StartingCash - 1_250} 37500 2026-12-22 03:15:30",
+            await TextAsync("SELECT concat_ws(' ', account_id, character_id, shop_item_id, currency, price, balance_after, given_gold, " +
                 "to_char(bought_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')) FROM character_purchases"));
         Assert.Equal(
             "0 520004 1 7, 1 530002 2 never",

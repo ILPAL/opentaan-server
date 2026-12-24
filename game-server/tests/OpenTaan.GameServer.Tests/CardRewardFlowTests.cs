@@ -1,7 +1,10 @@
+using OpenTaan.GameServer.Accounts;
 using OpenTaan.GameServer.Characters;
+using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.Protocol.Characters;
 using OpenTaan.Protocol.GamePlay;
+using OpenTaan.Protocol.Items;
 using OpenTaan.Protocol.Matches;
 using OpenTaan.Protocol.Results;
 using static OpenTaan.Tests.GameServer.Matching;
@@ -59,6 +62,48 @@ public sealed class CardRewardFlowTests
 
         Assert.Equal(new CharacterProgress(1, 60, 252, 1, 0), CharacterProgress.Of((await store.CharacterAsync("Kimi")).Info));
         Assert.Equal(new CharacterProgress(1, 0, 50, 0, 1), CharacterProgress.Of((await store.CharacterAsync("Rồng")).Info));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ANecklaceDoublesItsWearersGoldCardAsShownToAllAndAsPaidButNoExperience(bool gold)
+    {
+        var characters = new InMemoryCharacterStore(new InMemoryAccountStore(0));
+        var services = Services(rewards: gold ? GoldOnly() : ExperienceOnly(), characters: characters);
+        await using var host = await ArriveAsync(services, ChannelId, "Kimi");
+        await using var guest = await ArriveAsync(services, ChannelId, "Rồng");
+
+        // It expired long ago, but stays worn, and so among the abilities every client goes by.
+        await characters.GrantAsync(host.CharacterIds[0],
+            [new ItemGrant(SessionHarness.NecklaceId, 1, Days: 1, WornAs: 12, 0, 0, 0) { Options = new OptionList([new ItemOption(AbilityTypes.Necklace, 1)]) }],
+            DateTimeOffset.UnixEpoch, TestContext.Current.CancellationToken);
+        await TeamRoomAsync(host, guest);
+        await StartedAsync(host, host, guest);
+        await guest.SendAsync(new PcGamePlayGiveUp());
+
+        var offered = await host.ReceiveAsync<PcResultSetReward>(PcResultSetReward.TryRead);
+        Assert.Equal(offered, await guest.ReceiveAsync<PcResultSetReward>(PcResultSetReward.TryRead));
+        Assert.Equal(gold ? new GameRewardGold("Gold", host.CharacterIds[0], 144, false, 0) : new GameRewardExp("Exp", host.CharacterIds[0], 24), offered.Rewards[0]);
+        Assert.Equal(gold ? new GameRewardGold("Gold", guest.CharacterIds[0], 50, false, 0) : new GameRewardExp("Exp", guest.CharacterIds[0], 20), offered.Rewards[2]);
+        await host.ReceiveAsync<PcGameSessionEndGame>(PcGameSessionEndGame.TryRead);
+        await guest.ReceiveAsync<PcGameSessionEndGame>(PcGameSessionEndGame.TryRead);
+        Assert.Equal(new PcUpdateExp(0, 1, 60, 0, 300), await host.ReceiveAsync<PcUpdateExp>(PcUpdateExp.TryRead));
+        Assert.Equal(PcUpdateMoney.GoldOf(0, 180), await host.ReceiveAsync<PcUpdateMoney>(PcUpdateMoney.TryRead));
+
+        await host.SendAsync(new PqResultSelectCard(5, 0));
+        await EveryoneToldAsync(new PrResultSelectCard(5, 0), PrResultSelectCard.TryRead, host, guest);
+        if (gold)
+        {
+            Assert.Equal(PcUpdateMoney.GoldOf(0, 324), await host.ReceiveAsync<PcUpdateMoney>(PcUpdateMoney.TryRead));
+        }
+        else
+        {
+            Assert.Equal(new PcUpdateExp(0, 1, 84, 0, 300), await host.ReceiveAsync<PcUpdateExp>(PcUpdateExp.TryRead));
+        }
+
+        var paid = (await characters.FindByIdAsync(host.CharacterIds[0], TestContext.Current.CancellationToken))!.Info;
+        Assert.Equal(gold ? (60u, 324u) : (84u, 180u), (paid.CurrentExperience, paid.Gold));
     }
 
     [Fact]

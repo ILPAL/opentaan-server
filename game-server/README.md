@@ -243,7 +243,10 @@ in it.
   row's. Several of an item that never expires join a stack of that item on the items
   page. A bingo material a row gives, such as the gems most rows paid in cash give with
   their item, goes in the bingo inventory, whatever inventory the client names for it,
-  and joins the stack of the same material. The item table (`Items:DefinitionsFile`)
+  and joins the stack of the same material. A row may also give gold at once, as most rows
+  paid in cash do: it is the character's, in the same transaction as the purchase, and a
+  buyer who wears a necklace that has not expired gets a tenth more of it on a cash
+  purchase. The item table (`Items:DefinitionsFile`)
   says which items are bingo materials, so the shop needs it. With no shop table
   (`Shop:CatalogFile`) the shop sells nothing. A row for characters of some level and
   up is refused to a lower one.
@@ -258,15 +261,23 @@ in it.
   bingo inventory if it is a bingo material. With no room for the item the card stays, to
   be claimed later. The client shows no message for a refused fill or claim, so the
   server's log is where the reason is.
-- **Rings.** A ring the shop sells or a bingo card gives comes with abilities drawn for
-  it, such as more damage or a better form of one weapon. The item table
-  (`Items:DefinitionsFile`) has groups of abilities for each ring: the ring is given one
-  of each group, and for an empty group one more of its own, never the same one twice.
-  Every ability of a group and every value in its range is as likely as another. They
-  are kept with the ring and never drawn again. A ring that has none, given before the
-  server drew them, is given them once, when its character is next selected. The client
-  applies the abilities itself; the server sends them with the item, and those of what a
-  character wears with its slot in a room, so that every other player's client has them.
+- **Rings, bracelets and necklaces.** An item the shop sells or a bingo card gives comes
+  with abilities if the item table (`Items:DefinitionsFile`) has groups of abilities for
+  it: it is given one of each group, and for an empty group one more of its own, never
+  the same one twice. Every ability of a group and every value in its range is as likely
+  as another. They are kept with the item and never drawn again. An item that has none,
+  given before the server drew them, is given them once, when its character is next
+  selected. The server sends them with the item, and those of what a character wears with
+  its slot in a room, so that every other player's client has them.
+  - A ring's are drawn from many, such as more damage or a better form of one weapon, and
+    the client applies them itself.
+  - A bracelet or a watch always has the same ones: a bonus to what a match pays, which
+    the client only describes and the server pays. See "What accessories pay" under
+    [Matches](#matches).
+  - A necklace gives its wearer a fourth item slot in a match, which the client adds
+    itself, and doubles the gold of its result card. It also adds a tenth to the gold a
+    cash purchase gives. The better necklace makes its wearer's room a Super room; see
+    [In a room](#in-a-room).
 - **Moving and throwing away.** The player drags items between the items page and the
   parts they are worn as, puts them on and takes them off, and throws a whole stack
   away. Everyone who sees the character is shown what it wears now.
@@ -280,8 +291,8 @@ in it.
 
 The client decides which part of the appearance an item is worn as, both when it moves
 an item and when it buys one to wear, and the server takes its word for it until it
-checks it against the item table. Gifts, lottery tickets, the abilities of necklaces and
-the bonuses of a worn set in a room slot are not there yet.
+checks it against the item table. Gifts, lottery tickets and the bonuses of a worn set in
+a room slot are not there yet.
 
 The times the client is shown, such as when an item expires, are in the time zone of
 the host the server runs on: the client shows them as they are sent, and the protocol
@@ -380,6 +391,14 @@ not allow is dropped, and logged. Each change is one step under the rooms' lock,
 everyone is told the same changes in the same order, and a player entering at that
 moment sees each change exactly once: in the room it is sent, or after it.
 
+- **Super room:** a room whose host wears the better necklace, on any of its characters,
+  is a Super room: the lobby lists it above the others with its own icon, and the room has
+  another background. It follows its host: it changes for everyone when the host puts the
+  necklace on or takes it off, or another player becomes the host, and a necklace that has
+  expired does not count. A match keeps the grade its room had when it started, and in a
+  Super room, missions included, it pays everyone who plays to the end a tenth more of its
+  own experience and gold, rounded down. The result shows that as an accessory bonus, as
+  the client has no picture for a Super room.
 - **Ready:** a guest is ready to start, or no longer, with all of its characters.
   The host starts the match instead, so it is never ready.
 - **Team:** a player moves to the other team when that team has an open slot for
@@ -646,7 +665,8 @@ A mission's enemies never attack, but take a turn of their own after every shot.
   death steps count once per enemy per level. The scoreboard shows the assist count
   in its support field. Each assist earns `Rewards:AssistSupportPoints` toward a
   Support medal. A ghost or captain gift earns `Rewards:ItemGiftSupportPoints`
-  when its giver, team and turn match, once per item slot that giver uses on that turn.
+  when its giver, team and turn match, once per item slot that giver uses on that turn:
+  one of three, or of four for a giver who wears a necklace.
 - **What a match pays.** The result shows, for each character still in the room,
   the experience and gold the match pays it: its experience bar from where it stood
   to where the pay takes it, a level gained included, which the client also puts in
@@ -676,6 +696,24 @@ A mission's enemies never attack, but take a turn of their own after every shot.
   earns no medals or match pay and counts the match lost on the server. The client
   adds wins, losses and medals
   from the result and takes experience and gold from the balance updates after it.
+- **What accessories pay.** The abilities of a bracelet or a watch are per cent of the
+  match's base pay, for experience and gold apart, whether the match is between teams or
+  a mission. They are added together, then a fraction is dropped, and the result shows
+  them in one row with the accessory icon. They are for a character that plays the match
+  to its end:
+
+  | Bonus | Paid |
+  | --- | --- |
+  | For playing | Always |
+  | For winning, for losing | When its team won, or lost |
+  | For each medal | Once for each medal the match awards it, so never in a mission |
+  | For each kill | Once for each kill between teams; a mission's kills pay nothing |
+  | For winning as the captain | When it is the captain of the team that won |
+  | For staying alive | When it is alive at the end, not a ghost |
+
+  What a character wears when the match starts is what counts. An expired item stays
+  worn until its client asks about it, but one that had expired by the start pays
+  nothing.
 - **Keeping it:** the result is sent at once, as the client times its result screen
   from it, and what the match paid is kept after, away from the rooms' lock, in one
   transaction: the match, and a payment row for each character that started it,
@@ -696,7 +734,11 @@ A mission's enemies never attack, but take a turn of their own after every shot.
   have weights `Rewards:CardGoldWeight` and `Rewards:CardExperienceWeight`; each
   amount is drawn evenly between `Rewards:CardMinimumPercent` and
   `Rewards:CardMaximumPercent` of that pay, with a floor for its kind. A
-  character whose match paid nothing can still draw the floor. Eight non-null
+  character whose match paid nothing can still draw the floor. A gold card of a
+  character that wears a necklace is worth double: the client shows half of what it is
+  sent for one, with a badge, so the server sends and pays the doubled gold. The client
+  does so for as long as the necklace is worn, expired or not, and so does the server.
+  Eight non-null
   rewards are sent, one per room slot; an empty slot has a zero-gold card.
   Each character turns over one card of the first eight, which then belongs to
   no one else. The picked position only decides which card opens: the reward
@@ -957,5 +999,5 @@ dotnet run --project src/OpenTaan.GameServer -- --GameServer:Port=2181 --PlayTim
 | `Portraits:Folder` | none | Where the pictures clients send of their characters are kept. A relative path is taken from the content root. |
 | `Characters:CreatorParts` | `1, 3, 5, 8` | The appearance parts the client's character creator offers; a new character keeps only these. |
 | `Shop:CatalogFile` | none | Optional path to a local copy of the client's shop table: the client's own file, its XML or the JSON of its rows, told apart by their content. The client's buy requests name a row and the price it shows, so the server needs the same rows. It needs `Items:DefinitionsFile` too, which says which items the rows give are bingo materials: those go in the bingo inventory. Unset, the shop sells nothing; set to a file that is missing or not the shop's table, or without `Items:DefinitionsFile`, the server refuses to start. The rows that sell a bingo card are left out unless `Bingo:CardsFile` is set. See [`client-data/README.md`](../client-data/README.md). |
-| `Items:DefinitionsFile` | none | Optional path to a local copy of the client's item table: the client's own file, its XML or the JSON of its items, told apart by their content. It says what kind of item each one is. A request to use an item names only the item, so the server needs the same table to know what using it does; today that is renaming the character, and the shop puts the bingo materials it sells in the bingo inventory, and rings are given their abilities. Unset, every item a player uses is refused and rings are given no abilities; set to a file that is missing or not the item table, the server refuses to start. See [`client-data/README.md`](../client-data/README.md). |
+| `Items:DefinitionsFile` | none | Optional path to a local copy of the client's item table: the client's own file, its XML or the JSON of its items, told apart by their content. It says what kind of item each one is. A request to use an item names only the item, so the server needs the same table to know what using it does; today that is renaming the character, and the shop puts the bingo materials it sells in the bingo inventory, and rings, bracelets and necklaces are given their abilities. Unset, every item a player uses is refused and no item is given abilities; set to a file that is missing or not the item table, the server refuses to start. See [`client-data/README.md`](../client-data/README.md). |
 | `Bingo:CardsFile` | none | Optional path to a local copy of the client's bingo card table: the client's own file, its XML or the JSON of its cards, told apart by their content. A row of the shop names only the card it sells, so the server needs the same table to know what fills the card and what it gives. It needs `Items:DefinitionsFile` too, which says which rewards are bingo materials. Unset, there are no bingo cards and the shop leaves out the rows that sell one; set to a file that is missing or not the bingo card table, or that holds a card that cannot be played, or without `Items:DefinitionsFile`, the server refuses to start. See [`client-data/README.md`](../client-data/README.md). |

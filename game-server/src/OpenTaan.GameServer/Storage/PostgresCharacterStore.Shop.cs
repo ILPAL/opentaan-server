@@ -9,7 +9,7 @@ namespace OpenTaan.GameServer.Storage;
 /// <remarks>
 /// A purchase locks its character's row, and for cash its account's row after it, so that
 /// no two purchases spend the same balance or pass the most bingo cards a character can
-/// have, and no purchase gives anything unpaid for. It charges, gives the items and the card
+/// have, and no purchase gives anything unpaid for. It charges, gives the items, the card and the gold
 /// and records what it cost in one transaction.
 /// </remarks>
 public sealed partial class PostgresCharacterStore : IShopStore
@@ -24,9 +24,12 @@ public sealed partial class PostgresCharacterStore : IShopStore
 
     private const string SpendCashSql = "UPDATE accounts SET cash = cash - $2 WHERE account_id = $1";
 
+    private const string GiveGoldSql =
+        "UPDATE characters SET gold = LEAST(4294967295, gold + $2) WHERE character_id = $1 RETURNING gold";
+
     private const string RecordPurchaseSql =
-        "INSERT INTO character_purchases (account_id, character_id, shop_item_id, currency, price, balance_after, bought_at, bingo_card_def_id) " +
-        "VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING purchase_id";
+        "INSERT INTO character_purchases (account_id, character_id, shop_item_id, currency, price, balance_after, bought_at, bingo_card_def_id, given_gold) " +
+        "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING purchase_id";
 
     private const string RecordPurchaseItemSql =
         "INSERT INTO character_purchase_items (purchase_id, line, item_id, quantity, days) VALUES ($1, $2, $3, $4, $5)";
@@ -88,10 +91,16 @@ public sealed partial class PostgresCharacterStore : IShopStore
         };
         await ExecuteAsync(connection, transaction, spend, cancellationToken, payer, (long)row.Price).ConfigureAwait(false);
 
+        uint? goldAfterGift = row.GivenGold is { } given
+            ? checked((uint)(long)(await ScalarAsync(connection, transaction, GiveGoldSql, cancellationToken, (long)characterId, (long)given)
+                .ConfigureAwait(false))!)
+            : null;
+
         var left = balance - row.Price;
         var purchaseId = (long)(await ScalarAsync(connection, transaction, RecordPurchaseSql, cancellationToken,
             (long)buyer.AccountId, (long)characterId, (long)row.ShopItemId, CurrencyName(row.Currency), (long)row.Price, (long)left,
-            now.ToUniversalTime(), row.BingoCardId is { } soldCard ? (object)(long)soldCard : DBNull.Value).ConfigureAwait(false))!;
+            now.ToUniversalTime(), row.BingoCardId is { } soldCard ? (object)(long)soldCard : DBNull.Value,
+            row.GivenGold is { } recorded ? (object)(long)recorded : DBNull.Value).ConfigureAwait(false))!;
         for (var line = 0; line < row.Items.Count; line++)
         {
             var item = row.Items[line];
@@ -102,7 +111,7 @@ public sealed partial class PostgresCharacterStore : IShopStore
 
         var items = await ReadLockedAsync(connection, transaction, characterId, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return new PurchaseResult(PurchaseOutcome.Bought, left, items, placement.Changed, card);
+        return new PurchaseResult(PurchaseOutcome.Bought, left, items, placement.Changed, card, goldAfterGift);
     }
 
     // How the record of a purchase names the currency it was paid in.

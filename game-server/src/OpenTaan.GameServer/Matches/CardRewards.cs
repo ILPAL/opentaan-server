@@ -61,6 +61,23 @@ public static class CardRewards
         return [.. offers];
     }
 
+    /// <summary>
+    /// <paramref name="offers"/> with the gold of each character that <paramref name="wearsNecklace"/>
+    /// says wears one doubled. Experience is not: the client shows it as it is sent.
+    /// </summary>
+    public static MatchCardOffer[] DoubleGold(IReadOnlyList<MatchCardOffer> offers, Func<byte, bool> wearsNecklace)
+    {
+        ArgumentNullException.ThrowIfNull(offers);
+        ArgumentNullException.ThrowIfNull(wearsNecklace);
+
+        return
+        [
+            .. offers.Select(offer => offer.Kind == CardRewardKind.Gold && wearsNecklace(offer.Slot)
+                ? offer with { Amount = Scaled(offer.Amount, 200) }
+                : offer),
+        ];
+    }
+
     /// <summary>Builds exactly eight non-null rewards; empty slots carry an inert gold card.</summary>
     public static PcResultSetReward PacketOf(IReadOnlyList<uint?> characterIds, IReadOnlyList<MatchCardOffer> offers)
     {

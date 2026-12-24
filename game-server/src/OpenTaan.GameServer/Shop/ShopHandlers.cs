@@ -38,6 +38,10 @@ namespace OpenTaan.GameServer.Shop;
 /// the client names for it. Which items are bingo materials comes from <see cref="ItemTable"/>.
 /// </para>
 /// <para>
+/// A row paid in cash may also give gold, which the client lists with the row, before any
+/// necklace adds to it.
+/// </para>
+/// <para>
 /// A row may sell a bingo card. The client shows a card's reward before the player asks for
 /// it, so the reward is drawn here, as the card is bought, and the card is sent with it.
 /// </para>
@@ -59,6 +63,9 @@ public sealed partial class ShopHandlers(
     Random random,
     ILogger<ShopHandlers> logger)
 {
+    // The per cent a necklace adds to the gold a row paid in cash gives, as the client's text for it says.
+    private const uint NecklaceGoldPercent = 10;
+
     /// <summary>Sells the character in the request's slot the row it names, if it can be sold.</summary>
     public async ValueTask BuyAsync(ClientSession session, PqShopBuyItem request, CancellationToken cancellationToken)
     {
@@ -103,6 +110,8 @@ public sealed partial class ShopHandlers(
             return BuyStatus.Failed;
         }
 
+        row = row with { GivenGold = await GoldGivenAsync(request.CharacterId, row, now, cancellationToken).ConfigureAwait(false) };
+
         // The shop sells only cards that are in the catalog.
         var card = row.BingoCardId is { } cardId ? cards.Find(cardId) : null;
         var cardReward = card is null ? null : BingoRules.Draw(card.Rewards, random);
@@ -133,6 +142,11 @@ public sealed partial class ShopHandlers(
             _ => KeptCash(session, slot, purchase.Balance),
         };
         session.Send(balance);
+        if (purchase.GoldAfterGift is { } gold)
+        {
+            session.Send(PcUpdateMoney.GoldOf(slot, gold));
+        }
+
         foreach (var update in ClientInventory.UpdatesOf(slot, purchase.Items, purchase.Changed, clock))
         {
             session.Send(update);
@@ -150,6 +164,20 @@ public sealed partial class ShopHandlers(
         }
 
         return BuyStatus.Bought;
+    }
+
+    // The gold the row gives this buyer: more to one who wears a necklace, for a row paid in
+    // cash, unless the necklace has expired.
+    private async ValueTask<uint?> GoldGivenAsync(uint characterId, ShopRow row, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (row is not { GivenGold: { } gold, Currency: ShopCurrency.Cash }
+            || await characters.FindByIdAsync(characterId, cancellationToken).ConfigureAwait(false) is not { } buyer
+            || buyer.Worn.OptionsAt(now).Options.All(option => option.Type != AbilityTypes.Necklace))
+        {
+            return row.GivenGold;
+        }
+
+        return (uint)Math.Min(uint.MaxValue, gold + ((ulong)gold * NecklaceGoldPercent / 100));
     }
 
     // Where each of the row's items goes, or null when the request names an inventory that
