@@ -103,6 +103,7 @@ builder.Services
         o => o.MaxNameLength is > 0 and <= RoomOptions.LongestNameAllowed,
         $"Rooms:MaxNameLength must be between 1 and {RoomOptions.LongestNameAllowed}, so that every room reply fits a frame")
     .Validate(o => o.MissionsProblem() is null, $"{RoomOptions.Section}:Missions must list mission {Room.FirstMission}, with 1 to {RoomOptions.MaxMissionLevels} levels for each mission")
+    .Validate(o => o.RandomWeaponsCanBeDrawn, $"{RoomOptions.Section}:RandomWeapons must list at least one weapon, and never {MatchRules.RandomWeapon}, the random pick itself")
     .ValidateOnStart();
 builder.Services.AddSingleton<IValidateOptions<RoomOptions>, RoomMapsValidation>();
 

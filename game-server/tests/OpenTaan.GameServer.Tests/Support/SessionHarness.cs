@@ -85,6 +85,7 @@ internal static class SessionHarness
             [203] = [3, 6, 12, 13, 15, 21],
         },
         RandomMapExtras = [300, 500],
+        RandomWeapons = [.. Enumerable.Range(0, 12).Select(weapon => (ushort)weapon), 100, 300],
     };
 
     /// <summary>The shipped match settings with a fixed wind so tests can compare whole packets.</summary>
