@@ -24,11 +24,11 @@ public static class MatchRules
     /// <summary>The team a mission's own side is on, which wins when every player is out.</summary>
     public const byte MissionsTeam = 2;
 
-    /// <summary>The weapon a player picks to have one chosen for it.</summary>
+    /// <summary>
+    /// The weapon a player picks to have one drawn for it at the start of each match; see
+    /// <see cref="RoomOptions.RandomWeapons"/>.
+    /// </summary>
     public const ushort RandomWeapon = 200;
-
-    /// <summary>The weapon a random pick is played as: the dragon.</summary>
-    public const ushort RandomWeaponPlayedAs = 300;
 
     /// <summary>Where every character starts, across the map.</summary>
     public const int StartX = 200;
@@ -77,9 +77,6 @@ public static class MatchRules
     /// <summary>The name of a result card's gold.</summary>
     public const string GoldRewardName = "Gold";
 
-    /// <summary>The weapon a character picked as it is played: a random pick becomes the dragon.</summary>
-    public static ushort WeaponPlayed(ushort picked) => picked == RandomWeapon ? RandomWeaponPlayedAs : picked;
-
     /// <summary>
     /// Whether a match played by <paramref name="gameMode"/> has a captain for each team.
     /// Only then does its start name any: the client gives a captain an extra shot with
@@ -95,7 +92,7 @@ public static class MatchRules
     /// </summary>
     public static bool GivesItems(GameMode gameMode) => gameMode is GameMode.Items or GameMode.CaptainItems;
 
-    /// <summary>How the character in slot <paramref name="slot"/>, with weapon <paramref name="weaponId"/>, starts.</summary>
+    /// <summary>How the character in slot <paramref name="slot"/>, playing with weapon <paramref name="weaponId"/>, starts.</summary>
     public static GameSlotPlayInfo StartOf(byte slot, ushort weaponId, MatchOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -107,7 +104,7 @@ public static class MatchRules
             options.StartingHp,
             options.StartingHp,
             Seed: 0,
-            WeaponPlayed(weaponId),
+            weaponId,
             options.MaxAmmo,
             Field3C: 0,
             StartingAmmo: 0);

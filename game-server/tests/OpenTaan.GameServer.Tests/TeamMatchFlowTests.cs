@@ -60,6 +60,29 @@ public sealed class TeamMatchFlowTests
     }
 
     [Fact]
+    public async Task EachCharacterOnTheRandomWeaponHasOneDrawnForItAlone()
+    {
+        var chance = new ScriptedChance(Seed);
+        var services = Services(random: chance);
+        await using var host = await ArriveAsync(services, ChannelId, "Kimi");
+        await using var guest = await ArriveAsync(services, ChannelId, "Rồng");
+        await TeamRoomAsync(host, guest);
+        foreach (var player in new[] { host, guest })
+        {
+            var pick = new PqGameSessionChangeWeapon(player.CharacterIds[0], MatchRules.RandomWeapon);
+            await player.SendAsync(pick);
+            await EveryoneToldAsync(new PcGameSessionChangeWeapon(pick.CharacterId, pick.WeaponId), PcGameSessionChangeWeapon.TryRead, host, guest);
+        }
+
+        chance.Draws.Enqueue(3);
+        chance.Draws.Enqueue(12);
+        var start = await StartedAsync(host, host, guest);
+
+        Assert.Equal([(ushort)3, 100], start.Players.Select(player => player.WeaponId));
+        Assert.Equal([14, 14], chance.DrawnAmong);
+    }
+
+    [Fact]
     public async Task AMatchSendsTheConfiguredHealthAndAmmoAtStartAndWindAndAmmoOnTheFirstTurn()
     {
         var matches = new ConfigurationBuilder()

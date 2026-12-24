@@ -508,9 +508,17 @@ public sealed partial class RoomDirectory
             ArmLoadWaitLocked(room, match, settings.LongestLoad);
         }
 
-        SendToRoomLocked(room, new PcGameSessionStartGame(match.MapId, room.PlayData(settings), Wind: 0, Field24: 0, match.CaptainSlots, match.Seed));
+        SendToRoomLocked(room, new PcGameSessionStartGame(match.MapId, room.PlayData(settings, WeaponPlayed), Wind: 0, Field24: 0, match.CaptainSlots, match.Seed));
         UpdateFriendLocationLocked(room, FriendLocation.Game);
         lobbies.Tell(room.ChannelId, new PcLobbyUpdateRoomList([room.Listing()]));
+    }
+
+    // The weapon a character plays its match with: the one it picked or, for the random pick,
+    // one drawn evenly for it alone. The room keeps the pick, so its next match draws again.
+    private ushort WeaponPlayed(ushort picked)
+    {
+        var weapons = options.Value.RandomWeapons;
+        return picked == MatchRules.RandomWeapon ? weapons[random.Next(weapons.Count)] : picked;
     }
 
     // Begins the level the mission has just moved to, and tells everyone in the match. The

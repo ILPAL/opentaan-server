@@ -50,7 +50,7 @@ public enum RoomCreation
 /// <param name="options">The room settings.</param>
 /// <param name="matchOptions">The match settings.</param>
 /// <param name="time">The clock a match's waits run on.</param>
-/// <param name="random">Where a match's seed, a result card picked for a player, and the server's item boxes and items come from.</param>
+/// <param name="random">Where a match's seed, what a random pick is played as, a result card picked for a player, and the server's item boxes and items come from.</param>
 /// <param name="itemDrops">The items a box or a bonus gives in a match between teams.</param>
 /// <param name="rewards">What a match pays each character.</param>
 /// <param name="payouts">Keeps what each match paid, away from this lock.</param>

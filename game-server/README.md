@@ -406,8 +406,8 @@ moment sees each change exactly once: in the room it is sent, or after it.
   players are all on one side, and not while ready.
 - **Weapon:** a player picks the weapon each of its own characters takes into the
   match. Any weapon is kept as the client sends it, its random pick included: the
-  weapons come from the client's own files, and the match decides what a random
-  pick becomes.
+  weapons come from the client's own files, and each match draws what a random
+  pick is played as.
 - **Options:** the host changes the room's game mode, chances and map, or a mission's
   difficulty, within what the client's options dialog offers: in a room of teams a
   map the client lists for the channel's mode (`Rooms:MapsByChannelMode`), its
@@ -489,11 +489,11 @@ A mission's enemies never attack, but take a turn of their own after every shot.
 
 - **Starting:** the host starts once every guest is ready. Everyone in the room is
   told how each character starts, and only the characters. A random weapon is
-  played as the dragon. The start names a captain for each team in the modes with
-  captains, and none in the others, as above. The lobby shows the room playing, and
-  no one enters it until
-  it waits again. A start the rules do not allow is not answered: the client waits
-  on none.
+  played as one drawn evenly at every start, for each character on its own, from
+  `Rooms:RandomWeapons`; the room still shows the pick. The start names a captain for
+  each team in the modes with captains, and none in the others, as above. The lobby
+  shows the room playing, and no one enters it until it waits again. A start the
+  rules do not allow is not answered: the client waits on none.
   - A mission room's host alone may start. The mission is laid out from a seed drawn
     for this match, from which every client lays it out alike. A mission the client
     might not have is never started: it would leave every client in the room without
@@ -955,6 +955,7 @@ dotnet run --project src/OpenTaan.GameServer -- --GameServer:Port=2181 --PlayTim
 | `Rooms:MapsByChannelMode` | mode `6`: maps `1` to `21` and the random picks `200` to `203` | The maps the host of a room of teams may pick, by the mode of the room's channel: those the client's own map list offers in that mode. Every mode `Channels:List` uses needs a list, or the server refuses to start. |
 | `Rooms:RandomMaps` | `200`: maps `1` to `21`; `201`: `7, 8, 12, 14, 19, 20`; `202`: maps `1` to `21` but `3, 6, 12, 15`; `203`: `3, 6, 12, 13, 15, 21` | For each of the client's random picks, its group of maps, as the client's own map table has them: a match on the pick is played on a map drawn evenly from the group's maps that the channel's mode offers, and the extras. The server refuses to start if a random pick a mode offers has no map to draw from there, if a map that is no random pick has a group, or if a group or the extras hold a random pick. |
 | `Rooms:RandomMapExtras` | `300, 500` | Maps every random pick may also be played on: maps the client can load but never offers a host. |
+| `Rooms:RandomWeapons` | `0` to `11`, `100`, `300` | The weapons a random pick of weapon is played as, by the ids of the client's own weapon table: one of them, drawn evenly for each character at every start, so one listed twice is drawn twice as often. The shipped ones are the twelve a player may pick and two the client never lists: `100`, the nuclear, whose special shot fires nothing, and `300`, the dragon. The server refuses to start with none, or with `200`, the random pick itself, among them; it does not check that the client has the others, and a character given a weapon it does not have starts with none. |
 | `Rooms:Missions` | mission `0`, of `4` levels | The missions a mission room may play, by number, each with its number of levels: those the client's own mission list offers. Must hold mission `0`, which every new mission room plays until its host picks another, and give each mission 1 to 254 levels. |
 | `Matches:LevelReadyWait` | `00:00:10` | How long a mission level's first turn waits for every client to report the level's opening over. |
 | `Matches:LoadWait` | `00:00:05` | How long the first turn of a match between teams waits, once the first client has reported the match loaded, for every other client to report it too. |
