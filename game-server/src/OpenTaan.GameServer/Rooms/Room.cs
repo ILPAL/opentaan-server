@@ -178,12 +178,13 @@ internal sealed class Room
 
     /// <summary>How each character in the room starts a match, in the order of their slots.</summary>
     /// <param name="options">The match settings.</param>
+    /// <param name="startOf">Where the character in a slot starts.</param>
     /// <param name="weaponPlayed">The weapon a character plays with, from the one it picked: asked once for each character.</param>
-    public IReadOnlyList<GameSlotPlayInfo> PlayData(MatchOptions options, Func<ushort, ushort> weaponPlayed) =>
+    public IReadOnlyList<GameSlotPlayInfo> PlayData(MatchOptions options, Func<byte, StartPoint> startOf, Func<ushort, ushort> weaponPlayed) =>
     [
         .. Enumerable.Range(0, _seats.Length)
             .Where(slot => _seats[slot] is not null)
-            .Select(slot => MatchRules.StartOf((byte)slot, weaponPlayed(_seats[slot]!.WeaponId), options)),
+            .Select(slot => MatchRules.StartOf((byte)slot, startOf((byte)slot), weaponPlayed(_seats[slot]!.WeaponId), options)),
     ];
 
     /// <summary>The level of the character in each slot, null for a slot with none, by slot.</summary>

@@ -39,11 +39,12 @@ public sealed class ClientDataCommandTests : IDisposable
         Write("data/e", Damaged(OriginalFile.Write(Items().ToRecords(), Wrapping)));
         Write("data/f", "<Maps />"u8.ToArray());
         Write("data/g", "<Maps>"u8.ToArray());
-        Write("data/h", """{ "maps": [] }"""u8.ToArray());
+        Write("data/h", """{ "notes": [] }"""u8.ToArray());
         Write("data/i", "notes"u8.ToArray());
         Write("data/j", OriginalFile.Write(Shop().ToRecords()[..^1], Wrapping));
         _root.CreateSubdirectory("data/k");
         Write("data/l", OriginalFile.Write(Cards().ToRecords(), Wrapping));
+        Write("data/m", """{ "maps": [ { "mapId": 901, "places": [ { "x": 120, "y": 640 } ] } ] }"""u8.ToArray());
 
         var (code, output, error) = Run("identify", "data");
 
@@ -60,6 +61,7 @@ public sealed class ClientDataCommandTests : IDisposable
             $"{Path.Combine(data.FullName, "i")}: it is not the client's own file, nor XML, nor JSON",
             $"{Path.Combine(data.FullName, "j")}: the client's own file, refused: its records cannot be read as the client's shop table: ",
             $"{Path.Combine(data.FullName, "l")}: the client's own file of the client's bingo card table",
+            $"{Path.Combine(data.FullName, "m")}: JSON of the places where characters start on the client's maps",
         ];
         var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal((ClientDataCommand.Done, string.Empty, expected.Length), (code, error, lines.Length));

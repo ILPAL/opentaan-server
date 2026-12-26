@@ -3,11 +3,14 @@
 This folder can hold a local item drop table for a server that sets
 `Matches:ItemDropsFile`, the client's shop table for a server that sets
 `Shop:CatalogFile`, the client's item table for a server that sets
-`Items:DefinitionsFile`, and the client's bingo card table for a server that sets
-`Bingo:CardsFile`. The default item pool comes from `Matches:ItemBoxItemIds` in
-`appsettings.json`; with no shop file, the shop sells nothing; with no items file, no
-item can be used; with no bingo card file, the shop sells no bingo cards. See [ADR 0010](../docs/adr/0010-no-game-client-files.md) for the
-repository's handling of game-client files.
+`Items:DefinitionsFile`, the client's bingo card table for a server that sets
+`Bingo:CardsFile`, and the places where characters start on the client's maps for a server
+that sets `Matches:StartPlacesFile`. The default item pool comes from
+`Matches:ItemBoxItemIds` in `appsettings.json`; with no shop file, the shop sells nothing;
+with no items file, no item can be used; with no bingo card file, the shop sells no bingo
+cards; with no file of start places, every match starts its characters in one place. See
+[ADR 0010](../docs/adr/0010-no-game-client-files.md) for the repository's handling of
+game-client files.
 
 The server finds this folder by looking up from where it starts, so `dotnet run`
 finds it from the repository. `docker-compose.yml` mounts it read-only into the game
@@ -458,3 +461,60 @@ written only where they differ from what the client's table gives them. A number
 decimal, or hexadecimal after `0x`.
 
 These examples use invented IDs for testing.
+
+## The start places
+
+Set `Matches:StartPlacesFile` to a file of the places where characters start on the
+client's maps, such as `client-data/start-places.json`, to start every match between teams
+at its map's own places. Without it every character starts in one place, whatever the map.
+That place is inside the ground of some maps and over none on others, where a match cannot
+be played. A mission's characters start in that one place either way.
+
+The client's map files hold the places, each behind all the pictures of its map, so the
+server reads them only from JSON that holds nothing else. It has no command that writes
+the JSON, so extract the places from the map data of your own client:
+
+- Each map is an archive in the client's `Data/map` folder, and the places are at the end
+  of the `map.0m` inside it: a count, then for each place its `x`, its `y`, a byte for the
+  team, which is 0 for either, and a byte for the number that is its `group` here.
+- The table of maps, `data07.0m` in the `DataSub` folder, says which id each archive's map
+  has.
+
+What you extract is the client's data, so it stays on your machine as the client's files do.
+
+The JSON lists the maps under `maps`, each by its id with its `places`:
+
+```json
+{
+  "maps": [
+    {
+      "mapId": 901,
+      "places": [
+        { "x": 120, "y": 640, "team": 1 },
+        { "x": 500, "y": 610 },
+        { "x": 880, "y": 655, "team": 2 },
+        { "x": 260, "y": 630, "team": 1, "group": 1 },
+        { "x": 740, "y": 645, "team": 2, "group": 1 }
+      ]
+    }
+  ]
+}
+```
+
+A place is an `x` across and a `y` down the map, on the ground. One with a `team`, 1 or 2,
+is for that team's characters alone, and one without for either team's, as the client's own
+code has it. Its `group` is 0 when it is left out. The client's map files number their
+places so, and nothing in the client uses the number. This server takes it for the group of
+places a match is laid out in, since those with one number are always for both teams.
+
+Each match draws one of its map's groups, and every character takes one of the group's
+places at random: one of its team's own as long as there is any, then one for either team.
+A character the group has no place left for takes one of another group, and characters
+share a place only once the map has none left. Everyone starts facing the middle of the
+map's places.
+
+On a map the file does not list, everyone starts in the one place. A file that is not
+there or cannot be read, lists no map or one of them twice, or leaves a team without a
+place on a map stops the server at start with a line that says so.
+
+This example uses an invented map.

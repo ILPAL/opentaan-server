@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Configuration;
+using OpenTaan.GameServer.DataSub;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.Protocol.GamePlay;
 using OpenTaan.Protocol.Lobby;
@@ -57,6 +58,45 @@ public sealed class TeamMatchFlowTests
                 MissionSeed: 0),
             start);
         await QuietAsync(host, guest);
+    }
+
+    [Fact]
+    public async Task EachCharacterStartsAtAPlaceOfTheMapsOwnFacingTheMiddleOfTheMap()
+    {
+        var places = new StartPlaces(
+        [
+            new MapStartPlaces(1, [new StartPlace(880, 655, Team: 2), new StartPlace(500, 610), new StartPlace(120, 640, Team: 1)]),
+            new MapStartPlaces(7, [new StartPlace(333, 444)]),
+        ]);
+        var services = Services(random: new ScriptedChance(Seed), startPlaces: places);
+        await using var host = await ArriveAsync(services, ChannelId, "Kimi");
+        await using var guest = await ArriveAsync(services, ChannelId, "Rồng");
+        await TeamRoomAsync(host, guest);
+
+        var start = await StartedAsync(host, host, guest);
+
+        Assert.Equal(1, start.MapId);
+        Assert.Equal([(0, 120, 640, false), (2, 880, 655, true)], start.Players.Select(player => ((int)player.SlotIndex, player.X, player.Y, player.FacesLeft)));
+        await QuietAsync(host, guest);
+    }
+
+    [Fact]
+    public async Task ACharacterThatDiesBeforeItsClientSaysWhereItStandsIsAGhostWhereItStarted()
+    {
+        var places = new StartPlaces([new MapStartPlaces(1, [new StartPlace(120, 640, Team: 1), new StartPlace(880, 655, Team: 2)])]);
+        var services = Services(time: new ManualTime(), startPlaces: places);
+        await using var host = await ArriveAsync(services, ChannelId, "Kimi");
+        await using var guest = await ArriveAsync(services, ChannelId, "Rồng");
+        await TeamRoomAsync(host, guest);
+        await StartedAsync(host, host, guest);
+        await host.SendAsync(Loading());
+        await guest.SendAsync(Loading());
+        await TeamTurnToldAsync(0, host, guest);
+
+        await host.SendAsync(new PcGamePlayDeathByDrop(0, 0x0506, 0x0708));
+
+        await guest.ReceiveAsync<PcGamePlayDeathByDrop>(PcGamePlayDeathByDrop.TryRead);
+        await EveryoneToldAsync(new PcGamePlayMakeGhost(0, 120, 640, 1), PcGamePlayMakeGhost.TryRead, host, guest);
     }
 
     [Fact]
@@ -245,8 +285,13 @@ public sealed class TeamMatchFlowTests
     [Fact]
     public async Task ARandomPickIsPlayedOnAMapDrawnEvenlyFromItsGroupAndTheExtrasAndTheRoomStillShowsIt()
     {
-        var chance = new ScriptedChance(Seed) { Draw = 6 };
-        var services = Services(random: chance);
+        var chance = new ScriptedChance(Seed);
+        chance.Draws.Enqueue(6);
+        var services = Services(random: chance, startPlaces: new StartPlaces(
+        [
+            new MapStartPlaces(201, [new StartPlace(1, 2)]),
+            new MapStartPlaces(300, [new StartPlace(120, 640, Team: 1), new StartPlace(880, 655, Team: 2)]),
+        ]));
         await using var host = await ArriveAsync(services, ChannelId, "Kimi");
         await using var guest = await ArriveAsync(services, ChannelId, "Rồng");
         await using var late = await ArriveAsync(services, ChannelId, "Linh");
@@ -257,9 +302,10 @@ public sealed class TeamMatchFlowTests
         var start = await StartedAsync(host, host, guest);
 
         // The six maps of its group the channel offers, then the two extras: the seventh is
-        // the first extra.
-        Assert.Equal([8], chance.DrawnAmong);
+        // the first extra. Everyone starts at the places of the map drawn, not of the pick.
+        Assert.Equal(8, chance.DrawnAmong[0]);
         Assert.Equal(300, start.MapId);
+        Assert.Equal([(120, 640), (880, 655)], start.Players.Select(player => (player.X, player.Y)));
         var change = Assert.Single((await late.ReceiveAsync<PcLobbyUpdateRoomList>(PcLobbyUpdateRoomList.TryRead)).Changes);
         Assert.Equal((RoomStatus.Playing, (ushort)201), (change.Room!.Status, change.Room.MapId));
         await QuietAsync(host, guest, late);

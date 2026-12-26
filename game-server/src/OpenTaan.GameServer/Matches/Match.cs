@@ -64,6 +64,7 @@ internal sealed class Match : IDisposable
     private readonly HashSet<ClientSession> _ready = [];
     private readonly HashSet<ClientSession> _finished = [];
     private readonly HashSet<ClientSession> _answered = [];
+    private readonly IReadOnlyDictionary<byte, StartPoint> _starts;
     private readonly Dictionary<byte, (int X, int Y)> _positions = [];
     private readonly Dictionary<byte, (int X, int Y)> _ghostTargets = [];
     private readonly HashSet<byte> _bonusOwed = [];
@@ -78,6 +79,7 @@ internal sealed class Match : IDisposable
         IReadOnlyDictionary<byte, ClientSession> players,
         IReadOnlyList<Character?> characters,
         IReadOnlyList<byte> captainSlots,
+        IReadOnlyDictionary<byte, StartPoint> starts,
         RewardOptions rewards,
         DateTimeOffset started)
     {
@@ -89,6 +91,7 @@ internal sealed class Match : IDisposable
         _stats = new MatchStats(rewards.AssistSupportPoints, rewards.ItemGiftSupportPoints);
         _players = new Dictionary<byte, ClientSession>(players);
         _characters = [.. characters];
+        _starts = starts;
         if (_characters.Length != GameSlotInfo.SlotCount || players.Keys.Any(slot => _characters[slot] is null))
         {
             throw new ArgumentException("There is a character for every slot a player plays, by slot.", nameof(characters));
@@ -115,13 +118,14 @@ internal sealed class Match : IDisposable
         IReadOnlyList<Character?> characters,
         RewardOptions rewards,
         DateTimeOffset started) =>
-        new(missionId, new MissionLevels(levels), seed, players, characters, PcGameSessionStartGame.NoCaptains, rewards, started);
+        new(missionId, new MissionLevels(levels), seed, players, characters, PcGameSessionStartGame.NoCaptains, new Dictionary<byte, StartPoint>(), rewards, started);
 
     /// <summary>A match between teams on map <paramref name="mapId"/>, started by the characters in <paramref name="players"/>.</summary>
     /// <param name="mapId">The map played on.</param>
     /// <param name="players">The connection playing the character in each slot, by slot, each on its slot's team.</param>
     /// <param name="characters">The character in each slot as it starts the match, null for a slot with none, by slot.</param>
     /// <param name="captainSlots">For each team number, the slot of the team's captain, or <see cref="PcGameSessionStartGame.NoCaptain"/>.</param>
+    /// <param name="starts">Where the character in each slot starts, by slot: without an entry, at <see cref="MatchRules.CommonStart"/>.</param>
     /// <param name="rewards">The match's reward settings, including points for assists and item gifts.</param>
     /// <param name="started">When the match started.</param>
     public static Match BetweenTeams(
@@ -129,9 +133,10 @@ internal sealed class Match : IDisposable
         IReadOnlyDictionary<byte, ClientSession> players,
         IReadOnlyList<Character?> characters,
         IReadOnlyList<byte> captainSlots,
+        IReadOnlyDictionary<byte, StartPoint> starts,
         RewardOptions rewards,
         DateTimeOffset started) =>
-        new(mapId, levels: null, MatchRules.NoMissionSeed, players, characters, captainSlots, rewards, started);
+        new(mapId, levels: null, MatchRules.NoMissionSeed, players, characters, captainSlots, starts, rewards, started);
 
     /// <summary>The match, which no other match shares, as what it paid is kept.</summary>
     public Guid Id { get; }
@@ -420,14 +425,18 @@ internal sealed class Match : IDisposable
     /// <summary>The statistics of the character in <paramref name="slot"/>.</summary>
     public MatchStatistics StatsOf(byte slot) => _stats.Of(slot);
 
+    /// <summary>Where the character in <paramref name="slot"/> starts the match.</summary>
+    public StartPoint StartOf(byte slot) => _starts.GetValueOrDefault(slot, MatchRules.CommonStart);
+
     /// <summary>Records where the character in <paramref name="slot"/> stands now.</summary>
     public void Moved(byte slot, int x, int y) => _positions[slot] = (x, y);
 
-    /// <summary>Where the character in <paramref name="slot"/> was last reported standing, or <paramref name="start"/> before any report.</summary>
-    public (int X, int Y) PositionOf(byte slot, (int X, int Y) start) => _positions.GetValueOrDefault(slot, start);
+    /// <summary>Where the character in <paramref name="slot"/> was last reported standing, or where it started before any report.</summary>
+    public (int X, int Y) PositionOf(byte slot) =>
+        _positions.TryGetValue(slot, out var position) ? position : (StartOf(slot).X, StartOf(slot).Y);
 
-    /// <summary>Where each character still in the match was last reported standing, or <paramref name="start"/> before any report, in slot order.</summary>
-    public IReadOnlyList<(int X, int Y)> InPlayPositions((int X, int Y) start) => [.. InPlayOrdered().Select(slot => PositionOf(slot, start))];
+    /// <summary>Where each character still in the match stands, as <see cref="PositionOf"/> has it, in slot order.</summary>
+    public IReadOnlyList<(int X, int Y)> InPlayPositions() => [.. InPlayOrdered().Select(PositionOf)];
 
     /// <summary>Records where the ghost of the character in <paramref name="slot"/> is to go.</summary>
     public void AimGhost(byte slot, int x, int y) => _ghostTargets[slot] = (x, y);
@@ -444,14 +453,14 @@ internal sealed class Match : IDisposable
 
     /// <summary>
     /// The move of every ghost that has not reached its target yet, in slot order: from where
-    /// its client last reported it, or <paramref name="start"/> before any report, to its target.
-    /// A ghost that stops short is sent on its way again with every turn, until it arrives.
+    /// it stands, as <see cref="PositionOf"/> has it, to its target. A ghost that stops short is
+    /// sent on its way again with every turn, until it arrives.
     /// </summary>
-    public IReadOnlyList<GhostMove> GhostMoves((int X, int Y) start) =>
+    public IReadOnlyList<GhostMove> GhostMoves() =>
     [
         .. _ghostTargets
             .OrderBy(ghost => ghost.Key)
-            .Select(ghost => (Slot: ghost.Key, From: PositionOf(ghost.Key, start), To: ghost.Value))
+            .Select(ghost => (Slot: ghost.Key, From: PositionOf(ghost.Key), To: ghost.Value))
             .Where(ghost => ghost.From != ghost.To)
             .Select(ghost => new GhostMove(ghost.Slot, ghost.From.X, ghost.From.Y, ghost.To.X, ghost.To.Y)),
     ];

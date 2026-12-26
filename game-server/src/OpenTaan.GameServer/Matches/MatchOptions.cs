@@ -153,6 +153,13 @@ public sealed class MatchOptions
     /// </summary>
     public string? ItemDropsFile { get; set; }
 
+    /// <summary>
+    /// The places where characters start on each map in a match between teams, in JSON, kept
+    /// beside the server. A relative path is looked for from the server's folder up. Unset,
+    /// every character starts at <see cref="MatchRules.CommonStart"/>. See <see cref="StartPlaces"/>.
+    /// </summary>
+    public string? StartPlacesFile { get; set; }
+
     /// <summary>What is wrong with the settings, for the message the server refuses to start with; null when nothing is.</summary>
     public string? Problem()
     {

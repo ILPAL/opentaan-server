@@ -321,7 +321,9 @@ public static class ClientDataCommand
                     }
                 }
 
-                return new Reading($"{FormName(ClientDataFormat.Json)} of no table this server reads", null);
+                return StartPlacesJson.TryRead(file, out _) is null
+                    ? new Reading($"{FormName(ClientDataFormat.Json)} of {StartPlacesJson.Name}", new JsonFile())
+                    : new Reading($"{FormName(ClientDataFormat.Json)} of no table this server reads", null);
             default:
                 return new Reading(ClientDataFile.InNoFormat, null);
         }

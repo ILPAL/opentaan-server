@@ -268,7 +268,7 @@ public sealed partial class RoomDirectory
                 SendToRoomLocked(room, fall, except: session);
             }
 
-            SendToRoomLocked(room, MatchRules.GhostOf(slot, match.PositionOf(slot, MatchRules.StartPosition)));
+            SendToRoomLocked(room, MatchRules.GhostOf(slot, match.PositionOf(slot)));
             LogDied(logger, room.Number, slot);
             ContinueAfterOutLocked(room, match);
             return null;
@@ -341,7 +341,7 @@ public sealed partial class RoomDirectory
         {
             var space = Math.Max(0, options.MostItemBoxes - match.Field.Count);
             var placed = match.Field.Place(
-                match.InPlayPositions(MatchRules.StartPosition),
+                match.InPlayPositions(),
                 Math.Min(options.PlacedItemBoxesPerTurn, space),
                 options.ItemBoxLowest,
                 options.ItemBoxHighest,
@@ -358,7 +358,7 @@ public sealed partial class RoomDirectory
         var windMax = options.TurnWind ?? options.TurnWindMax;
         var wind = windMin == windMax ? windMin : random.Next(windMin, windMax + 1);
         match.ShotBoxes = shotBoxes;
-        SendToRoomLocked(room, MatchRules.TurnOf(slot, match.TurnCount, shotBoxes, wind, options, match.GhostMoves(MatchRules.StartPosition)));
+        SendToRoomLocked(room, MatchRules.TurnOf(slot, match.TurnCount, shotBoxes, wind, options, match.GhostMoves()));
     }
 
     // Takes note of the boxes the turn's shot catches and drops, in a match between teams.
