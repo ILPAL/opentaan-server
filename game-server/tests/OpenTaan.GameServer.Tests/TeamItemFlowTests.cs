@@ -396,7 +396,7 @@ public sealed class TeamItemFlowTests
     private static async Task ThirdDiesAsync(Player host, Player second, Player third)
     {
         await third.SendAsync(new PqGamePlayMakeGhost(1));
-        await EveryoneToldAsync(new PcGamePlayMakeGhost(1, 500, Ground, 1), PcGamePlayMakeGhost.TryRead, host, second, third);
+        await EveryoneToldAsync(new PcGamePlayMakeGhost(1, 500, Ground, 0), PcGamePlayMakeGhost.TryRead, host, second, third);
     }
 
     // The player passes the turn of the character in slot, and the others are passed the pass.

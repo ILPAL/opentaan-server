@@ -157,9 +157,9 @@ public sealed class RewardFlowTests
         var (x, y, _) = MatchRules.CommonStart;
 
         await pair.SendAsync(new PqGamePlayMakeGhost(0));
-        await EveryoneToldAsync(new PcGamePlayMakeGhost(0, x, y, MatchRules.PlayersTeam), PcGamePlayMakeGhost.TryRead, pair);
+        await EveryoneToldAsync(new PcGamePlayMakeGhost(0, x, y, 1), PcGamePlayMakeGhost.TryRead, pair);
         await pair.SendAsync(new PqGamePlayMakeGhost(1));
-        await EveryoneToldAsync(new PcGamePlayMakeGhost(1, x, y, MatchRules.PlayersTeam), PcGamePlayMakeGhost.TryRead, pair);
+        await EveryoneToldAsync(new PcGamePlayMakeGhost(1, x, y, 0), PcGamePlayMakeGhost.TryRead, pair);
         await FinishedAsync(0, pair);
 
         // Lost by the deaths of both, each paid the quarter a lost mission pays, the second told as account slot 1.

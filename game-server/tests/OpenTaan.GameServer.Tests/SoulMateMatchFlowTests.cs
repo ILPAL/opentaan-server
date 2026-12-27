@@ -45,8 +45,8 @@ public sealed class SoulMateMatchFlowTests
         await fourth.SendAsync(Loading(3));
         await TeamTurnToldAsync(0, everyone);
         await ShotAsync(host, 0, second, third, fourth);
-        await GhostAsync(second, 2, 2, everyone);
-        await GhostAsync(fourth, 3, 2, everyone);
+        await GhostAsync(second, 2, direction: 0, everyone);
+        await GhostAsync(fourth, 3, direction: 0, everyone);
         await FinishedAsync(0, everyone);
         await EndToldAsync(1, [new SeatOf(host, 0), new SeatOf(second, 2), new SeatOf(third, 1), new SeatOf(fourth, 3)], everyone);
         await AssertSoulPointUpdateAsync(host, winPoints);
@@ -138,8 +138,8 @@ public sealed class SoulMateMatchFlowTests
         await LevelBegunAsync(1, everyone);
         await FirstTurnAsync(1, 0, everyone);
         await ShotAsync(host, 0, mate);
-        await GhostAsync(host, 0, MatchRules.PlayersTeam, everyone);
-        await GhostAsync(mate, 1, MatchRules.PlayersTeam, everyone);
+        await GhostAsync(host, 0, direction: 1, everyone);
+        await GhostAsync(mate, 1, direction: 0, everyone);
         await FinishedAsync(0, everyone);
         await EndMissionToldAsync(MatchRules.MissionsTeam,
             [new SeatOf(host, 0, Damage: 0x0506, HitRate: 1f), new SeatOf(mate, 1)], everyone);
@@ -226,10 +226,10 @@ public sealed class SoulMateMatchFlowTests
             (await soulMates.AnswerAsync(second.CharacterId, first.CharacterId, true, static _ => true, Cancel)).Outcome);
     }
 
-    private static async Task GhostAsync(Player owner, byte slot, byte team, Player[] everyone)
+    private static async Task GhostAsync(Player owner, byte slot, byte direction, Player[] everyone)
     {
         await owner.SendAsync(new PqGamePlayMakeGhost(slot));
-        await EveryoneToldAsync(new PcGamePlayMakeGhost(slot, MatchRules.StartX, MatchRules.StartY, team), PcGamePlayMakeGhost.TryRead, everyone);
+        await EveryoneToldAsync(new PcGamePlayMakeGhost(slot, MatchRules.StartX, MatchRules.StartY, direction), PcGamePlayMakeGhost.TryRead, everyone);
     }
 
     private static async Task AssertPairPointsAsync(ISoulMateStore soulMates, Player left, Player right, uint expected)
