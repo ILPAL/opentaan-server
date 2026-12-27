@@ -151,7 +151,7 @@ public sealed class RoomSettingsTests
     {
         var shipped = Shipped().GetSection(RoomOptions.Section).Get<RoomOptions>()!;
 
-        Assert.Equal(new Dictionary<ushort, byte> { [0] = 4 }, shipped.Missions);
+        Assert.Equal(new Dictionary<ushort, byte> { [0] = 4, [1] = 5 }, shipped.Missions);
         Assert.Null(shipped.MissionsProblem());
         Assert.Equal(shipped.Missions, SessionHarness.ShippedRoomOptions().Missions);
     }
