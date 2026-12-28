@@ -81,6 +81,15 @@ public sealed partial class PostgresCharacterStore(NpgsqlDataSource database, It
     private const string InsertPartSql =
         "INSERT INTO character_parts (character_id, part, item_id, variant1, variant2, variant3) VALUES ($1, $2, $3, $4, $5, $6)";
 
+    // Held until the character is deleted or found to be kept. Whatever gives a character a
+    // guild or a soul mate holds the same row, so none can do so in between.
+    private const string LockOwnedSql = "SELECT 1 FROM characters WHERE character_id = $1 AND account_id = $2 FOR UPDATE";
+
+    private const string TiesSql = """
+        SELECT EXISTS (SELECT 1 FROM guild_members WHERE character_id = $1),
+               EXISTS (SELECT 1 FROM character_soul_mates WHERE first_character_id = $1 OR second_character_id = $1)
+        """;
+
     // The parts go with the character: the schema deletes them in the same step.
     private const string DeleteSql = "DELETE FROM characters WHERE character_id = $1 AND account_id = $2";
 
@@ -309,17 +318,30 @@ public sealed partial class PostgresCharacterStore(NpgsqlDataSource database, It
     /// <inheritdoc/>
     public async ValueTask<CharacterDeletion> DeleteWithStatusAsync(uint accountId, uint characterId, CancellationToken cancellationToken)
     {
-        await using var command = database.CreateCommand(DeleteSql).With((long)characterId).With((long)accountId);
-        try
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        if (await ScalarAsync(connection, transaction, LockOwnedSql, cancellationToken, (long)characterId, (long)accountId).ConfigureAwait(false) is null)
         {
-            return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 1
-                ? CharacterDeletion.Deleted : CharacterDeletion.NotOwned;
+            return CharacterDeletion.NotOwned;
         }
-        catch (PostgresException exception) when ((exception.SqlState is PostgresErrorCodes.RestrictViolation or PostgresErrorCodes.ForeignKeyViolation)
-            && exception.ConstraintName is "soul_mate_first_character" or "soul_mate_second_character")
+
+        if ((await TiesAsync(connection, transaction, characterId, cancellationToken).ConfigureAwait(false)).Refusal is { } refusal)
         {
-            return CharacterDeletion.HasSoulMate;
+            return refusal;
         }
+
+        await ExecuteAsync(connection, transaction, DeleteSql, cancellationToken, (long)characterId, (long)accountId).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return CharacterDeletion.Deleted;
+    }
+
+    private static async Task<CharacterTies> TiesAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, uint characterId, CancellationToken cancellationToken)
+    {
+        await using var command = Command(connection, transaction, TiesSql, [(long)characterId]);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+        return new CharacterTies(reader.GetBoolean(0), reader.GetBoolean(1));
     }
 
     /// <inheritdoc/>

@@ -11,6 +11,7 @@ using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Chat;
 using OpenTaan.GameServer.DataSub;
 using OpenTaan.GameServer.Friends;
+using OpenTaan.GameServer.Guilds;
 using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Lobby;
 using OpenTaan.GameServer.Mail;
@@ -65,6 +66,21 @@ internal static class SessionHarness
     {
         Server = new ChannelServer { Name = "Alpha", Type = 1 },
         List = [.. Enumerable.Range(1, 5).Select(id => new ChannelSettings { Id = (ushort)id, Name = $"Channel {id}", Capacity = 100 })],
+    };
+
+    /// <summary>The guild settings the server ships with, as <c>appsettings.json</c> sets them.</summary>
+    public static GuildOptions ShippedGuildOptions() => new()
+    {
+        MinimumLevel = 11,
+        FoundingCost = 2000,
+        MostMembers = 50,
+        RejoinWait = TimeSpan.FromDays(3),
+        GroupNames = new Dictionary<GuildGrade, string>
+        {
+            [GuildGrade.Master] = "Chủ guild",
+            [GuildGrade.Officer] = "Phó guild",
+            [GuildGrade.Member] = "Thành viên",
+        },
     };
 
     /// <summary>The room settings the server ships with, as <c>appsettings.json</c> sets them.</summary>

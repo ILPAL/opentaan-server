@@ -72,7 +72,7 @@ public static class CharacterNames
         public override int GetHashCode(string obj) => StringComparer.Ordinal.GetHashCode(KeyOf(obj));
     }
 
-    private static bool IsAllowed(char character) => character is
+    internal static bool IsAllowed(char character) => character is
         (>= '0' and <= '9')
         or (>= 'A' and <= 'z')
         or (>= 'À' and <= 'ȶ')
