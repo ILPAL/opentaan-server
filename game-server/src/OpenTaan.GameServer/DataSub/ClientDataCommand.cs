@@ -109,6 +109,21 @@ public static class ClientDataCommand
                 return problem;
             },
             (ReadOnlySpan<byte> json) => BingoCardTableJson.TryRead(json, out _)),
+        new TableForms<OptionTable>(
+            OptionTable.Name,
+            nameof(OptionTable),
+            OptionTable.TryRead,
+            table => table.ToRecords(),
+            OptionTableXml.TryRead,
+            OptionTableXml.Write,
+            (OptionTable table, out byte[] json) =>
+            {
+                var sets = table.ToDefinitions();
+                var problem = sets.Select(set => set.ValueProblem).FirstOrDefault(problem => problem is not null);
+                json = problem is null ? OptionTableJson.Write(sets) : [];
+                return problem;
+            },
+            (ReadOnlySpan<byte> json) => OptionTableJson.TryRead(json, out _)),
     ];
 
     private delegate string? RecordsReader<T>(ReadOnlySpan<byte> records, out T table);

@@ -14,7 +14,7 @@ namespace OpenTaan.GameServer.DataSub;
 /// </remarks>
 /// <param name="Id">The item's id.</param>
 /// <param name="Name">Its name, as the client shows it; empty for some items.</param>
-/// <param name="Field10">An 8-bit field.</param>
+/// <param name="Field10">Whether a character wears it, and as what: see <see cref="ItemCategory"/>.</param>
 /// <param name="Type">What kind of item it is, the word the client decides by what an item does: see <see cref="ItemType"/>.</param>
 /// <param name="Field14">A 32-bit field.</param>
 /// <param name="Field18">A 32-bit field.</param>

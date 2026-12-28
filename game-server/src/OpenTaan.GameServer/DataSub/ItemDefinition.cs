@@ -20,6 +20,20 @@ public enum ItemType : ushort
     Rename = 40,
 }
 
+/// <summary>Whether a character wears an item, and as what, as the client's game data numbers it.</summary>
+/// <remarks>
+/// Only the categories whose clothes make a set are named; the rest stay numbers. The client
+/// files what a set gives under the number of its category.
+/// </remarks>
+public enum ItemCategory : byte
+{
+    /// <summary>Ordinary clothes.</summary>
+    Normal = 1,
+
+    /// <summary>Premium clothes, whose set gives more.</summary>
+    Premium = 2,
+}
+
 /// <summary>One item of the client's game data, as this server uses it.</summary>
 /// <remarks>
 /// What this server uses of an item of the client's item table, and what the table's JSON
@@ -32,11 +46,17 @@ public enum ItemType : ushort
 /// item with no abilities. In the client's table a ring has them, and a bracelet and a
 /// necklace, whose groups each hold a single ability of a single value.
 /// </param>
+/// <param name="Category">
+/// Whether a character wears it, and as what; null when the file does not say, as in JSON
+/// converted before this server used it.
+/// </param>
 public sealed record ItemDefinition(
     uint ItemId,
     ItemType Type,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<IReadOnlyList<OptionRange>>? OptionGroups = null)
+    IReadOnlyList<IReadOnlyList<OptionRange>>? OptionGroups = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    ItemCategory? Category = null)
 {
     /// <summary>Why neither the server nor its JSON can hold the item's abilities, or null when both can.</summary>
     internal string? AbilityProblem =>

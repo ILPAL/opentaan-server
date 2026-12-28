@@ -17,8 +17,9 @@ namespace OpenTaan.GameServer.DataSub;
 /// <para>
 /// The root says whether the records are <c>compressed</c>, and the <c>scrambleKey</c>.
 /// Every field is an attribute named as the record's member is, in camel case. A number is
-/// decimal, or hexadecimal after <c>0x</c>. A line break or a tab in a text is written as a
-/// character reference, which XML keeps as it is.
+/// decimal, or hexadecimal after <c>0x</c>, which for one with a fraction are its bits. A
+/// line break or a tab in a text is written as a character reference, which XML keeps as it
+/// is.
 /// </para>
 /// <para>
 /// Reading refuses whatever it does not expect: another element or attribute, text between
@@ -186,6 +187,14 @@ internal static class ClientDataXml
     /// <summary>The member's name as an attribute: in camel case, as the JSON names it.</summary>
     public static string Name(string member) => JsonNamingPolicy.CamelCase.ConvertName(member);
 
+    /// <summary>
+    /// A number with a fraction as an attribute: the shortest decimal that reads back as it,
+    /// or its bits in hexadecimal for one that is no finite number. <see cref="Fields.Single"/> reads it.
+    /// </summary>
+    public static string Text(float value) => float.IsFinite(value)
+        ? value.ToString("R", CultureInfo.InvariantCulture)
+        : $"0x{BitConverter.SingleToUInt32Bits(value):X8}";
+
     /// <summary>A refusal of what <paramref name="element"/> holds, naming its line.</summary>
     public static InvalidDataException Refusal(XElement element, string problem) =>
         new($"line {((IXmlLineInfo)element).LineNumber}: {problem}");
@@ -218,6 +227,20 @@ internal static class ClientDataXml
         public T? OptionalNumber<T>(string name)
             where T : struct, IBinaryInteger<T> =>
             OptionalText(name) is { } text ? Parse<T>(name, text) : null;
+
+        public float Single(string name)
+        {
+            var text = Text(name);
+            if (text.StartsWith("0x", StringComparison.Ordinal))
+            {
+                return BitConverter.UInt32BitsToSingle(Parse<uint>(name, text));
+            }
+
+            const NumberStyles Decimal = NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent;
+            return float.TryParse(text, Decimal, CultureInfo.InvariantCulture, out var value) && float.IsFinite(value)
+                ? value
+                : throw Refusal(element, $"{element.Name}'s {name} is {text}, which is no number its field holds");
+        }
 
         public bool Boolean(string name) => Text(name) switch
         {

@@ -74,6 +74,7 @@ public sealed class ItemTableTests : IDisposable
     [InlineData("""{ "items": [ { "itemId": 1, "type": "Rename" } ] }""")]
     [InlineData("""{ "items": [ { "itemId": 1, "type": 12, "name": "Hat" } ] }""")]
     [InlineData("""{ "items": [ { "itemId": 1, "type": 12 }, { "itemId": 1, "type": 40 } ] }""")]
+    [InlineData("""{ "items": [ { "itemId": 1, "type": 12, "category": 256 } ] }""")]
     [InlineData("""{ "items": [ null ] }""")]
     [InlineData("""{ "items": [ { "itemId": 1, "type": 25, "optionGroups": [ null ] } ] }""")]
     [InlineData("""{ "items": [ { "itemId": 1, "type": 25, "optionGroups": [ [ null ] ] } ] }""")]
@@ -94,7 +95,7 @@ public sealed class ItemTableTests : IDisposable
         var records = new ItemDefTable(
         [
             new ItemEntry(590_001, 0, Item(590_001, ItemType.Rename)),
-            new ItemEntry(7, 1, new ItemDefPart(Item(510_001, (ItemType)12), 1, 0, 0, 0)),
+            new ItemEntry(7, 1, new ItemDefPart(Item(510_001, (ItemType)12) with { Field10 = 2 }, 1, 0, 0, 0)),
         ]);
         var wrapping = new EnvelopeWrapping(Compressed: true, ScrambleKey: 0x0BADF00D);
         File.WriteAllBytes(Path.Combine(_root.FullName, "items"), OriginalFile.Write(records.ToRecords(), wrapping));
@@ -106,10 +107,24 @@ public sealed class ItemTableTests : IDisposable
 
             Assert.Null(problem);
             Assert.Equal(2, items!.Count);
-            Assert.Equal(new ItemDefinition(590_001, ItemType.Rename), items.Find(590_001));
-            Assert.Equal(new ItemDefinition(7, (ItemType)12), items.Find(7));
+            Assert.Equal(new ItemDefinition(590_001, ItemType.Rename, Category: 0), items.Find(590_001));
+            Assert.Equal(new ItemDefinition(7, (ItemType)12, Category: ItemCategory.Premium), items.Find(7));
             Assert.Null(items.Find(510_001));
+            Assert.True(items.KnowsCategories);
         }
+    }
+
+    [Theory]
+    [InlineData(ValidFile, false)]
+    [InlineData("""{ "items": [ { "itemId": 1, "type": 12 }, { "itemId": 2, "type": 28, "category": 0 } ] }""", true)]
+    public void JsonConvertedBeforeTheServerUsedTheCategoriesIsReadAndSaysNone(string contents, bool known)
+    {
+        File.WriteAllText(Path.Combine(_root.FullName, "items.json"), contents);
+
+        var items = ItemTable.LoadConfigured(ItemsWith("items.json"), _root.FullName, out _, out var problem);
+
+        Assert.Null(problem);
+        Assert.Equal(known, items!.KnowsCategories);
     }
 
     [Fact]
