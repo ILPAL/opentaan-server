@@ -182,8 +182,9 @@ time and sends no other request until the answer arrives, so every request is
 answered once, as not found when there is no such character or it cannot be read.
 The answer goes on the game connection, which the client takes it from as well, so
 it arrives even if the messenger is lost meanwhile. Each answer opens or closes the
-client's view of the player, so none is sent unasked. There are no guilds yet, so
-the guild line stays empty; guilds will fill it.
+client's view of the player, so none is sent unasked. The guild line shows the
+character's guild and the guild's place among the guilds; it stays empty for a
+character in none.
 
 Mail is kept per selected character. Player letters can reach offline characters.
 Postage is 100 gold for a normal letter and 200 for a love or battle letter.
@@ -320,6 +321,63 @@ are off.
 [`client-data/README.md`](../client-data/README.md) explains how to give the server the
 five tables it reads from the client's files, the files of the client's missions, and the
 commands that identify and convert them.
+
+## Guilds
+
+A player founds a guild from the client's guild panel, invites others into it, and
+sees who is in it, who is online and where. A guild is its first character's: the
+client has no guild for the second character of a connection, so that one can be
+seen in a guild it joined before, but not invited into one.
+
+**Founding and joining.** Founding takes a level (`Guilds:MinimumLevel`) and gold
+(`Guilds:FoundingCost`), which is taken with the guild made or not at all. A name has
+4 to 18 characters, from those of character names, and two names that differ only in
+case are one name. A guild holds at most `Guilds:MostMembers`. A character that leaves
+by its own choice waits `Guilds:RejoinWait` before it can join another; one that was
+expelled need not, and either may found one at once. The client's messages state the
+shipped level, gold and three days, and go on doing so when the settings differ.
+
+**Grades.** The client lists the members under three groups, whose names are settings
+(`Guilds:GroupNames`):
+
+| Grade | May |
+|---|---|
+| Master, exactly one | Everything: invite, expel, change grades, change the notice, and hand the guild over |
+| Officer | Invite, expel members, change the notice |
+| Member | Nothing of these |
+
+Expelling and changing a grade also need a higher grade than the other member's. A
+master who hands the guild over becomes an officer. A master cannot leave the other
+members before that, and is answered with the client's message that a master cannot be
+expelled, the nearest it has. The guild closes when its last member leaves.
+
+**Invitations.** The client asks its player about an invitation in a dialog, and drops
+the dialog unanswered when it changes screen. So the server keeps each player's
+invitations, one for each guild, until the player answers or logs out. It asks about
+the first alone, and again in every lobby or room the player comes to. During a match
+and on its result screen it asks nothing, and tells a player nothing in a dialog but the
+answers to its own requests: the panel shows the rest, and an expelled player's guild is
+gone from it. Whether the guild has room, and whether the player left another too
+lately, is found when it accepts, and both sides are told.
+
+**What members are told.** A member is sent its guild on its first lobby entry, and
+from then on whatever changes: members, grades, names, levels, the notice, the guild's
+place and points, and who is online, in the lobby, a room or a match. A player who hides
+from friends is not hidden from its guild. The client fails on some of these while it has
+no guild, so they are sent only to connections shown one, all on the game connection and
+in order. A player in no guild is told so on its first lobby entry, as the client would go
+on showing the guild of a character played before. A guild's name shows in profiles,
+lobbies and rooms. The client shows no guild names in the friend list, so none is sent.
+
+**Chat.** A line typed to the guild goes to every other member online. The client shows
+its player's own line as it is typed, in a guild or not, so the speaker is sent no copy,
+and one who is in no guild is sent the client's general error, as nobody got the line.
+
+**Requests.** Everything a player asks about guilds goes through the messenger. The client
+sends one request at a time and waits for its answer, so each is answered once, whatever
+fails, on the game connection.
+
+Guilds earn points from matches; see [Matches](#matches).
 
 ## Channels and the lobby
 
@@ -732,6 +790,14 @@ A mission's enemies never attack, but take a turn of their own after every shot.
   earns no medals or match pay and counts the match lost on the server. The client
   adds wins, losses and medals
   from the result and takes experience and gold from the balance updates after it.
+- **What a match earns a guild.** Each character whose player saw the match to its end
+  earns points for the guild it is in when the match is paid: `Rewards:GuildWinPoints`
+  for a win or a cleared mission, `Rewards:GuildLossPoints` for a loss, and
+  `Rewards:GuildMedalPoints` for each medal the match awarded it. They are kept with the
+  match's pay, all or none, and once. The player who earned them is told how many in a
+  chat line, and every member online of a guild whose place or points changed sees where
+  it stands. Of guilds with as many points, the older comes first. The client shows
+  points and places only when its own server file turns guild points on.
 - **What accessories pay.** The abilities of a bracelet or a watch are per cent of the
   match's base pay, for experience and gold apart, whether the match is between teams or
   a mission. They are added together, then a fraction is dropped, and the result shows
@@ -925,7 +991,7 @@ reach: this machine's own, the local network's, or a VPN's. Stop the server with
 Players who reach the host over a VPN, whatever its software, dial the host's
 address on that network. Leave `Channels:Server:PublicAddress` unset. Each player
 is then told that the messenger is at the address their own game connection
-arrived at. Friends, whispers and soulmates go through the messenger. Players over
+arrived at. Friends, whispers, soulmates and guilds go through the messenger. Players over
 the VPN, on the host's local network and on the host itself can all use them at
 the same time.
 
@@ -981,6 +1047,10 @@ dotnet run --project src/OpenTaan.GameServer -- --GameServer:Port=2181 --PlayTim
 | `Accounts:PasswordIterations` | `600000` | PBKDF2 rounds for each new password hash. The server refuses to start with fewer; raising it hashes each account again at its next login with the right password. |
 | `Accounts:GameMasters` | none | Addresses of the accounts that log in as game masters. |
 | `Characters:Start` | gold and counters `0` | What a new character starts with. Every character starts at level 1 with no experience, its bar that of the table of levels. |
+| `Guilds:MinimumLevel`, `Guilds:FoundingCost` | `11`, `2000` | The level a character needs to found a guild, and the gold it takes. The client's messages state the shipped values. |
+| `Guilds:MostMembers` | `50` | The most members a guild may have, its master included, from 1 to 500. A guild that has more keeps them. |
+| `Guilds:RejoinWait` | `3.00:00:00` | How long a character that left a guild by its own choice waits before it can join another. `00:00:00` for no wait. |
+| `Guilds:GroupNames` | `Chủ guild`, `Phó guild`, `Thành viên` | What the client lists the members under, by grade: `Master`, `Officer` and `Member`, each of 1 to 32 characters. |
 | `Accounts:Start:Cash` | `0` | The cash a new account starts with. |
 | `Channels:Server:Name`, `Channels:Server:Type` | `Alpha`, `1` | The group the channels are listed under. The client uses the type only to pick the group it shows first, by level. |
 | `Channels:Server:PublicAddress`, `Channels:Server:PublicPort` | none, `GameServer:Port` | The IPv4 address and port the client is told the channels and the messenger are at. With no address set, the channels use the one worked out at start-up and the messenger each connection's own; see above. |
@@ -1028,6 +1098,7 @@ dotnet run --project src/OpenTaan.GameServer -- --GameServer:Port=2181 --PlayTim
 | `Rewards:MvpBonusExperience`, `Rewards:MvpBonusGold` | `100`, `100` | Extra EXP and gold for the MVP of a match between teams. Set both to `0` to omit the bonus. |
 | `Rewards:FriendshipBonusExperience`, `Rewards:FriendshipBonusGold` | `10`, `30` | Extra EXP and gold per confirmed friend who finishes the match on the same team. Set both to `0` to omit the bonus. |
 | `Rewards:SoulMateWinPoints`, `Rewards:SoulMateLossPoints` | `100`, `50` | Soul Points for each qualifying soulmate pair on a win or loss. Set either to `0` to omit the corresponding award. |
+| `Rewards:GuildWinPoints`, `Rewards:GuildLossPoints`, `Rewards:GuildMedalPoints` | `10`, `5`, `2` | The points a character that played a match to its end earns its guild for a win or a cleared mission, for a loss, and for each medal on top. |
 | `Rewards:MissionExperience` | `0`: `40`, `50`, `60`; `1`: `80`, `100`, `120` | For each mission `Rooms:Missions` lists, and only those, the experience clearing it pays at each difficulty, easiest first, one for each. The server refuses to start otherwise. |
 | `Rewards:MissionLostShare` | `0.25` | The share of a clear's experience a lost mission pays, from 0 to 1. |
 | `Rewards:MissionGoldPerExperience` | `1.5` | The gold a mission pays for each unit of experience it pays. From 0 up. |

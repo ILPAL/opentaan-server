@@ -107,6 +107,13 @@ The expensive bugs happen when two requests arrive at the same moment.
   over. Its first turn starts once.
 - A player leaves a match between teams as the last other player reports it loaded,
   twenty times over. The first turn starts once, and after the leave.
+- Players found guilds under one name at once, and others join a guild for its last
+  places at once. As many succeed as there is room for, and only they pay. A character
+  deleted as it joins ends up in the guild or gone, never both, and a guild handed over
+  to a member who leaves at that moment still has one master.
+- Twenty-four matches that earn points for the same two guilds are kept at once, each
+  naming the characters in another order, while both guilds change their notice and
+  their members' grades. Every match is kept and every point counts.
 
 Each race passes whichever way it goes, so a pass only means something if both
 ways come up. Counted once over sixty rounds of each, both did: the expulsion
@@ -639,6 +646,19 @@ with real tokens:
   teams go by how long each took, while a mission's players still go in slot order. A test
   plays 2,000 random matches without delays by the old rule and the new one side by side,
   with characters taken out at any moment, and wants the same turn from both every time.
+- **A question that vanishes with its screen.** The first plan for guild invitations sent
+  each once and answered a repeated one as sent, without asking twice. Reading what the
+  client does with the dialog, before writing the code, showed that it drops it unanswered
+  as the player changes screen, and that it would show it during a match as well. The
+  player would never have been asked again until it logged out. So the server keeps the
+  invitations and asks again on each new screen, and a test follows one player through a
+  match, its room and the lobby twice, and counts every question.
+- **Two promises of guild chat no test could tell from being broken.** Of 10 mistakes
+  planted in it, two passed every test: sending the other members the speaker's private
+  login id, and letting a messenger speak for a character it was not opened for. The first
+  can only differ over a real messenger connection, which no test of guild chat had used.
+  One now founds, invites, joins and talks over real sockets, another speaks through a
+  messenger opened for someone else, and both mistakes fail.
 
 ## The game server: bytes, not types
 
@@ -726,8 +746,9 @@ reconnects with is expected ahead of that answer, with no limit. And the lobby's
 player list, and the changes to its room list, are not compared at all: the
 recordings list every lobby's players as empty and never add or remove anyone or
 change a room, where this server lists who is there and tells them of each player
-who comes or goes and each room that opens, changes or closes. These are checked
-through real connections instead, player by player and change by change. A few
+who comes or goes and each room that opens, changes or closes. Nor is a player's being
+told on its first lobby entry that it is in no guild, which the recordings never say.
+These are checked through real connections instead, change by change. A few
 recorded values are placeholders, such as a room's team names, or the closed slots a recorded mission start lists
 for the mission's own side; each is set to what this server sends before
 comparing, and the replay names every one of them. Three kinds of recorded step

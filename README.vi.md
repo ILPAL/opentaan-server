@@ -152,8 +152,11 @@ cùng những gì các kiểm tra đó đã phát hiện, nằm trong
 | Máy chủ trò chơi: hành trang, cửa hàng, và di chuyển, mặc, vứt bỏ và sử dụng vật phẩm | Xong |
 | Máy chủ trò chơi: mua thẻ bingo, điền ô và nhận thưởng khi hoàn thành | Xong |
 | Máy chủ trò chơi: thuộc tính của nhẫn, vòng tay và dây chuyền, kèm phần thưởng chúng cộng thêm sau trận đấu và phòng Super | Xong |
+| Máy chủ trò chơi: phần thưởng khi mặc đủ bộ quần áo, vật phẩm chỉ được mặc đúng bộ phận của nó, và thứ tự lượt chơi theo thời gian mỗi lượt đã dùng | Xong |
+| Máy chủ trò chơi: guild với các cấp bậc, lời mời, thông báo, trò chuyện và điểm từ những trận đấu của thành viên | Xong |
+| Máy chủ trò chơi: nhiệm vụ thất bại khi một màn hết lượt chơi, theo tệp nhiệm vụ của phần mềm khách nếu máy chủ có | Xong |
 | Máy chủ trò chơi: đọc các bảng của phần mềm khách từ tệp gốc, XML hoặc JSON, kèm lệnh nhận diện và chuyển đổi chúng | Xong |
-| Máy chủ trò chơi: quà tặng, và kiểm tra trên máy chủ bộ phận mà vật phẩm được mặc vào | Dự kiến |
+| Máy chủ trò chơi: quà tặng giữa các nhân vật | Dự kiến |
 | Máy chủ quản trị: tra cứu tài khoản, API viết hợp đồng trước, mô hình phân quyền | Xong |
 | Máy chủ quản trị: điều chỉnh kinh tế với phê duyệt bốn mắt và khóa idempotency | Xong |
 | Máy chủ quản trị: nhật ký kiểm toán chỉ ghi thêm, liên kết bằng chuỗi băm | Xong |
