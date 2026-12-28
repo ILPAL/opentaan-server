@@ -29,8 +29,8 @@ namespace OpenTaan.GameServer.Shop;
 /// <para>
 /// The player can ask to wear what it buys, and the client then names the part of the
 /// appearance each item is worn as: one of the 16, or one past them for an item that is not
-/// worn, which goes to the items page. The server has no table of which items are worn as
-/// which part, so it takes the client's.
+/// worn, which goes to the items page. A request to wear one as a part it is not made for is
+/// refused: see <see cref="ItemTable.IsWornAs"/>.
 /// </para>
 /// <para>
 /// A bingo material, such as the gems most rows paid in cash give with their item, goes in
@@ -107,6 +107,12 @@ public sealed partial class ShopHandlers(
         if (GrantsOf(slot, request, row) is not { } grants)
         {
             LogNotItsInventory(logger, session.Id, request.ShopItemId, slot);
+            return BuyStatus.Failed;
+        }
+
+        if (grants.FirstOrDefault(grant => grant.WornAs is { } part && !itemTable.IsWornAs(grant.ItemId, part)) is { WornAs: { } wrong } misworn)
+        {
+            LogWrongPart(logger, session.Id, request.ShopItemId, misworn.ItemId, wrong);
             return BuyStatus.Failed;
         }
 
@@ -237,6 +243,10 @@ public sealed partial class ShopHandlers(
     [LoggerMessage(Level = LogLevel.Warning,
         Message = "Connection {ConnectionId} asked for shop row {ShopItemId} to go to an inventory not of the character in slot {Slot}; refused")]
     private static partial void LogNotItsInventory(ILogger logger, long connectionId, uint shopItemId, byte slot);
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "Connection {ConnectionId} asked to wear item {ItemId} of shop row {ShopItemId} as part {Part}, which the item table does not make it for; refused")]
+    private static partial void LogWrongPart(ILogger logger, long connectionId, uint shopItemId, uint itemId, byte part);
 
     [LoggerMessage(Level = LogLevel.Warning,
         Message = "Connection {ConnectionId} asked to buy shop row {ShopItemId} for character {CharacterId}, which is below its lowest level, {MinimumLevel}; refused")]

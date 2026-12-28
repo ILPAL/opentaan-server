@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 using OpenTaan.GameServer.Accounts;
+using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.GameServer.Storage;
 using OpenTaan.Protocol;
@@ -85,7 +86,7 @@ public sealed class ProgressAcrossARestartTests(PostgresServer server)
     private static SessionServices Started(TestDatabase database) => SessionHarness.Services(
         requireRegistration: true,
         store: new PostgresAccountStore(database.Open(), Options.Create(new AccountOptions())),
-        characterStore: new PostgresCharacterStore(database.Open()));
+        characterStore: new PostgresCharacterStore(database.Open(), ItemTable.None));
 
     private static PqUserLogin Login(Secret password) => new(
         [new LoginAccountInfo("player@example.test", password, 0, string.Empty)],

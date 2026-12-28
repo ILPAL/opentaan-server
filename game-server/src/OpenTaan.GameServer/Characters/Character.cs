@@ -32,7 +32,7 @@ public sealed record Character(uint AccountId, CharacterInfo Info, CharacterAppe
     /// </summary>
     public bool HasFinishedTutorial { get; init; }
 
-    /// <summary>What the character wears.</summary>
+    /// <summary>What the character wears, each item as the part it is made for.</summary>
     public WornEquipment Worn { get; init; } = WornEquipment.None;
 
     /// <summary>The abilities of every item the character wears, as <see cref="WornEquipment.Options"/> puts them together.</summary>

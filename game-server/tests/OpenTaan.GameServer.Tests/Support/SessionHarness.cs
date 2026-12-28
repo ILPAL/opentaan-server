@@ -175,6 +175,9 @@ internal static class SessionHarness
         new ItemDefinition(RenameItemId, ItemType.Rename),
         new ItemDefinition(BingoMaterialId, ItemType.BingoMaterial),
         new ItemDefinition(510_001, (ItemType)12),
+        new ItemDefinition(510_002, (ItemType)12),
+        new ItemDefinition(520_001, (ItemType)11),
+        new ItemDefinition(520_004, (ItemType)12),
         new ItemDefinition(NecklaceId, (ItemType)23, [[new OptionRange(200, 1, 1)]]),
         new ItemDefinition(RingId, (ItemType)25,
         [

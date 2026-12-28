@@ -1,4 +1,5 @@
 using OpenTaan.GameServer.Characters;
+using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.SoulMates;
 using OpenTaan.GameServer.Storage;
@@ -341,7 +342,7 @@ public sealed class PostgresSoulMateStoreTests(PostgresServer server) : SoulMate
     {
         _database = await server.NewDatabaseAsync(TestContext.Current.CancellationToken);
         var source = _database.Open();
-        var characters = new PostgresCharacterStore(source);
+        var characters = new PostgresCharacterStore(source, ItemTable.None);
         return (characters, new PostgresSoulMateStore(source, characters, Clock));
     }
 
@@ -358,7 +359,7 @@ public sealed class PostgresSoulMateStoreTests(PostgresServer server) : SoulMate
     protected override ISoulMateStore Reopen(ISoulMateStore soulMates)
     {
         var source = _database!.Open();
-        return new PostgresSoulMateStore(source, new PostgresCharacterStore(source), Clock);
+        return new PostgresSoulMateStore(source, new PostgresCharacterStore(source, ItemTable.None), Clock);
     }
 
     public async ValueTask DisposeAsync()

@@ -128,6 +128,31 @@ public sealed class ItemTableTests : IDisposable
     }
 
     [Fact]
+    public void EachKindOfItemIsWornAsOnePartAloneOrNotAtAll()
+    {
+        // The kinds 10 to 18 and 20 to 26, by the part the client wears each as.
+        var parts = new Dictionary<int, byte>
+        {
+            [10] = 0, [11] = 1, [12] = 2, [13] = 3, [14] = 4, [15] = 5, [16] = 6, [17] = 7, [18] = 8,
+            [20] = 9, [21] = 10, [22] = 11, [23] = 12, [24] = 13, [25] = 14, [26] = 15,
+        };
+        var items = new ItemTable([.. Enumerable.Range(1, 60).Select(type => new ItemDefinition((uint)type, (ItemType)type)), new ItemDefinition(99, (ItemType)ushort.MaxValue)]);
+
+        foreach (var type in Enumerable.Range(1, 60).Append(99).Append(100))
+        {
+            var worn = Enumerable.Range(0, byte.MaxValue + 1).Where(part => items.IsWornAs((uint)type, (byte)part)).ToArray();
+
+            Assert.Equal(parts.TryGetValue(type, out var expected) ? [expected] : [], worn);
+        }
+    }
+
+    [Fact]
+    public void AServerThatKnowsNoItemsTakesTheClientsWordForThePart()
+    {
+        Assert.All(Enumerable.Range(0, 16), part => Assert.True(ItemTable.None.IsWornAs(510_001, (byte)part)));
+    }
+
+    [Fact]
     public void AnItemsAbilitiesComeWithItInEveryFormatAlsoFromAGroupWrittenInAnItemBeforeIt()
     {
         ItemOptionGroupEntry Entry(byte type, float from, float to) =>

@@ -1,4 +1,5 @@
 using OpenTaan.GameServer.Accounts;
+using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.SoulMates;
 using OpenTaan.Protocol.Results;
@@ -33,6 +34,9 @@ public sealed partial class InMemoryCharacterStore : ICharacterStore
     {
         AccountStore = accounts ?? throw new ArgumentNullException(nameof(accounts));
     }
+
+    /// <summary>The client's items, which say what each is made to be worn as.</summary>
+    public ItemTable ItemTable { get; init; } = ItemTable.None;
 
     // Where the cash of the characters' accounts is kept, if anywhere.
     private InMemoryAccountStore? AccountStore { get; }

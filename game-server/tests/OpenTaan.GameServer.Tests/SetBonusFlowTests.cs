@@ -40,7 +40,7 @@ public sealed class SetBonusFlowTests
     private static readonly ItemOption Gauge = new(AbilityTypes.SpecialGauge, 15);
     private static readonly ItemOption Reach = new(7, 12.5f);
 
-    private readonly InMemoryCharacterStore _characters = new(new InMemoryAccountStore(0));
+    private readonly InMemoryCharacterStore _characters = new(new InMemoryAccountStore(0)) { ItemTable = Items };
     private readonly ManualTime _time = new();
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
@@ -111,6 +111,29 @@ public sealed class SetBonusFlowTests
 
         Assert.Equal([(1000u, 1000u, (ushort)0), (1035u, 1035u, (ushort)15)], start.Players.Select(player => (player.Hp, player.MaxHp, player.StartingAmmo)));
         await QuietAsync(host, ally);
+    }
+
+    [Fact]
+    public async Task ClothesAndRingsWornAsPartsTheyAreNotMadeForGiveNothing()
+    {
+        var services = Services(time: _time, characters: _characters, items: Items, setBonuses: Sets);
+        await using var host = await ArriveAsync(services, ChannelId, "Kimi");
+        await using var enemy = await ArriveAsync(services, ChannelId, "Rồng");
+        await _characters.GrantAsync(
+            host.CharacterIds[0],
+            [
+                new ItemGrant(Hat, 1, Days: null, WornAs: 2, 0, 0, 0),
+                new ItemGrant(Hat, 1, Days: null, WornAs: 3, 0, 0, 0),
+                new ItemGrant(SessionHarness.RingId, 1, Days: null, WornAs: 13, 0, 0, 0) { Options = new OptionList([Reach]) },
+            ],
+            _time.GetUtcNow(),
+            Cancel);
+
+        var created = await CreatedAsync(host);
+        await SeatedAsync(enemy, created.Room.RoomNumber, host);
+
+        // The one hat on the head counts, and gives no health by itself.
+        Assert.Equal(new OptionList([Walk]), created.Slots[0].Occupant!.Options);
     }
 
     [Theory]

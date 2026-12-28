@@ -229,6 +229,17 @@ public sealed class ClientDataFilesTests : IDisposable
     }
 
     [Fact]
+    public void EveryItemOfTheItemTableThatIsWornIsWornAsAPartAndNoOtherIs()
+    {
+        var (_, _, _, table) = Assert.Single(OwnFilesOf<ItemDefTable>(ItemDefTable.TryRead));
+        var definitions = table.ToDefinitions();
+        var items = new ItemTable(definitions);
+
+        Assert.All(definitions, item =>
+            Assert.Equal(item.Category == 0 ? 0 : 1, Enumerable.Range(0, 16).Count(part => items.IsWornAs(item.ItemId, (byte)part))));
+    }
+
+    [Fact]
     public void EveryRowOfTheShopTableIsSoldAndSoIsEveryBingoCardItNames()
     {
         var (_, _, _, shop) = Assert.Single(OwnFilesOf<ShopTable>(ShopTable.TryRead));

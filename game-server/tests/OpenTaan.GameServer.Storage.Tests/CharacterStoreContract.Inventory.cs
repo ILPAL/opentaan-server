@@ -1,5 +1,6 @@
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Inventories;
+using OpenTaan.GameServer.DataSub;
 using OpenTaan.Protocol.Accounts;
 using OpenTaan.Protocol.Characters;
 using OpenTaan.Protocol.Items;
@@ -380,6 +381,31 @@ public abstract partial class CharacterStoreContract
         parts[3] = new AppearanceSlot(130_002, 0, 0, 0);
         parts[8] = new AppearanceSlot(0, 9, 0, 0);
         return parts;
+    }
+
+    [Fact]
+    public async Task AnItemWornAsAPartItIsNotMadeForIsKeptAndShownButGivesNothing()
+    {
+        ItemTable = new ItemTable([new ItemDefinition(510_001, (ItemType)12), new ItemDefinition(524_001, (ItemType)24), new ItemDefinition(500_001, (ItemType)28)]);
+        var store = await NewStoreAsync();
+        var (kimi, _) = await TwoCharactersAsync(store);
+        var bracelet = new OptionList([new ItemOption(100, 5)]);
+
+        // A hat as itself and as glasses, a bracelet as itself and as a ring, one that is not
+        // worn at all, and one the table does not have.
+        var granted = await ((IInventoryStore)store).GrantAsync(kimi,
+            [
+                Grant(510_001, wornAs: 2), Grant(510_001, wornAs: 4), Grant(500_001, wornAs: 5), Grant(510_002, wornAs: 7),
+                Grant(524_001, wornAs: 13) with { Options = bracelet }, Grant(524_001, wornAs: 14) with { Options = bracelet },
+            ],
+            GrantedAt, Cancel);
+
+        var reopened = await ReopenAsync(store);
+        var character = (await reopened.FindByIdAsync(kimi, Cancel))!;
+        Assert.Equal(new WornEquipment([new WornItem(510_001, null, null), new WornItem(524_001, bracelet, null)]), character.Worn);
+        Assert.Equal([510_001u, 510_001, 500_001, 510_002, 524_001, 524_001], new[] { 2, 4, 5, 7, 13, 14 }.Select(part => character.Appearance.Slots[part].ItemId));
+        Assert.Equal(granted.Items, await ((IInventoryStore)reopened).ReadItemsAsync(kimi, Cancel));
+        Assert.Equal(character, Assert.Single(await reopened.FindByAccountAsync(character.AccountId, Cancel)));
     }
 
     [Fact]

@@ -204,7 +204,7 @@ public sealed class InventoryFlowTests
         var (store, time, services) = Server();
         await using var owner = await ArriveAsync(services, 0, "Kimi");
         var kimi = owner.CharacterIds[0];
-        var worn = Assert.Single(await GrantAsync(store, time, kimi, Item(510_001, wornAs: 6)));
+        var worn = Assert.Single(await GrantAsync(store, time, kimi, Item(510_001, wornAs: 2)));
         var equipment = InventoryTypeIds.Of(0, InventoryKind.Equipment);
 
         await owner.SendAsync(Move(await AccountOfAsync(store, kimi), worn, worn.Place, worn.Details.ItemId));
@@ -247,6 +247,66 @@ public sealed class InventoryFlowTests
             new PrMoveInventoryItem(InventoryTypeIds.Of(0, InventoryKind.Equipment), InventoryTypeIds.Of(0, InventoryKind.Items)),
             await host.ReceiveAsync<PrMoveInventoryItem>(PrMoveInventoryItem.TryRead));
         await QuietAsync(host, guest);
+    }
+
+    [Fact]
+    public async Task AnItemIsNotWornAsAPartItIsNotMadeForNorTradedForOneAndMovesNothing()
+    {
+        var (store, time, services) = Server();
+        await using var player = await ArriveAsync(services, 0, "Kimi");
+        var kimi = player.CharacterIds[0];
+        var granted = await GrantAsync(store, time, kimi,
+            Item(510_001, wornAs: 2), Item(510_002), Item(SessionHarness.RingId), Item(SessionHarness.RenameItemId), Item(500_001));
+        var (worn, hat, ring, letter, unknown) = (granted[0], granted[1], granted[2], granted[3], granted[4]);
+        var account = await AccountOfAsync(store, kimi);
+
+        PqMoveInventoryItem[] refused =
+        [
+            // A hat as the part beside its own, and as the last; then a ring over the hat worn.
+            Move(account, hat, new(InventoryKind.Equipment, 3), 0),
+            Move(account, hat, new(InventoryKind.Equipment, 15), 0),
+            Move(account, ring, worn.Place, worn.Details.ItemId),
+
+            // An item that is not worn at all, and one the table does not have.
+            Move(account, letter, new(InventoryKind.Equipment, 0), 0),
+            Move(account, unknown, new(InventoryKind.Equipment, 0), 0),
+
+            // The hat worn, taken off to where the ring is, would put the ring on as a hat; and
+            // it is no more a hat on another part.
+            Move(account, worn, ring.Place, ring.Details.ItemId),
+            Move(account, worn, new(InventoryKind.Equipment, 3), 0),
+        ];
+        foreach (var request in refused)
+        {
+            await player.SendAsync(request);
+            Assert.Equal(new PrMoveInventoryItem(0, 0), await player.ReceiveAsync<PrMoveInventoryItem>(PrMoveInventoryItem.TryRead));
+        }
+
+        await QuietAsync(player);
+        Assert.Equal(granted, await store.ReadItemsAsync(kimi, Cancel));
+
+        // Taken off to where the other hat is, the two trade places.
+        await player.SendAsync(Move(account, worn, hat.Place, hat.Details.ItemId));
+        await player.ReceiveAsync<PcUpdateInventory>(PcUpdateInventory.TryRead);
+        await player.ReceiveAsync<PcUpdateInventory>(PcUpdateInventory.TryRead);
+        Assert.NotEqual(new PrMoveInventoryItem(0, 0), await player.ReceiveAsync<PrMoveInventoryItem>(PrMoveInventoryItem.TryRead));
+        Assert.Equal((hat with { Place = worn.Place }, worn with { Place = hat.Place }), ((await store.ReadItemsAsync(kimi, Cancel))[0], (await store.ReadItemsAsync(kimi, Cancel))[1]));
+    }
+
+    [Fact]
+    public async Task AnItemLeftOnAPartItIsNotMadeForCanBeTakenOff()
+    {
+        var (store, time, services) = Server();
+        await using var player = await ArriveAsync(services, 0, "Kimi");
+        var kimi = player.CharacterIds[0];
+        var worn = Assert.Single(await GrantAsync(store, time, kimi, Item(510_001, wornAs: 5)));
+
+        await player.SendAsync(Move(await AccountOfAsync(store, kimi), worn, new(InventoryKind.Items, 0), 0));
+
+        await player.ReceiveAsync<PcUpdateInventory>(PcUpdateInventory.TryRead);
+        await player.ReceiveAsync<PcUpdateInventory>(PcUpdateInventory.TryRead);
+        Assert.NotEqual(new PrMoveInventoryItem(0, 0), await player.ReceiveAsync<PrMoveInventoryItem>(PrMoveInventoryItem.TryRead));
+        Assert.Equal([worn with { Place = new(InventoryKind.Items, 0) }], await store.ReadItemsAsync(kimi, Cancel));
     }
 
     [Fact]

@@ -75,6 +75,14 @@ public sealed record ItemDefinition(
         OptionGroups?.SelectMany(group => group).Any(range => !float.IsFinite(range.From) || !float.IsFinite(range.To)) == true
             ? $"an ability of the item {ItemId} has a value that is not a number"
             : null;
+
+    /// <summary>The part of the appearance it is worn as, or null for an item that is not worn: which kind is which part is in the client's code.</summary>
+    internal byte? Part => (ushort)Type switch
+    {
+        >= 10 and <= 18 and var type => (byte)(type - 10),
+        >= 20 and <= 26 and var type => (byte)(type - 11),
+        _ => null,
+    };
 }
 
 /// <summary>An ability an item can be given, and the values it can have.</summary>

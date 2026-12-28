@@ -88,6 +88,13 @@ public sealed class ItemTable
     public ItemDefinition? Find(uint itemId) => _items.GetValueOrDefault(itemId);
 
     /// <summary>
+    /// Whether the item with <paramref name="itemId"/> is made to be worn as
+    /// <paramref name="part"/> of the appearance. A server that knows no items cannot tell, and
+    /// takes the client's word: any item is. One that knows some says no of an item it does not know.
+    /// </summary>
+    public bool IsWornAs(uint itemId, byte part) => Count == 0 || Find(itemId)?.Part == part;
+
+    /// <summary>
     /// The configured table: the items of the file <paramref name="items"/> names, found as
     /// <see cref="LocalFiles.Locate"/> finds a file from <paramref name="contentRoot"/>, in
     /// any <see cref="ClientDataFormat"/>, or <see cref="None"/> when it names none.

@@ -8,7 +8,11 @@ namespace OpenTaan.GameServer.Inventories;
 /// <param name="ExpiresAt">When it expires, or null if it never does. It stays worn after, until its client asks about it.</param>
 public readonly record struct WornItem(uint ItemId, OptionList? Options, DateTimeOffset? ExpiresAt);
 
-/// <summary>What a character wears.</summary>
+/// <summary>What a character wears, as far as it counts for anything but its look.</summary>
+/// <remarks>
+/// An item worn as a part it is not made for is not here, so it gives nothing. The server lets
+/// no item be worn so; one can only be left from before it checked.
+/// </remarks>
 /// <param name="Items">Each item, in the order of the parts they are worn as.</param>
 public sealed record WornEquipment(IReadOnlyList<WornItem> Items)
 {

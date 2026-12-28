@@ -77,8 +77,9 @@ public sealed partial class InventoryHandlers(
     /// <para>
     /// The client moves an item when the player drags it, or clicks it to put it on or take
     /// it off, to the place it picks; the item there, if any, takes the moved item's place.
-    /// The client checks that every item ends in an equipment part it can be worn as, and
-    /// the server takes its word for it. The move is made only if the items are where the
+    /// The client lets no item end in an equipment part it is not made to be worn as, neither
+    /// of the two when they swap, so a request that would is refused; see
+    /// <see cref="ItemTable.IsWornAs"/>. The move is made only if the items are where the
     /// client shows them.
     /// </para>
     /// <para>
@@ -198,7 +199,14 @@ public sealed partial class InventoryHandlers(
             return false;
         }
 
+        // The store moves nothing unless the two items are those the request names.
         var characterId = session.SelectedCharacterIds[from.Slot];
+        if (!MayEndAt(to.Place, request.ItemId) || (request.ToItemId != 0 && !MayEndAt(from.Place, request.ToItemId)))
+        {
+            LogWrongPart(logger, session.Id, request.ItemId, request.ToItemId, characterId, from.Place, to.Place);
+            return false;
+        }
+
         var item = new SeenItem(request.ItemUid, from.Place, request.ItemId);
         var change = await store.MoveAsync(characterId, item, to.Place, request.ToItemId, cancellationToken).ConfigureAwait(false);
         if (change.Outcome != ChangeOutcome.Done)
@@ -211,6 +219,10 @@ public sealed partial class InventoryHandlers(
         await ShowAsync(session, from.Slot, characterId, change.Items, change.Changed, cancellationToken).ConfigureAwait(false);
         return true;
     }
+
+    // Any item may lie on the items page, but only one made for a part may be worn as it.
+    private bool MayEndAt(ItemPlace place, uint itemId) =>
+        place.Kind != InventoryKind.Equipment || itemTable.IsWornAs(itemId, place.Position);
 
     private async ValueTask DropItemAsync(ClientSession session, PqDropInventoryItem request, CancellationToken cancellationToken)
     {
@@ -290,6 +302,10 @@ public sealed partial class InventoryHandlers(
     [LoggerMessage(Level = LogLevel.Warning,
         Message = "Connection {ConnectionId} asked to move an item of account {AccountId} from inventory {FromInventoryTypeId} to {ToInventoryTypeId}, not both of one character it plays on that account; refused")]
     private static partial void LogMoveNotHeld(ILogger logger, long connectionId, uint accountId, uint fromInventoryTypeId, uint toInventoryTypeId);
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "Connection {ConnectionId} asked to move item {ItemId}, or item {ToItemId} in exchange, of character {CharacterId} from {From} to {To}, a part the item table does not make it for; refused")]
+    private static partial void LogWrongPart(ILogger logger, long connectionId, uint itemId, uint toItemId, uint characterId, ItemPlace from, ItemPlace to);
 
     [LoggerMessage(Level = LogLevel.Warning,
         Message = "Connection {ConnectionId} asked to drop an item of account {AccountId} from inventory {InventoryTypeId}, not one of a character it plays on that account; refused")]
