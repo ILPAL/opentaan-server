@@ -145,6 +145,11 @@ public sealed partial class PostgresCharacterStore(NpgsqlDataSource database, It
         WHERE first_character_id = $1 AND second_character_id = $2 AND started_at <= $5
         """;
 
+    private const string GuildsOfSql = "SELECT character_id, guild_id FROM guild_members WHERE character_id = ANY($1)";
+
+    // The points stop at the most the client can be sent.
+    private const string AddGuildPointsSql = "UPDATE guilds SET points = least(points + $2, 4294967295) WHERE guild_id = $1";
+
     private const string CreditSoulPointsSql = """
         WITH credited AS (
             UPDATE characters SET soul_points = LEAST(4294967295, soul_points + $3)
@@ -405,8 +410,44 @@ public sealed partial class PostgresCharacterStore(NpgsqlDataSource database, It
             await ReadSoulPointBalancesAsync(connection, transaction, match.MatchId, kept, cancellationToken).ConfigureAwait(false);
         }
 
+        await KeepGuildPointsAsync(connection, transaction, match, newMatch, kept, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return kept;
+    }
+
+    // Adds what a new match earned the guilds its characters are in now, and notes it with
+    // each character. The characters are held already, and the guilds are taken after them and
+    // in one order, as in every other change that takes both.
+    private static async Task KeepGuildPointsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        MatchRecord match, bool newMatch, Dictionary<uint, CharacterProgress> kept, CancellationToken cancellationToken)
+    {
+        var earned = match.Payments.Where(payment => payment.GuildPoints > 0 && kept.ContainsKey(payment.CharacterId))
+            .ToDictionary(payment => payment.CharacterId, payment => payment.GuildPoints);
+        if (earned.Count == 0)
+        {
+            return;
+        }
+
+        var pointsOf = new SortedDictionary<long, long>();
+        await using (var command = Command(connection, transaction, GuildsOfSql, [earned.Keys.Select(id => (long)id).ToArray()]))
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        {
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                var characterId = reader.Unsigned(0);
+                var guildId = reader.GetInt64(1);
+                pointsOf[guildId] = pointsOf.GetValueOrDefault(guildId) + earned[characterId];
+                kept[characterId] = kept[characterId] with { GuildPoints = earned[characterId] };
+            }
+        }
+
+        if (newMatch)
+        {
+            foreach (var (guildId, points) in pointsOf)
+            {
+                await ExecuteAsync(connection, transaction, AddGuildPointsSql, cancellationToken, guildId, points).ConfigureAwait(false);
+            }
+        }
     }
 
     private static async Task KeepSoulPointAwardsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,

@@ -614,7 +614,15 @@ public sealed partial class RoomDirectory
             SoulMateAwards = MatchRules.SoulMateAwardsOf(payments, rewardSettings),
         };
         var players = match.Characters().DistinctBy(started => started.CharacterId).ToDictionary(started => started.CharacterId, started => started.Player);
-        var payment = payouts.Pay(record, kept => Paid(record, players, kept));
+        var guildsEarned = false;
+        var payment = payouts.Pay(
+            record,
+            kept =>
+            {
+                guildsEarned = kept.Values.Any(progress => progress.GuildPoints is not null);
+                Paid(record, players, kept);
+            },
+            afterwards: () => guildsEarned ? guilds.ShowStandingsAsync() : Task.CompletedTask);
         _cardRounds.Add(match, new CardRound(record, payment));
         LogMatchEnded(
             logger,
@@ -644,7 +652,11 @@ public sealed partial class RoomDirectory
             var medals = ending == MatchEnding.Played && !match.IsMission && room.CharacterAt(started.Slot) is { } character
                 ? MatchRules.MedalsOf(stats[started.Slot], CharacterProgress.Of(character.Info), rewards)
                 : default;
-            return new MatchPayment(started.CharacterId, started.Slot, ending, won, earned.Experience, earned.Gold) { Medals = medals };
+            return new MatchPayment(started.CharacterId, started.Slot, ending, won, earned.Experience, earned.Gold)
+            {
+                Medals = medals,
+                GuildPoints = MatchRules.GuildPointsOf(ending, won, medals, rewards),
+            };
         }),
     ];
 
@@ -689,8 +701,9 @@ public sealed partial class RoomDirectory
     // What a match paid is kept: each of its characters a connection still plays is put
     // back in the room it is in as it is kept now, so that a player entering later is shown
     // its level, and a character that played the match to its end is told its experience,
-    // gold and any change to its Soul Points. The client keeps those only from these
-    // packets; it counts the match won or lost and adds the medals from the result itself.
+    // gold and any change to its Soul Points, which the client keeps only from these packets,
+    // and what it earned its guild. The client counts the match won or lost and adds the
+    // medals from the result itself.
     private void Paid(MatchRecord record, IReadOnlyDictionary<uint, ClientSession> players, IReadOnlyDictionary<uint, CharacterProgress> kept)
     {
         lock (_lock)
@@ -715,6 +728,11 @@ public sealed partial class RoomDirectory
                     if (progress.SoulPoints is { } soulPoints)
                     {
                         player.Send(new PcSoulMateUpdateSoulPoint(payment.CharacterId, soulPoints));
+                    }
+
+                    if (progress.GuildPoints is { } guildPoints)
+                    {
+                        guilds.PointsEarned(payment.CharacterId, guildPoints);
                     }
                 }
             }

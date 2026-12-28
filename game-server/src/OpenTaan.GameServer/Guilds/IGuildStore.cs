@@ -1,3 +1,5 @@
+using OpenTaan.GameServer.Characters;
+
 namespace OpenTaan.GameServer.Guilds;
 
 /// <summary>Where guilds are kept. Shared by every connection.</summary>
@@ -10,6 +12,12 @@ public interface IGuildStore
 {
     /// <summary>The guild a character is in, or null when it is in none.</summary>
     ValueTask<Guild?> FindByMemberAsync(uint characterId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The place and points each of these guilds has now. One that is no more is left out.
+    /// The points come from matches; see <see cref="ICharacterStore.KeepMatchAsync"/>.
+    /// </summary>
+    ValueTask<IReadOnlyDictionary<uint, GuildStanding>> StandingsAsync(IReadOnlyCollection<uint> guildIds, CancellationToken cancellationToken);
 
     /// <summary>
     /// Founds a guild with a character as its master, for the gold it costs: the guild is

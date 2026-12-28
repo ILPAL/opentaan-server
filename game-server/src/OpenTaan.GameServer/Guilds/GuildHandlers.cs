@@ -95,6 +95,12 @@ public sealed partial class GuildHandlers(
         {
             await ShowGuildNameAsync(request.CharacterId).ConfigureAwait(false);
         }
+
+        if (outcome == GuildOutcome.Closed)
+        {
+            // The guilds below it have moved up a place.
+            await ShowStandingsAsync().ConfigureAwait(false);
+        }
     }
 
     /// <summary>Moves a member of the player's guild one grade up or down.</summary>
@@ -146,6 +152,19 @@ public sealed partial class GuildHandlers(
         }
     }
 
+    private async ValueTask ShowStandingsAsync()
+    {
+        try
+        {
+            await guilds.ShowStandingsAsync().ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            // The next match or guild that changes them shows them.
+            LogStandingsNotShown(logger, exception);
+        }
+    }
+
     // Shows everyone who sees the character, in the lobby or a room, the guild it is in now.
     // Read and shown in the order of what matches pay, so no level it has passed is shown again.
     private async ValueTask ShowGuildNameAsync(uint characterId)
@@ -191,4 +210,7 @@ public sealed partial class GuildHandlers(
     [LoggerMessage(Level = LogLevel.Warning,
         Message = "The guild of character {CharacterId} could not be shown to those who see the character")]
     private static partial void LogNotShown(ILogger logger, Exception exception, uint characterId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A guild closed, and the places of the others could not be shown to their members")]
+    private static partial void LogStandingsNotShown(ILogger logger, Exception exception);
 }

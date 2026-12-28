@@ -439,6 +439,81 @@ public abstract class GuildStoreTests
             Assert.Single(await stores.Characters.FindByAccountAsync(player.AccountId, Cancel)).Info.GuildName);
     }
 
+    [Fact]
+    public async Task AMatchAddsWhatItsCharactersEarnedToTheGuildsTheyAreInOnce()
+    {
+        var (stores, options) = await StoresAsync();
+        var players = await PlayersAsync(stores, 5, gold: Cost);
+        var first = await FoundedAsync(stores, players[0], "Bảo_Một", players[1], players[4]);
+        var second = await FoundedAsync(stores, players[2], "Bảo_Hai");
+        var match = MatchEarning((players[2], 20), (players[0], 12), (players[1], 5), (players[3], 10), (players[4], 0));
+
+        // Kept again, as after an answer that was lost, it tells the same and adds nothing.
+        for (var time = 0; time < 2; time++)
+        {
+            var paid = await stores.Characters.KeepMatchAsync(match, Cancel);
+            Assert.Equal((uint?[])[12, 5, 20, null, null], players.Select(player => paid[player.CharacterId].GuildPoints));
+            var standings = await Reopen(stores, options).StandingsAsync([first.GuildId, second.GuildId, 999_999], Cancel);
+            Assert.Equal([(first.GuildId, new GuildStanding(2, 17)), (second.GuildId, new GuildStanding(1, 20))],
+                standings.Select(standing => (standing.Key, standing.Value)).OrderBy(standing => standing.Key));
+        }
+
+        // What a character earns later is its guild's of then.
+        await stores.Guilds.LeaveAsync(players[1].CharacterId, Cancel);
+        var later = await stores.Characters.KeepMatchAsync(MatchEarning((players[1], 5), (players[4], 7)), Cancel);
+        Assert.Equal((null, 7u), (later[players[1].CharacterId].GuildPoints, later[players[4].CharacterId].GuildPoints));
+        var kept = (await stores.Guilds.FindByMemberAsync(players[0].CharacterId, Cancel))!;
+        Assert.Equal((1u, 24u), (kept.Place, kept.Points));
+    }
+
+    [Fact]
+    public async Task AGuildsPointsStopAtTheMostTheClientCanBeSent()
+    {
+        var (stores, _) = await StoresAsync();
+        var master = Assert.Single(await PlayersAsync(stores, 1, gold: Cost));
+        var guild = await FoundedAsync(stores, master, GuildName);
+
+        await stores.Characters.KeepMatchAsync(MatchEarning((master, uint.MaxValue - 1)), Cancel);
+        await stores.Characters.KeepMatchAsync(MatchEarning((master, 5)), Cancel);
+
+        Assert.Equal(new GuildStanding(1, uint.MaxValue), (await stores.Guilds.StandingsAsync([guild.GuildId], Cancel))[guild.GuildId]);
+    }
+
+    [Fact]
+    public async Task MatchesKeptAtOnceWithChangesToTheirGuildsAddEveryPoint()
+    {
+        const int Matches = 24;
+        var (stores, _) = await StoresAsync();
+        var players = await PlayersAsync(stores, 4, gold: Cost);
+        var first = await FoundedAsync(stores, players[0], "Bảo_Một", players[1]);
+        var second = await FoundedAsync(stores, players[2], "Bảo_Hai", players[3]);
+
+        await AtOnceAsync([.. Enumerable.Range(0, Matches)], async number =>
+        {
+            // Each match names the characters, and so the guilds, in another order.
+            var order = players.Skip(number % 4).Concat(players.Take(number % 4)).Select(player => (player, 3u)).ToArray();
+            await stores.Characters.KeepMatchAsync(MatchEarning(order), Cancel);
+            var master = players[number % 2 * 2];
+            var notice = await stores.Guilds.SetNoticeAsync(master.CharacterId, $"Tin {number}", Cancel);
+            var grade = await stores.Guilds.ChangeGradeAsync(master.CharacterId, players[(number % 2 * 2) + 1].CharacterId, number % 4 < 2, Cancel);
+            Assert.Equal(GuildOutcome.Done, notice.Outcome);
+            return grade.Outcome;
+        });
+
+        var standings = await stores.Guilds.StandingsAsync([first.GuildId, second.GuildId], Cancel);
+        Assert.Equal((new GuildStanding(1, Matches * 6), new GuildStanding(2, Matches * 6)), (standings[first.GuildId], standings[second.GuildId]));
+    }
+
+    // A match that pays its characters nothing but what each earns its guild.
+    private MatchRecord MatchEarning(params (Character Character, uint Points)[] earned) =>
+        new(Guid.NewGuid(), 1, 11, 3, null, 1, Clock.GetUtcNow(), Clock.GetUtcNow(),
+        [
+            .. earned.Select((each, slot) => new MatchPayment(each.Character.CharacterId, (byte)slot, MatchEnding.Played, true, 0, 0)
+            {
+                GuildPoints = each.Points,
+            }),
+        ]);
+
     protected static async Task<uint[]> PlacesAsync(IGuildStore guilds, IEnumerable<Character> players)
     {
         var places = new List<uint>();

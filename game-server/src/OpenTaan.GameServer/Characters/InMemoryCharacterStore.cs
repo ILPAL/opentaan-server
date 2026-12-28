@@ -238,7 +238,8 @@ public sealed partial class InMemoryCharacterStore : ICharacterStore
                 _cards.TryAdd((match.MatchId, offer.CharacterId), new CardState(offer.Kind, offer.Amount, null));
             }
 
-            if (_matches.Add(match.MatchId) && _soulMates is { } soulMates && match.SoulMateAwards.Count > 0)
+            var isNew = _matches.Add(match.MatchId);
+            if (isNew && _soulMates is { } soulMates && match.SoulMateAwards.Count > 0)
             {
                 var played = match.Payments.Where(payment => payment.Ending == MatchEnding.Played)
                     .Select(payment => payment.CharacterId).ToHashSet();
@@ -260,6 +261,16 @@ public sealed partial class InMemoryCharacterStore : ICharacterStore
                 if (kept.TryGetValue(id, out var progress) && _paid[(match.MatchId, id)])
                 {
                     kept[id] = progress with { SoulPoints = _characters[id].Info.SoulPoints };
+                }
+
+                if (payment.GuildPoints > 0 && kept.TryGetValue(id, out progress) && _guilds?.HasMember(id) == true)
+                {
+                    if (isNew)
+                    {
+                        _guilds.AddPoints(id, payment.GuildPoints);
+                    }
+
+                    kept[id] = progress with { GuildPoints = payment.GuildPoints };
                 }
             }
 

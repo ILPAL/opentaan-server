@@ -69,6 +69,11 @@ public sealed record GuildChange(GuildOutcome Outcome, Guild? Guild = null)
     internal static GuildChange Done(Guild guild) => new(GuildOutcome.Done, guild);
 }
 
+/// <summary>Where a guild stands among the guilds.</summary>
+/// <param name="Place">Its place by points, from 1. Of guilds with as many, the older comes first.</param>
+/// <param name="Points">Its points.</param>
+public readonly record struct GuildStanding(uint Place, uint Points);
+
 /// <summary>What became of founding a guild.</summary>
 /// <param name="Outcome">Whether the guild was founded, and if not, why.</param>
 /// <param name="Guild">The guild, when it was founded.</param>

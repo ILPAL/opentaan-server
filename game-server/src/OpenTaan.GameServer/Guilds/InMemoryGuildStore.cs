@@ -127,6 +127,24 @@ public sealed class InMemoryGuildStore : IGuildStore
         return ChangeAsync(actorId, guild => guild.SetNotice(actorId, notice), cancellationToken);
     }
 
+    public ValueTask<IReadOnlyDictionary<uint, GuildStanding>> StandingsAsync(IReadOnlyCollection<uint> guildIds, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(guildIds);
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_characters.SyncRoot)
+        {
+            return ValueTask.FromResult<IReadOnlyDictionary<uint, GuildStanding>>(guildIds.Where(_guilds.ContainsKey)
+                .ToDictionary(guildId => guildId, guildId => new GuildStanding(PlaceOf(_guilds[guildId]), _guilds[guildId].Points)));
+        }
+    }
+
+    // The character store calls this under SyncRoot as it keeps a match, for a member of a guild.
+    internal void AddPoints(uint characterId, uint points)
+    {
+        var guild = _guilds[_guildOf[characterId]];
+        _guilds[guild.GuildId] = guild with { Points = (uint)Math.Min((ulong)guild.Points + points, uint.MaxValue) };
+    }
+
     // The character store asks this under SyncRoot before it deletes a character.
     internal bool HasMember(uint characterId) => _guildOf.ContainsKey(characterId);
 
@@ -166,10 +184,12 @@ public sealed class InMemoryGuildStore : IGuildStore
     private Guild? GuildOf(uint characterId) => _guildOf.TryGetValue(characterId, out var guildId) ? _guilds[guildId] : null;
 
     // Ids grow, so of two guilds the one with the lower is the older.
+    private uint PlaceOf(Guild guild) => 1 + (uint)_guilds.Values.Count(other =>
+        other.Points > guild.Points || (other.Points == guild.Points && other.GuildId < guild.GuildId));
+
     private Guild Current(Guild guild) => guild with
     {
-        Place = 1 + (uint)_guilds.Values.Count(other =>
-            other.Points > guild.Points || (other.Points == guild.Points && other.GuildId < guild.GuildId)),
+        Place = PlaceOf(guild),
         Members = [.. guild.Members.Select(member => _characters.FindById(member.CharacterId) is { } character
             ? member with { Name = character.Name, Level = character.Info.Level }
             : member)],

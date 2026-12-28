@@ -150,6 +150,7 @@ public sealed partial class GuildFlowTests
 
         Assert.Equal(new PcFriendLevelUpdate(hostId, 2, LevelUpdateList.Guild), await watcher.ReceiveAsync(PcFriendLevelUpdate.TryRead));
         Assert.Equal(Online((watcherId, "Lobby"), (hostId, "Result")), await watcher.ReceiveAsync(PcNotifyConnect.TryRead));
+        Assert.Equal(new PcUpdateGuildRank(1, 10), await watcher.ReceiveAsync(PcUpdateGuildRank.TryRead));
         await QuietAsync(watcher);
     }
 

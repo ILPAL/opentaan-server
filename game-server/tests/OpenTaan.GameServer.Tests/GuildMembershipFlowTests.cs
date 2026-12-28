@@ -442,7 +442,8 @@ public sealed partial class GuildFlowTests
 
     private static string? InShort(byte[] body) =>
         PcUpdateGuild.TryRead(body).Packet is { } shown ? $"guild {string.Join(' ', shown.Guild.Members.Select(member => $"{member.Name}:{member.GroupId}"))}"
-        : PcUpdateGuildRank.TryRead(body).Packet is { } rank ? $"rank {rank.Rank}"
+        : PcUpdateGuildRank.TryRead(body).Packet is { } rank ? $"rank {rank.Rank}{(rank.Points > 0 ? $" with {rank.Points}" : string.Empty)}"
+        : PcAffectGP.TryRead(body).Packet is { } earned ? $"earned {earned.Points}"
         : PcNotifyConnect.TryRead(body).Packet is { } online ? $"online {string.Join(' ', online.Members.Select(member => member.Location))}"
         : PcNotifyChange.TryRead(body).Succeeded ? "forget"
         : PcInvitingGuild.TryRead(body).Packet is { } asked ? $"asked {asked.GuildName} by {asked.InviterName}"

@@ -7,8 +7,17 @@ internal sealed class FailingGuildStore(IGuildStore store) : IGuildStore
 {
     public bool FailNext { get; set; }
 
+    /// <summary>Whether reading how guilds stand fails, every time.</summary>
+    public bool FailStandings { get; set; }
+
     public ValueTask<Guild?> FindByMemberAsync(uint characterId, CancellationToken cancellationToken) =>
         store.FindByMemberAsync(characterId, cancellationToken);
+
+    public ValueTask<IReadOnlyDictionary<uint, GuildStanding>> StandingsAsync(
+        IReadOnlyCollection<uint> guildIds, CancellationToken cancellationToken) =>
+        FailStandings
+            ? ValueTask.FromException<IReadOnlyDictionary<uint, GuildStanding>>(new IOException("The guilds cannot be reached."))
+            : store.StandingsAsync(guildIds, cancellationToken);
 
     public ValueTask<GuildFounding> FoundAsync(uint characterId, string name, CancellationToken cancellationToken) =>
         UnlessFailing(() => store.FoundAsync(characterId, name, cancellationToken));

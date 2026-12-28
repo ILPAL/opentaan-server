@@ -14,8 +14,8 @@ namespace OpenTaan.GameServer.Storage;
 /// </para>
 /// <para>
 /// A change that needs a character's row as well, to found, join or leave, takes that row
-/// first and the guild's second. Whatever else takes both must do the same, or two of them
-/// could each wait for the other.
+/// first and the guild's second. Whatever else takes both must do the same, as a match does
+/// that adds points to guilds, or two of them could each wait for the other.
 /// </para>
 /// </remarks>
 public sealed class PostgresGuildStore(NpgsqlDataSource database, IOptions<GuildOptions> options, TimeProvider? time = null) : IGuildStore
@@ -36,6 +36,12 @@ public sealed class PostgresGuildStore(NpgsqlDataSource database, IOptions<Guild
         JOIN characters c ON c.character_id = m.character_id
         WHERE g.guild_id = $1
         ORDER BY m.joined_at, m.character_id
+        """;
+
+    private const string StandingsSql = """
+        SELECT guild_id, place, points
+        FROM (SELECT guild_id, points, rank() OVER (ORDER BY points DESC, guild_id) AS place FROM guilds) AS standings
+        WHERE guild_id = ANY($1)
         """;
 
     private const string LeftAtSql = "SELECT left_at FROM guild_departures WHERE character_id = $1";
@@ -71,6 +77,22 @@ public sealed class PostgresGuildStore(NpgsqlDataSource database, IOptions<Guild
         return await GuildIdAsync(connection, null, characterId, cancellationToken).ConfigureAwait(false) is { } guildId
             ? await ReadAsync(connection, null, guildId, cancellationToken).ConfigureAwait(false)
             : null;
+    }
+
+    public async ValueTask<IReadOnlyDictionary<uint, GuildStanding>> StandingsAsync(
+        IReadOnlyCollection<uint> guildIds, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(guildIds);
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = Command(connection, null, StandingsSql, guildIds.Select(guildId => (long)guildId).ToArray());
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var standings = new Dictionary<uint, GuildStanding>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            standings.Add(reader.Unsigned(0), new GuildStanding(reader.Unsigned(1), reader.Unsigned(2)));
+        }
+
+        return standings;
     }
 
     public async ValueTask<GuildFounding> FoundAsync(uint characterId, string name, CancellationToken cancellationToken)

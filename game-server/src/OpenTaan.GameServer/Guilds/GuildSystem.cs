@@ -280,6 +280,51 @@ public sealed class GuildSystem : IDisposable
             return change.Outcome;
         }, cancellationToken);
 
+    /// <summary>Tells a player what a match it played earned its guild. The guild's new total is told apart, to every member.</summary>
+    internal void PointsEarned(uint characterId, uint points)
+    {
+        lock (_lock)
+        {
+            if (_guildOf.TryGetValue(characterId, out var shown))
+            {
+                shown.SessionOf(characterId)?.Send(new PcAffectGP(0, points));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Shows every guild shown to someone its place and points, if they changed. Called after
+    /// a match earned some guild points, or a guild closed, which can move any other's place.
+    /// </summary>
+    internal async Task ShowStandingsAsync() =>
+        await InOrderAsync(async () =>
+        {
+            uint[] shownIds;
+            lock (_lock)
+            {
+                shownIds = [.. _shown.Keys];
+            }
+
+            if (shownIds.Length == 0)
+            {
+                return false;
+            }
+
+            var standings = await _store.StandingsAsync(shownIds, Unhurried).ConfigureAwait(false);
+            lock (_lock)
+            {
+                foreach (var (guildId, standing) in standings)
+                {
+                    if (_shown.TryGetValue(guildId, out var shown))
+                    {
+                        PutLocked(shown, shown.Guild with { Place = standing.Place, Points = standing.Points });
+                    }
+                }
+            }
+
+            return true;
+        }, Unhurried).ConfigureAwait(false);
+
     /// <summary>
     /// Sends a member's chat line to every other member shown the guild, wherever they are.
     /// The client shows such a line to whoever is sent it, in the guild or not. Returns false
@@ -509,9 +554,15 @@ public sealed class GuildSystem : IDisposable
         }
     }
 
-    // Takes a guild as it is now in place of what was last shown of it.
+    // Takes a guild as it is now in place of what was last shown of it. Its place and points
+    // change apart from anything its members do, so whoever finds them changed tells them.
     private void PutLocked(ShownGuild shown, Guild guild)
     {
+        if ((guild.Place, guild.Points) != (shown.Guild.Place, shown.Guild.Points))
+        {
+            TellLocked(shown, new PcUpdateGuildRank(guild.Place, guild.Points));
+        }
+
         ForgetMembersLocked(shown.Guild);
         shown.Guild = guild;
         foreach (var member in guild.Members)
