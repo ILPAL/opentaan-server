@@ -45,14 +45,17 @@ public sealed partial class PostgresCharacterStore(NpgsqlDataSource database, It
     // One statement, so a character, the parts it was created with and the items it wears
     // are read at one moment. In the order Read takes them, then each part, then the account,
     // then whether the part is a worn item: the equipment, $2, is the inventory worn items are in.
-    // Last come the abilities a worn item has of its own, and when it expires.
+    // Then come the abilities a worn item has of its own, and when it expires, and last the
+    // name of the character's guild, empty when it is in none.
     private const string SelectCharactersSql =
         "SELECT c.character_id, c.name, c.level, c.experience, c.gold, c.rank_placement, c.rank_score, " +
         "c.league_money, c.soul_points, c.wins, c.losses, c.force_medals, c.kill_medals, c.support_medals, " +
         "c.tutorial_finished_at IS NOT NULL, a.gender, " +
-        "p.part, p.item_id, p.variant1, p.variant2, p.variant3, c.account_id, p.worn, p.option_types, p.option_values, p.expires_at " +
+        "p.part, p.item_id, p.variant1, p.variant2, p.variant3, c.account_id, p.worn, p.option_types, p.option_values, p.expires_at, coalesce(g.name, '') " +
         "FROM characters c " +
         "JOIN accounts a ON a.account_id = c.account_id " +
+        "LEFT JOIN guild_members m ON m.character_id = c.character_id " +
+        "LEFT JOIN guilds g ON g.guild_id = m.guild_id " +
         "LEFT JOIN (" +
         "SELECT character_id, position AS part, item_id, variant1, variant2, variant3, TRUE AS worn, option_types, option_values, expires_at " +
         "FROM character_items WHERE kind = $2 " +
@@ -174,7 +177,7 @@ public sealed partial class PostgresCharacterStore(NpgsqlDataSource database, It
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
 
         var characters = new List<Character>(1);
-        (uint AccountId, Kept Character)? kept = null;
+        (uint AccountId, Kept Character, string GuildName)? kept = null;
         AppearanceSlot[] parts = [];
         AppearanceSlot[] equipment = [];
         WornItem?[] worn = [];
@@ -188,7 +191,7 @@ public sealed partial class PostgresCharacterStore(NpgsqlDataSource database, It
                     characters.Add(Wearing(previous));
                 }
 
-                kept = (reader.Unsigned(21), Read(reader));
+                kept = (reader.Unsigned(21), Read(reader), reader.GetString(26));
                 parts = new AppearanceSlot[AppearanceSlot.Count];
                 equipment = new AppearanceSlot[AppearanceSlot.Count];
                 worn = new WornItem?[AppearanceSlot.Count];
@@ -217,8 +220,8 @@ public sealed partial class PostgresCharacterStore(NpgsqlDataSource database, It
 
         return characters;
 
-        Character Wearing((uint AccountId, Kept Character) read) =>
-            Describe(read.AccountId, read.Character, InventoryRules.Look(parts, equipment)) with { Worn = new WornEquipment([.. worn.OfType<WornItem>()]) };
+        Character Wearing((uint AccountId, Kept Character, string GuildName) read) =>
+            Describe(read.AccountId, read.Character, InventoryRules.Look(parts, equipment), read.GuildName) with { Worn = new WornEquipment([.. worn.OfType<WornItem>()]) };
     }
 
     /// <inheritdoc/>
@@ -616,7 +619,7 @@ public sealed partial class PostgresCharacterStore(NpgsqlDataSource database, It
     }
 
     // The character the client is sent, from what is kept of it.
-    private static Character Describe(uint accountId, Kept kept, IReadOnlyList<AppearanceSlot> parts)
+    private static Character Describe(uint accountId, Kept kept, IReadOnlyList<AppearanceSlot> parts, string guildName = "")
     {
         var bar = LevelTable.BarAt(kept.Level)
             ?? throw new InvalidDataException(
@@ -625,7 +628,7 @@ public sealed partial class PostgresCharacterStore(NpgsqlDataSource database, It
         var info = new CharacterInfo(
             kept.CharacterId, kept.Name, kept.Level, kept.Experience, bar.Floor, bar.Ceiling, kept.Gold, kept.Gender,
             kept.RankPlacement, kept.RankScore, kept.LeagueMoney, kept.SoulPoints, kept.Wins, kept.Losses,
-            kept.ForceMedals, kept.KillMedals, kept.SupportMedals, GuildName: string.Empty);
+            kept.ForceMedals, kept.KillMedals, kept.SupportMedals, guildName);
         return new Character(accountId, info, Character.AppearanceOf(kept.Gender, kept.CharacterId, kept.Level, parts))
         {
             HasFinishedTutorial = kept.FinishedTutorial,

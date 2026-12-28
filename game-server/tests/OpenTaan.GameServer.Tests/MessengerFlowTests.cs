@@ -445,7 +445,8 @@ public sealed partial class GameListenerTests
         bool createCharacter = true,
         ushort channelId = 0,
         string? secondaryName = null,
-        ConnectionAddress? messengerAt = null)
+        ConnectionAddress? messengerAt = null,
+        bool hasGuild = false)
     {
         string[] names = secondaryName is null ? [name] : [name, secondaryName];
         await client.SendAsync(new PqUserLogin(
@@ -479,6 +480,10 @@ public sealed partial class GameListenerTests
         Assert.Equal(messengerAt ?? new ConnectionAddress(Loopback, (ushort)client.ServerEndPoint.Port), entry.ServerAddress);
         await client.ReceiveAsync(PcFriendFirst.TryRead);
         await client.ReceiveAsync(PcFriendList.TryRead);
+        if (!hasGuild)
+        {
+            await Playing.ReceiveNoGuildAsync(client, characterIds[0]);
+        }
 
         return new PqLoginAgent(login.Accounts[0].AccountId, characterIds[0], login.LocalPlayerId, entry.ServerAddress with { Port = 0 });
     }

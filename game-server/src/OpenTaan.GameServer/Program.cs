@@ -338,6 +338,8 @@ builder.Services.AddSingleton<UserInfoHandlers>();
 builder.Services.AddSingleton<FriendSystem>();
 builder.Services.AddSingleton<FriendHandlers>();
 builder.Services.AddSingleton<MessengerRoutes>();
+builder.Services.AddSingleton<GuildSystem>();
+builder.Services.AddSingleton<GuildHandlers>();
 builder.Services.AddSingleton<SoulMateSystem>();
 builder.Services.AddSingleton<ChannelHandlers>();
 builder.Services.AddSingleton<LobbyHandlers>();
@@ -406,6 +408,7 @@ builder.Services.AddSingleton(provider => new SessionServices(
     provider.GetRequiredService<FriendHandlers>(),
     provider.GetRequiredService<MessengerRoutes>(),
     provider.GetRequiredService<MessengerDispatcher>(),
+    provider.GetRequiredService<GuildSystem>(),
     provider.GetRequiredService<SoulMateSystem>(),
     provider.GetRequiredService<MailSystem>(),
     provider.GetRequiredService<ILogger<ClientSession>>()));

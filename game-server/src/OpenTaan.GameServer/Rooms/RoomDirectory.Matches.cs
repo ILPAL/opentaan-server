@@ -723,6 +723,7 @@ public sealed partial class RoomDirectory
 
     private void RefreshCharacterProgressLocked(ClientSession player, uint characterId, CharacterProgress progress)
     {
+        guilds.LevelChanged(characterId, progress.Level);
         if (!_roomOf.TryGetValue(player, out var room) || room.SlotOf(characterId) is not { } slot)
         {
             return;

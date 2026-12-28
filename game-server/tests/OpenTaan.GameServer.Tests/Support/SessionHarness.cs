@@ -271,6 +271,8 @@ internal static class SessionHarness
         MatchPayouts? payouts = null,
         IFriendStore? friendStore = null,
         ISoulMateStore? soulMateStore = null,
+        IGuildStore? guildStore = null,
+        GuildOptions? guildOptions = null,
         Func<IPAddress>? detectAddress = null,
         ShopCatalog? shop = null,
         ItemTable? items = null,
@@ -284,6 +286,9 @@ internal static class SessionHarness
         var friends = new FriendSystem();
         var friendActions = new FriendHandlers(friendStore, friends, NullLogger<FriendHandlers>.Instance);
         var messenger = new MessengerRoutes();
+        var guildSettings = Options.Create(guildOptions ?? ShippedGuildOptions());
+        guildStore ??= new InMemoryGuildStore(memoryCharacters, guildSettings, time);
+        var guilds = new GuildSystem(guildStore, friends, guildSettings);
         var soulMates = new SoulMateSystem(soulMateStore ?? new InMemorySoulMateStore(memoryCharacters, time), friends);
         var rewards = Options.Create(rewardOptions ?? ShippedRewardOptions());
         var logins = new LoggedInAccounts();
@@ -333,6 +338,7 @@ internal static class SessionHarness
             rewards,
             payouts,
             friends,
+            guilds,
             soulMates,
             NullLogger<RoomDirectory>.Instance);
         var bingoCards = new BingoHandlers(
@@ -365,6 +371,7 @@ internal static class SessionHarness
                 characterStore,
                 friendActions,
                 messenger,
+                guilds,
                 soulMates,
                 mail,
                 bingoCards,
@@ -397,7 +404,12 @@ internal static class SessionHarness
             friendActions,
             messenger,
             new MessengerDispatcher(
-                friendActions, chat, soulMates, new UserInfoHandlers(characterStore, NullLogger<UserInfoHandlers>.Instance)),
+                friendActions,
+                chat,
+                new GuildHandlers(guilds, payouts, characterStore, rooms, NullLogger<GuildHandlers>.Instance),
+                soulMates,
+                new UserInfoHandlers(characterStore, guildStore, NullLogger<UserInfoHandlers>.Instance)),
+            guilds,
             soulMates,
             mail,
             NullLogger<ClientSession>.Instance);

@@ -15,8 +15,9 @@ public sealed record GuildMemberRecord(uint CharacterId, string Name, ushort Lev
 /// <param name="Name">Its name.</param>
 /// <param name="Notice">Its notice, or empty.</param>
 /// <param name="Points">Its points.</param>
+/// <param name="Place">Its place among the guilds by points when it was read, from 1. Of guilds with as many, the older comes first.</param>
 /// <param name="Members">Its members, the longest in it first. One of them, and only one, is its master.</param>
-public sealed record Guild(uint GuildId, string Name, string Notice, uint Points, IReadOnlyList<GuildMemberRecord> Members)
+public sealed record Guild(uint GuildId, string Name, string Notice, uint Points, uint Place, IReadOnlyList<GuildMemberRecord> Members)
 {
     /// <summary>The most UTF-16 code units a notice can have: what the client's box holds.</summary>
     public const int LongestNotice = 100;
@@ -72,7 +73,7 @@ public sealed record Guild(uint GuildId, string Name, string Notice, uint Points
 
     private Guild Without(GuildMemberRecord leaving) => this with { Members = [.. Members.Where(member => member != leaving)] };
 
-    private Guild With(GuildMemberRecord changed) =>
+    internal Guild With(GuildMemberRecord changed) =>
         this with { Members = [.. Members.Select(member => member.CharacterId == changed.CharacterId ? changed : member)] };
 }
 

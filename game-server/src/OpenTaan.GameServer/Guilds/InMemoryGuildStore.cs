@@ -10,7 +10,8 @@ public sealed class InMemoryGuildStore : IGuildStore
     private readonly GuildOptions _options;
     private readonly TimeProvider _time;
 
-    // Each guild as it was last changed; its members' names and levels are read again as it is given out.
+    // Each guild as it was last changed. Its place, and its members' names and levels, are
+    // worked out again as it is given out.
     private readonly Dictionary<uint, Guild> _guilds = [];
     private readonly Dictionary<uint, uint> _guildOf = [];
     private readonly Dictionary<uint, DateTimeOffset> _leftAt = [];
@@ -57,11 +58,11 @@ public sealed class InMemoryGuildStore : IGuildStore
                 return ValueTask.FromResult(new GuildFounding(outcome));
             }
 
-            var founded = new Guild(_nextId++, name, string.Empty, 0,
+            var founded = new Guild(_nextId++, name, string.Empty, Points: 0, Place: 0,
                 [new GuildMemberRecord(characterId, founder.Name, founder.Info.Level, GuildGrade.Master, _time.GetUtcNow())]);
             Keep(founded);
             var goldLeft = _characters.SpendGold(characterId, _options.FoundingCost);
-            return ValueTask.FromResult(new GuildFounding(GuildOutcome.Done, founded, goldLeft));
+            return ValueTask.FromResult(new GuildFounding(GuildOutcome.Done, Current(founded), goldLeft));
         }
     }
 
@@ -129,6 +130,9 @@ public sealed class InMemoryGuildStore : IGuildStore
     // The character store asks this under SyncRoot before it deletes a character.
     internal bool HasMember(uint characterId) => _guildOf.ContainsKey(characterId);
 
+    // The character store asks this under SyncRoot for every character it gives out.
+    internal string NameOf(uint characterId) => GuildOf(characterId)?.Name ?? string.Empty;
+
     private ValueTask<GuildChange> ChangeAsync(uint actorId, Func<Guild, GuildChange> change, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -161,8 +165,11 @@ public sealed class InMemoryGuildStore : IGuildStore
 
     private Guild? GuildOf(uint characterId) => _guildOf.TryGetValue(characterId, out var guildId) ? _guilds[guildId] : null;
 
+    // Ids grow, so of two guilds the one with the lower is the older.
     private Guild Current(Guild guild) => guild with
     {
+        Place = 1 + (uint)_guilds.Values.Count(other =>
+            other.Points > guild.Points || (other.Points == guild.Points && other.GuildId < guild.GuildId)),
         Members = [.. guild.Members.Select(member => _characters.FindById(member.CharacterId) is { } character
             ? member with { Name = character.Name, Level = character.Info.Level }
             : member)],

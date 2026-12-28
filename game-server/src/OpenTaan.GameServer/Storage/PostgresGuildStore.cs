@@ -26,9 +26,11 @@ public sealed class PostgresGuildStore(NpgsqlDataSource database, IOptions<Guild
 
     private const string LockGuildSql = "SELECT 1 FROM guilds WHERE guild_id = $1 FOR NO KEY UPDATE";
 
+    // Ids grow, so of two guilds the one with the lower is the older.
     private const string ReadSql = """
         SELECT g.name, g.notice, g.points, m.character_id, c.name, c.level,
-               m.character_id = g.master_character_id, m.is_officer, m.joined_at
+               m.character_id = g.master_character_id, m.is_officer, m.joined_at,
+               1 + (SELECT count(*) FROM guilds o WHERE o.points > g.points OR (o.points = g.points AND o.guild_id < g.guild_id))
         FROM guilds g
         JOIN guild_members m USING (guild_id)
         JOIN characters c ON c.character_id = m.character_id
@@ -256,7 +258,7 @@ public sealed class PostgresGuildStore(NpgsqlDataSource database, IOptions<Guild
         var members = new List<GuildMemberRecord>();
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
-            guild ??= new Guild(guildId, reader.GetString(0), reader.GetString(1), reader.Unsigned(2), members);
+            guild ??= new Guild(guildId, reader.GetString(0), reader.GetString(1), reader.Unsigned(2), reader.Unsigned(9), members);
             var grade = reader.GetBoolean(6) ? GuildGrade.Master : reader.GetBoolean(7) ? GuildGrade.Officer : GuildGrade.Member;
             members.Add(new GuildMemberRecord(reader.Unsigned(3), reader.GetString(4), reader.UnsignedShort(5), grade,
                 reader.GetFieldValue<DateTimeOffset>(8)));

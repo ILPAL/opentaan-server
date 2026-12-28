@@ -834,7 +834,7 @@ internal static class DeclaredLayout
     }
 
     // The character and its appearance, each an object of its own behind a presence flag,
-    // then the guild's name and the number shown after it.
+    // then the guild's name and the number shown after it, this server's place of the guild.
     private static void UserInfoReply(Walk reply)
     {
         foreach (var property in (string[])["Character", "Appearance"])
@@ -850,7 +850,7 @@ internal static class DeclaredLayout
         }
 
         reply.Text("GuildName");
-        reply.Number("u32", "Field1C");
+        reply.Number("u32", "GuildPlace");
     }
 
     private static void SoulMateList(Walk list)

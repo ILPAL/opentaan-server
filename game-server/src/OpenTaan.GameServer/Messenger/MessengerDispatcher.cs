@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Chat;
 using OpenTaan.GameServer.Friends;
+using OpenTaan.GameServer.Guilds;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.GameServer.SoulMates;
 using OpenTaan.Protocol;
@@ -9,6 +10,7 @@ using OpenTaan.Protocol.Agents;
 using OpenTaan.Protocol.Chat;
 using OpenTaan.Protocol.Connection;
 using OpenTaan.Protocol.Friends;
+using OpenTaan.Protocol.Guilds;
 using OpenTaan.Protocol.SoulMates;
 
 namespace OpenTaan.GameServer.Messenger;
@@ -35,10 +37,11 @@ public sealed class MessengerDispatcher
 {
     private readonly Dictionary<uint, Route> _routes;
 
-    public MessengerDispatcher(FriendHandlers friends, ChatHandlers chat, SoulMateSystem soulMates, UserInfoHandlers userInfo)
+    public MessengerDispatcher(FriendHandlers friends, ChatHandlers chat, GuildHandlers guilds, SoulMateSystem soulMates, UserInfoHandlers userInfo)
     {
         ArgumentNullException.ThrowIfNull(friends);
         ArgumentNullException.ThrowIfNull(chat);
+        ArgumentNullException.ThrowIfNull(guilds);
         ArgumentNullException.ThrowIfNull(soulMates);
         ArgumentNullException.ThrowIfNull(userInfo);
 
@@ -53,6 +56,8 @@ public sealed class MessengerDispatcher
             [PqBlockFriend.RegistryId] = Route.To<PqBlockFriend>(PqBlockFriend.TryRead, friends.BlockAsync),
             [PqMyStateChange.RegistryId] = Route.To<PqMyStateChange>(PqMyStateChange.TryRead,
                 (primary, characterId, packet, _, _) => friends.ChangeStateAsync(primary, characterId, packet)),
+            [PqMakeGuild.RegistryId] = Route.To<PqMakeGuild>(PqMakeGuild.TryRead,
+                (primary, characterId, packet, _, _) => guilds.MakeAsync(primary, characterId, packet)),
             [PqSoulMateAddSoulMate.RegistryId] = Route.To<PqSoulMateAddSoulMate>(PqSoulMateAddSoulMate.TryRead, soulMates.InviteAsync),
             [PrSoulMateRequestedAddSoulMate.RegistryId] = Route.To<PrSoulMateRequestedAddSoulMate>(
                 PrSoulMateRequestedAddSoulMate.TryRead, soulMates.AnswerAsync),

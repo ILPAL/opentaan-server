@@ -14,6 +14,7 @@ using OpenTaan.Protocol.Channels;
 using OpenTaan.Protocol.Characters;
 using OpenTaan.Protocol.Data;
 using OpenTaan.Protocol.GamePlay;
+using OpenTaan.Protocol.Guilds;
 using OpenTaan.Protocol.Items;
 using OpenTaan.Protocol.Lobby;
 using OpenTaan.Protocol.Matches;
@@ -68,7 +69,9 @@ namespace OpenTaan.Tests.Conformance;
 /// <para>
 /// The list of a character's bingo cards is not compared either. The recordings give every
 /// character a card and fill its place for the reward with something else, where this
-/// server gives no card for nothing.
+/// server gives no card for nothing. Nor is a player's being told to forget its guild, which
+/// the recordings never say on entering a lobby, where this server says it once to a player
+/// in no guild, as its client may still show the guild of a character played before.
 /// </para>
 /// <para>
 /// A few kinds of recorded value are adjusted before comparing, and only those:
@@ -180,6 +183,7 @@ public sealed class SessionReplayTests
         PcLobbyUpdateUserList.RegistryId,
         PcLobbyUpdateRoomList.RegistryId,
         PcSetBingoCardList.RegistryId,
+        PcNotifyChange.RegistryId,
     ];
 
     [Fact]

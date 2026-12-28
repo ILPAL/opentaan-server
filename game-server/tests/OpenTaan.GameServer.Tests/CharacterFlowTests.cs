@@ -280,7 +280,7 @@ public sealed class CharacterFlowTests
         var rules = SessionHarness.ShippedGuildOptions();
         (rules.MinimumLevel, rules.FoundingCost) = (1, 0);
         var guilds = new InMemoryGuildStore(characters, Options.Create(rules));
-        var services = SessionHarness.Services(requireRegistration: false, characterStore: characters, soulMateStore: soulMates);
+        var services = SessionHarness.Services(requireRegistration: false, characterStore: characters, soulMateStore: soulMates, guildStore: guilds);
         await using var owner = await SessionHarness.ConnectAsync(services, Cancel);
         await using var other = await SessionHarness.ConnectAsync(services, Cancel);
         await LogInAsync(owner, "owner@example.test");

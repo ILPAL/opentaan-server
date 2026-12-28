@@ -202,6 +202,12 @@ public sealed class FriendPresenceFlowTests
             Assert.Equal(new PrMyStateChange(true), await player.ReceiveAsync(PrMyStateChange.TryRead));
         }
 
+        if (!player.ToldOfGuild)
+        {
+            await Playing.ReceiveNoGuildAsync(player.Client, player.CharacterIds[0]);
+            player.ToldOfGuild = true;
+        }
+
         return friends;
     }
 }

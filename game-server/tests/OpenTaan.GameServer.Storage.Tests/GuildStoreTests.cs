@@ -43,7 +43,7 @@ public abstract class GuildStoreTests
         Assert.Equal((GuildOutcome.Done, 500u), (founding.Outcome, founding.GoldLeft!.Value));
         Assert.Equal(500u, await GoldOfAsync(stores, kimi));
         var kept = (await Reopen(stores, options).FindByMemberAsync(kimi.CharacterId, Cancel))!;
-        Assert.Equal((founding.Guild!.GuildId, GuildName, "", 0u), (kept.GuildId, kept.Name, kept.Notice, kept.Points));
+        Assert.Equal((founding.Guild!.GuildId, GuildName, "", 0u, 1u), (kept.GuildId, kept.Name, kept.Notice, kept.Points, kept.Place));
         Assert.NotEqual(0u, kept.GuildId);
         var master = Assert.Single(kept.Members);
         Assert.Equal(new GuildMemberRecord(kimi.CharacterId, kimi.Name, 11, GuildGrade.Master, Clock.GetUtcNow()), master);
@@ -404,6 +404,52 @@ public abstract class GuildStoreTests
         Assert.Equal(2, (await stores.Guilds.FindByMemberAsync(master.CharacterId, Cancel))!.Find(member.CharacterId)!.Level);
     }
 
+    [Fact]
+    public async Task OfGuildsWithAsManyPointsTheOlderComesFirstAndTheRestMoveUpAsOneCloses()
+    {
+        var (stores, options) = await StoresAsync();
+        var players = await PlayersAsync(stores, 3, gold: Cost);
+        await FoundedAsync(stores, players[0], "Bảo_Một");
+        await FoundedAsync(stores, players[1], "Bảo_Hai");
+        var last = await stores.Guilds.FoundAsync(players[2].CharacterId, "Bảo_Ba", Cancel);
+
+        Assert.Equal(3u, last.Guild!.Place);
+        Assert.Equal((uint[])[1, 2, 3], await PlacesAsync(stores.Guilds, players));
+
+        await stores.Guilds.LeaveAsync(players[0].CharacterId, Cancel);
+        Assert.Equal((uint[])[1, 2], await PlacesAsync(Reopen(stores, options), players[1..]));
+    }
+
+    [Fact]
+    public async Task ACharacterCarriesTheNameOfTheGuildItIsIn()
+    {
+        var (stores, _) = await StoresAsync();
+        var players = await PlayersAsync(stores, 2, gold: Cost);
+        Assert.Equal(("", ""), await NamesAsync(players[1]));
+
+        await FoundedAsync(stores, players[0], GuildName, players[1]);
+        Assert.Equal((GuildName, GuildName), await NamesAsync(players[0]));
+        Assert.Equal((GuildName, GuildName), await NamesAsync(players[1]));
+
+        await stores.Guilds.LeaveAsync(players[1].CharacterId, Cancel);
+        Assert.Equal(("", ""), await NamesAsync(players[1]));
+
+        async Task<(string ById, string ByAccount)> NamesAsync(Character player) => (
+            (await stores.Characters.FindByIdAsync(player.CharacterId, Cancel))!.Info.GuildName,
+            Assert.Single(await stores.Characters.FindByAccountAsync(player.AccountId, Cancel)).Info.GuildName);
+    }
+
+    protected static async Task<uint[]> PlacesAsync(IGuildStore guilds, IEnumerable<Character> players)
+    {
+        var places = new List<uint>();
+        foreach (var player in players)
+        {
+            places.Add((await guilds.FindByMemberAsync(player.CharacterId, Cancel))!.Place);
+        }
+
+        return [.. places];
+    }
+
     protected static GuildOptions Settings() => new()
     {
         MinimumLevel = 11,
@@ -541,6 +587,21 @@ public sealed class PostgresGuildStoreTests(PostgresServer server) : GuildStoreT
         await RefusedAsync(PostgresErrorCodes.RestrictViolation, $"DELETE FROM characters WHERE character_id = {players[1].CharacterId}");
 
         Assert.Equal(2, (await stores.Guilds.FindByMemberAsync(players[0].CharacterId, Cancel))!.Members.Count);
+    }
+
+    [Fact]
+    public async Task MorePointsComeFirstWhateverTheAge()
+    {
+        var (stores, _) = await StoresAsync();
+        var players = await PlayersAsync(stores, 3, gold: Cost);
+        await FoundedAsync(stores, players[0], "Bảo_Một");
+        await FoundedAsync(stores, players[1], "Bảo_Hai");
+        await FoundedAsync(stores, players[2], "Bảo_Ba");
+
+        await _database!.ExecuteAsync("UPDATE guilds SET points = CASE name WHEN 'Bảo_Một' THEN 5 ELSE 20 END", Cancel);
+
+        Assert.Equal((uint[])[3, 1, 2], await PlacesAsync(stores.Guilds, players));
+        Assert.Equal(20u, (await stores.Guilds.FindByMemberAsync(players[1].CharacterId, Cancel))!.Points);
     }
 
     protected override async Task<Stores> NewStoresAsync(IOptions<GuildOptions> options)

@@ -202,6 +202,7 @@ public sealed partial class InMemoryCharacterStore : IInventoryStore
         var equipment = InventoryRules.Equipment(owned);
         return character with
         {
+            Info = character.Info with { GuildName = _guilds?.NameOf(character.CharacterId) ?? string.Empty },
             Appearance = new(appearance.Gender, appearance.Field08, appearance.Field0C, InventoryRules.Look(appearance.Slots, equipment)),
             Worn = InventoryRules.WornOf(owned, ItemTable),
         };

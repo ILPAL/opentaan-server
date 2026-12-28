@@ -4,6 +4,7 @@ using System.Text;
 using Microsoft.Extensions.Options;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Friends;
+using OpenTaan.GameServer.Guilds;
 using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Lobby;
 using OpenTaan.GameServer.Matches;
@@ -59,6 +60,7 @@ public enum RoomCreation
 /// <param name="rewards">What a match pays each character.</param>
 /// <param name="payouts">Keeps what each match paid, away from this lock.</param>
 /// <param name="friends">Keeps the location shown to online friends.</param>
+/// <param name="guilds">Reports committed level changes to guilds.</param>
 /// <param name="soulMates">Reports committed level changes to soulmates.</param>
 /// <param name="logger">The log.</param>
 public sealed partial class RoomDirectory(
@@ -74,6 +76,7 @@ public sealed partial class RoomDirectory(
     IOptions<RewardOptions> rewards,
     MatchPayouts payouts,
     FriendSystem friends,
+    GuildSystem guilds,
     SoulMateSystem soulMates,
     ILogger<RoomDirectory> logger)
 {
@@ -553,7 +556,8 @@ public sealed partial class RoomDirectory(
     /// <summary>
     /// Puts <paramref name="character"/>, as it is kept now, in place of the character of
     /// the same id that <paramref name="session"/> plays, and shows it to everyone who sees
-    /// it: those in its room, or else those in its lobby, the player itself included.
+    /// it: those in its room, or else those in its lobby, the player itself included, and,
+    /// for a new level, its guild.
     /// </summary>
     /// <remarks>
     /// A room that waits for a match sends everyone in it the character's slot again; the
@@ -568,6 +572,7 @@ public sealed partial class RoomDirectory(
 
         lock (_lock)
         {
+            guilds.LevelChanged(character.CharacterId, character.Info.Level);
             if (!_roomOf.TryGetValue(session, out var room))
             {
                 lobbies.Refresh(session, character);

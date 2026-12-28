@@ -4,6 +4,7 @@ using OpenTaan.GameServer.Rooms;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.Protocol.Channels;
 using OpenTaan.Protocol.Friends;
+using OpenTaan.Protocol.Guilds;
 using OpenTaan.Protocol.Lobby;
 using OpenTaan.Protocol.Rooms;
 using static OpenTaan.Tests.GameServer.Playing;
@@ -77,7 +78,7 @@ public sealed class RoomRaceTests
             Assert.Empty((await watcher.ReceiveAsync<PcFriendList>(PcFriendList.TryRead)).Friends);
 
             // The host is in a room by now, and every change it made has been sent.
-            foreach (var body in await UntilQuietAsync(watcher))
+            foreach (var body in (await UntilQuietAsync(watcher)).Where(body => !PcNotifyChange.TryRead(body).Succeeded))
             {
                 var update = Assert.Single(Read(PcLobbyUpdateRoomList.TryRead, body).Changes);
                 Assert.Equal(room.Room.RoomNumber, update.RoomNumber);
@@ -246,20 +247,6 @@ public sealed class RoomRaceTests
         return BinaryPrimitives.ReadUInt32LittleEndian(body) == PcGameSessionInit.RegistryId
             ? Read(PcGameSessionInit.TryRead, body)
             : Read(PrGameSessionEnterFail.TryRead, body);
-    }
-
-    // Everything the player was sent before the answer to a request made now.
-    private static async Task<IReadOnlyList<byte[]>> UntilQuietAsync(Player player)
-    {
-        await player.SendAsync(new PqGetChannelList());
-        var bodies = new List<byte[]>();
-        while (await player.Client.ReceiveBodyAsync() is var body
-               && BinaryPrimitives.ReadUInt32LittleEndian(body) != PrGetChannelList.RegistryId)
-        {
-            bodies.Add(body);
-        }
-
-        return bodies;
     }
 
     private static TPacket Read<TPacket>(PacketDecoder<TPacket> decode, byte[] body)
