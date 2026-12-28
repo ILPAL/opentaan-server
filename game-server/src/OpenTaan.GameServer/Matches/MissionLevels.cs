@@ -28,8 +28,9 @@ public enum LevelAnswer
 /// <para>
 /// The server cannot count the kills itself: they happen in each client's play of a shot.
 /// What it can hold every client to is the order of the levels, and their number, which
-/// the client's own copy of the mission sets. Whether a level's enemies take turns is
-/// taken from the request that began it: every client's copy of the mission says the same.
+/// the client's own copy of the mission sets. How many turns a level allows, and whether its
+/// enemies take turns, are taken from the request that began it: every client's copy of the
+/// mission says the same, and counts the same characters, those that started the match.
 /// </para>
 /// </remarks>
 /// <param name="count">How many levels the mission has.</param>
@@ -44,12 +45,20 @@ public sealed class MissionLevels(byte count)
     /// <summary>Whether the enemies of the level running take a turn after every shot.</summary>
     public bool WantsEnemyTurns { get; private set; }
 
-    /// <summary>What a request for <paramref name="level"/> leads to. A level that begins becomes <see cref="Current"/>.</summary>
-    /// <param name="level">The level asked for.</param>
-    /// <param name="wantsEnemyTurns">Whether the level's enemies take turns, as the request says; kept only when the level begins.</param>
+    /// <summary>How many turns the level running allows, or null while none runs or when its request gave no number.</summary>
+    public uint? TurnLimit { get; private set; }
+
+    /// <summary>
+    /// What <paramref name="request"/> leads to. A level that begins becomes <see cref="Current"/>,
+    /// and only then is what the request says of the level kept.
+    /// </summary>
+    /// <param name="request">The request for a level.</param>
     /// <param name="reason">Why the request changes nothing, for the log, when it does not.</param>
-    public LevelAnswer Ask(byte level, bool wantsEnemyTurns, out string? reason)
+    public LevelAnswer Ask(PqGameSessionStartMissionLevel request, out string? reason)
     {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var level = request.Level;
         if (level == PqGameSessionStartMissionLevel.NoNextLevel)
         {
             reason = Current == Count ? null : $"the mission was cleared at level {Current} of its {Count}";
@@ -65,7 +74,8 @@ public sealed class MissionLevels(byte count)
         }
 
         Current = level;
-        WantsEnemyTurns = wantsEnemyTurns;
+        WantsEnemyTurns = request.WantsEnemyTurns;
+        TurnLimit = request.TurnLimit is 0 or PqGameSessionStartMissionLevel.NoValue ? null : request.TurnLimit;
         reason = null;
         return LevelAnswer.Announce;
     }

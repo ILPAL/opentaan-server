@@ -17,7 +17,7 @@ namespace OpenTaan.Protocol.Matches;
 /// turns for each player up to four; how many enemies must be killed to clear it; and
 /// whether its enemies take a turn after every shot, see
 /// <see cref="PqGameSessionStartMissionEnemyTurn"/>. Every level the client ships wants
-/// enemy turns. The client itself ends nothing when a level runs out of turns.
+/// enemy turns. The client itself ends nothing when a level runs out of turns: that is the server's to do.
 /// </para>
 /// </remarks>
 /// <param name="Level">The level asked for, from 1, or <see cref="NoNextLevel"/> once the last level is cleared.</param>

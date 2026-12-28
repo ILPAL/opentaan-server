@@ -217,6 +217,13 @@ internal sealed class Match : IDisposable
     /// </summary>
     public ushort TurnCount { get; private set; }
 
+    /// <summary>
+    /// Whether the mission level running has had every turn it allows and its last shot has not
+    /// begun the next level. That loses the mission once every client has played the shot back,
+    /// unless it cleared the mission; see <see cref="Winner"/>. Never in a match between teams.
+    /// </summary>
+    public bool OutOfTurns => HeldLevel is null && Levels?.TurnLimit is { } limit && TurnCount >= limit;
+
     /// <summary>Whether any client has reported the shot being played finished.</summary>
     public bool AnyFinished => _finished.Count > 0;
 
@@ -478,7 +485,8 @@ internal sealed class Match : IDisposable
 
     /// <summary>
     /// The team that has won the match, or null while it goes on: in a mission, the players'
-    /// team once the mission is cleared, even by a shot that also killed its last player;
+    /// team once the mission is cleared, even by a shot that also killed its last player, and
+    /// the mission's own once a level is <see cref="OutOfTurns"/>;
     /// otherwise the other team once one team has nobody left in play. A team that never had
     /// a character in the match, as a mission's own side, is never out. When one shot takes
     /// the last of both teams out, the team whose character fired it wins.
@@ -488,6 +496,11 @@ internal sealed class Match : IDisposable
         if (HeldClear)
         {
             return MatchRules.PlayersTeam;
+        }
+
+        if (OutOfTurns)
+        {
+            return MatchRules.MissionsTeam;
         }
 
         var firstOut = IsTeamOut(1);

@@ -173,16 +173,17 @@ public sealed partial class RoomDirectory
     /// <para>
     /// A level that begins waits for its first turn until every client in the match reports
     /// it ready, or for <see cref="MatchOptions.LevelReadyWait"/> at most. Whether its enemies
-    /// take turns is the request's say; see <see cref="FinishEnemyTurn"/>.
+    /// take turns is the request's say, see <see cref="FinishEnemyTurn"/>, and so is how many
+    /// turns it allows, see <see cref="Match.OutOfTurns"/>.
     /// </para>
     /// </remarks>
     /// <param name="session">The connection asking.</param>
-    /// <param name="level">The level asked for, or <see cref="PqGameSessionStartMissionLevel.NoNextLevel"/> for the clear.</param>
-    /// <param name="wantsEnemyTurns">Whether the level's enemies take a turn after every shot, as the request says.</param>
+    /// <param name="request">The request for a level, or for the clear with <see cref="PqGameSessionStartMissionLevel.NoNextLevel"/>.</param>
     /// <returns>Null once done; otherwise why the request changed nothing, for the log.</returns>
-    public string? AskForLevel(ClientSession session, byte level, bool wantsEnemyTurns)
+    public string? AskForLevel(ClientSession session, PqGameSessionStartMissionLevel request)
     {
         ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(request);
 
         lock (_lock)
         {
@@ -197,13 +198,14 @@ public sealed partial class RoomDirectory
                 return NotInMission;
             }
 
+            var level = request.Level;
             var advances = level == levels.Current + 1 || level == PqGameSessionStartMissionLevel.NoNextLevel;
             if (advances && match.Phase is MatchPhase.Opening or MatchPhase.Turn or MatchPhase.EnemyTurn)
             {
                 return $"level {level} was asked for while no shot is played";
             }
 
-            switch (levels.Ask(level, wantsEnemyTurns, out var reason))
+            switch (levels.Ask(request, out var reason))
             {
                 case LevelAnswer.Announce when match.Phase == MatchPhase.Shot:
                     match.HoldLevel();
@@ -610,6 +612,7 @@ public sealed partial class RoomDirectory
             room.Number,
             !match.IsMission ? $"team {winningTeam} won"
             : winningTeam == MatchRules.PlayersTeam ? "the mission was cleared"
+            : match.OutOfTurns ? $"the mission was lost: level {match.Levels!.Current} ran out of its {match.Levels.TurnLimit} turns"
             : "the mission was lost");
     }
 
