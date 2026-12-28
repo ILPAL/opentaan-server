@@ -131,6 +131,33 @@ if (itemDrops is null)
     return 1;
 }
 
+var startPlaces = StartPlaces.LoadConfigured(
+    matchSettings,
+    builder.Environment.ContentRootPath,
+    out var startPlacesFound,
+    out var startPlacesProblem);
+if (startPlaces is null)
+{
+    Console.Error.WriteLine(startPlacesProblem);
+    return 1;
+}
+
+builder.Services.AddSingleton(provider =>
+{
+    var log = provider.GetRequiredService<ILogger<StartPlaces>>();
+    if (startPlacesFound is null)
+    {
+        log.LogInformation("Every character starts in one place on every map: {Setting} names no file of the maps' own places",
+            $"{MatchOptions.Section}:{nameof(MatchOptions.StartPlacesFile)}");
+    }
+    else
+    {
+        log.LogInformation("The maps with their own start places are {Count}, from {Source}", startPlaces.Count, startPlacesFound);
+    }
+
+    return startPlaces;
+});
+
 var itemTable = ItemTable.LoadConfigured(
     builder.Configuration.GetSection(ItemOptions.Section),
     builder.Environment.ContentRootPath,

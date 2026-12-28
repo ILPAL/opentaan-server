@@ -235,7 +235,7 @@ public sealed class ItemFlowTests
         await using var host = await ArriveAsync(services, ChannelId, "Kimi");
         await using var guest = await ArriveAsync(services, ChannelId, "Rồng");
         await AtFirstTurnAsync(host, guest);
-        var (x, y) = MatchRules.StartPosition;
+        var (x, y, _) = MatchRules.CommonStart;
         await GuestDiesInHostsShotAsync(host, guest, at: (x, y));
         var aim = new PcGamePlaySetGhostTarget(1, x, y);
 
@@ -254,7 +254,7 @@ public sealed class ItemFlowTests
         await using var host = await ArriveAsync(services, ChannelId, "Kimi");
         await using var guest = await ArriveAsync(services, ChannelId, "Rồng");
         await AtFirstTurnAsync(host, guest);
-        var (x, y) = MatchRules.StartPosition;
+        var (x, y, _) = MatchRules.CommonStart;
         await GuestDiesInHostsShotAsync(host, guest, at: (x, y));
 
         foreach (var aim in new[] { new PcGamePlaySetGhostTarget(1, 0x0102, 0x0304), new PcGamePlaySetGhostTarget(1, -0x0506, 0x0708) })
@@ -275,7 +275,7 @@ public sealed class ItemFlowTests
         await using var host = await ArriveAsync(services, ChannelId, "Kimi");
         await using var guest = await ArriveAsync(services, ChannelId, "Rồng");
         await AtFirstTurnAsync(host, guest);
-        var (x, y) = MatchRules.StartPosition;
+        var (x, y, _) = MatchRules.CommonStart;
 
         // The guest's character is alive.
         await guest.SendAsync(new PcGamePlaySetGhostTarget(1, 0x0102, 0x0304));
@@ -303,7 +303,7 @@ public sealed class ItemFlowTests
         await using var host = await ArriveAsync(services, ChannelId, "Kimi");
         await using var guest = await ArriveAsync(services, ChannelId, "Rồng");
         await AtFirstTurnAsync(host, guest);
-        await GuestDiesInHostsShotAsync(host, guest, at: MatchRules.StartPosition);
+        await GuestDiesInHostsShotAsync(host, guest, at: (MatchRules.StartX, MatchRules.StartY));
         var caught = new PcGamePlayEatItemBox(1, CatchOf(1, box: 0x0102, item: 0x0304), TeamGauge: null);
 
         await guest.SendAsync(caught);
@@ -319,7 +319,7 @@ public sealed class ItemFlowTests
         await using var host = await ArriveAsync(services, ChannelId, "Kimi");
         await using var guest = await ArriveAsync(services, ChannelId, "Rồng");
         await AtFirstTurnAsync(host, guest);
-        var (x, y) = MatchRules.StartPosition;
+        var (x, y, _) = MatchRules.CommonStart;
         await GuestDiesInHostsShotAsync(host, guest, at: (x, y));
         var aim = new PcGamePlaySetGhostTarget(1, 0x0102, 0x0304);
         await guest.SendAsync(aim);

@@ -169,7 +169,7 @@ public sealed class SuperRoomFlowTests
         await LevelBegunAsync(1, host, guest);
         await FirstTurnAsync(1, 0, host, guest);
         await ShotAsync(host, 0, guest);
-        var (x, y) = MatchRules.StartPosition;
+        var (x, y, _) = MatchRules.CommonStart;
         foreach (var (player, slot) in new[] { (host, (byte)0), (guest, (byte)1) })
         {
             await player.SendAsync(new PqGamePlayMakeGhost(slot));

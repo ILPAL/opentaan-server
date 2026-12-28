@@ -508,6 +508,11 @@ A mission's enemies never attack, but take a turn of their own after every shot.
     the maps of the channel's mode (`Rooms:RandomMaps`) and the extras every pick
     may draw (`Rooms:RandomMapExtras`). The room still shows the pick, and its next
     match draws again.
+    Each character starts at a place drawn for it from the map's own, its team's before
+    those for either team, facing the middle of the map. The server knows the places from
+    `Matches:StartPlacesFile`; without that file everyone starts in one place, as a
+    mission's characters always do. See
+    [The start places](../client-data/README.md#the-start-places).
 - **Loading:** a client reports a match between teams loaded once its camera has
   toured every character, two seconds each, and a turn reaching it before that sets
   its tour going again over the turn. So the match's first turn waits until every
@@ -966,6 +971,7 @@ dotnet run --project src/OpenTaan.GameServer -- --GameServer:Port=2181 --PlayTim
 | `Matches:EnemyTurnWait` | `00:00:05` | How long a mission's enemies' turn waits, once the first client has reported it over, for every other client to report it too. |
 | `Matches:LongestEnemyTurn` | `00:00:30` | How long a mission's enemies' turn may wait in all, from the moment it is sent, in case no client reports it over. |
 | `Matches:ResultWait` | `00:00:25` | How long after a match's end its room waits for every player's result card before it waits for players again. |
+| `Matches:StartPlacesFile` | none | Optional path to a JSON file of the places where characters start on each of the client's maps. When set, each character of a match between teams starts at a place drawn from its map's own. Unset, and on a map the file does not list, every character starts at the same place, 200 across and 982 down; set to a file that is missing or does not hold such places, the server refuses to start. See [`client-data/README.md`](../client-data/README.md#the-start-places). |
 | `Matches:StartingHp` | `1000` | Each character's starting and maximum health. Must be positive. |
 | `Matches:MaxAmmo` | `100` | Maximum ammunition for each character's weapon. Must be positive. |
 | `Matches:TurnAmmo` | `10` | Ammunition granted at the start of a character's turn. Must be at most `Matches:MaxAmmo`. |

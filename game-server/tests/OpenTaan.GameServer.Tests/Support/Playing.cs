@@ -80,7 +80,8 @@ internal static class Playing
         MatchOptions? matches = null,
         RewardOptions? rewards = null,
         ICharacterStore? characters = null,
-        ItemTable? items = null) =>
+        ItemTable? items = null,
+        StartPlaces? startPlaces = null) =>
         SessionHarness.Services(
             requireRegistration: false,
             store: new InMemoryAccountStore(0),
@@ -92,7 +93,8 @@ internal static class Playing
             matchOptions: matches,
             random: random,
             rewardOptions: rewards,
-            items: items);
+            items: items,
+            startPlaces: startPlaces);
 
     /// <summary>
     /// Connects, logs in with one new account for each name, creates a character with that

@@ -10,8 +10,8 @@ namespace OpenTaan.GameServer.Matches;
 /// <summary>The values a match starts with and every turn starts with, and how a result is built.</summary>
 /// <remarks>
 /// The default starting values come from the reference sessions, in missions and in
-/// matches between teams alike. Every character starts in the same place with the same
-/// health and ammunition.
+/// matches between teams alike. Every character starts with the same health and ammunition,
+/// and in the same place unless <see cref="StartPlaces"/> has the map's own.
 /// </remarks>
 public static class MatchRules
 {
@@ -30,11 +30,17 @@ public static class MatchRules
     /// </summary>
     public const ushort RandomWeapon = 200;
 
-    /// <summary>Where every character starts, across the map.</summary>
+    /// <summary>Where <see cref="CommonStart"/> is, across the map.</summary>
     public const int StartX = 200;
 
-    /// <summary>Where every character starts, down the map.</summary>
+    /// <summary>Where <see cref="CommonStart"/> is, down the map.</summary>
     public const int StartY = 982;
+
+    /// <summary>
+    /// Where every character starts that has no place of its map's own to start at, a
+    /// mission's among them.
+    /// </summary>
+    public static StartPoint CommonStart { get; } = new(StartX, StartY, FacesLeft: false);
 
     /// <summary>The value the end of every turn gives its character to keep, as the reference sessions carry.</summary>
     public const uint TurnSeed = 0;
@@ -92,15 +98,15 @@ public static class MatchRules
     /// </summary>
     public static bool GivesItems(GameMode gameMode) => gameMode is GameMode.Items or GameMode.CaptainItems;
 
-    /// <summary>How the character in slot <paramref name="slot"/>, playing with weapon <paramref name="weaponId"/>, starts.</summary>
-    public static GameSlotPlayInfo StartOf(byte slot, ushort weaponId, MatchOptions options)
+    /// <summary>How the character in slot <paramref name="slot"/>, playing with weapon <paramref name="weaponId"/>, starts at <paramref name="start"/>.</summary>
+    public static GameSlotPlayInfo StartOf(byte slot, StartPoint start, ushort weaponId, MatchOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
         return new(
             slot,
-            StartX,
-            StartY,
-            IsAirborne: false,
+            start.X,
+            start.Y,
+            start.FacesLeft,
             options.StartingHp,
             options.StartingHp,
             Seed: 0,
@@ -167,9 +173,6 @@ public static class MatchRules
 
     /// <summary>The character in slot <paramref name="slot"/> as a ghost of its team, where it was last reported standing, <paramref name="at"/>.</summary>
     public static PcGamePlayMakeGhost GhostOf(byte slot, (int X, int Y) at) => new(slot, at.X, at.Y, Seating.TeamOf(slot));
-
-    /// <summary>Where every character starts, until its client reports where it stands.</summary>
-    public static (int X, int Y) StartPosition => (StartX, StartY);
 
     /// <summary>
     /// The row of a character paid <paramref name="earned"/>, in slot <paramref name="slot"/>,

@@ -60,8 +60,9 @@ public sealed partial class RoomDirectory
     /// alike. In a mode with captains, each team's is drawn as it starts, and a team with no
     /// character has none; see <see cref="ChooseCaptains"/>. A room on one of the client's
     /// random picks is played on a map drawn for the match from the pick's maps among
-    /// <paramref name="maps"/>; see <see cref="RoomOptions.RandomMaps"/>. Its first turn
-    /// waits for every client to load it; see <see cref="ReportLoaded"/>.
+    /// <paramref name="maps"/>; see <see cref="RoomOptions.RandomMaps"/>. Each character
+    /// starts at a place drawn for it from the map's own; see <see cref="StartPlaces"/>. The
+    /// first turn waits for every client to load the match; see <see cref="ReportLoaded"/>.
     /// </para>
     /// </remarks>
     /// <param name="session">The connection asking.</param>
@@ -472,7 +473,8 @@ public sealed partial class RoomDirectory
 
     // Starts a match between the room's teams, whatever their sizes, on its map or, for a
     // random pick, on one drawn evenly from the pick's maps, with a captain drawn for each
-    // team in a mode with captains. Its first turn waits for every client to load it.
+    // team in a mode with captains and every character at a place drawn from the map's own.
+    // Its first turn waits for every client to load it.
     private string? StartBetweenTeamsLocked(Room room, IReadOnlyCollection<ushort> maps)
     {
         var map = room.MapId;
@@ -488,7 +490,8 @@ public sealed partial class RoomDirectory
         }
 
         var captains = MatchRules.HasCaptains(room.GameMode) ? DrawCaptainsLocked(room) : PcGameSessionStartGame.NoCaptains;
-        var match = Match.BetweenTeams(map, room.PlayersBySlot(), room.Characters(), captains, rewards.Value, time.GetUtcNow());
+        var starts = startPlaces.Draw(map, room.TakenSlots(), random);
+        var match = Match.BetweenTeams(map, room.PlayersBySlot(), room.Characters(), captains, starts, rewards.Value, time.GetUtcNow());
         BeginMatchLocked(room, match);
         var (first, second) = room.TeamSizes();
         LogTeamMatchStarted(logger, room.Number, first, second, map, room.MapId);
@@ -508,7 +511,7 @@ public sealed partial class RoomDirectory
             ArmLoadWaitLocked(room, match, settings.LongestLoad);
         }
 
-        SendToRoomLocked(room, new PcGameSessionStartGame(match.MapId, room.PlayData(settings, WeaponPlayed), Wind: 0, Field24: 0, match.CaptainSlots, match.Seed));
+        SendToRoomLocked(room, new PcGameSessionStartGame(match.MapId, room.PlayData(settings, match.StartOf, WeaponPlayed), Wind: 0, Field24: 0, match.CaptainSlots, match.Seed));
         UpdateFriendLocationLocked(room, FriendLocation.Game);
         lobbies.Tell(room.ChannelId, new PcLobbyUpdateRoomList([room.Listing()]));
     }

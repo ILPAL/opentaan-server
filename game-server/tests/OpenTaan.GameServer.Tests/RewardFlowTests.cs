@@ -154,7 +154,7 @@ public sealed class RewardFlowTests
         await LevelBegunAsync(1, pair);
         await FirstTurnAsync(1, 0, pair);
         await ShotAsync(pair, 0);
-        var (x, y) = MatchRules.StartPosition;
+        var (x, y, _) = MatchRules.CommonStart;
 
         await pair.SendAsync(new PqGamePlayMakeGhost(0));
         await EveryoneToldAsync(new PcGamePlayMakeGhost(0, x, y, MatchRules.PlayersTeam), PcGamePlayMakeGhost.TryRead, pair);

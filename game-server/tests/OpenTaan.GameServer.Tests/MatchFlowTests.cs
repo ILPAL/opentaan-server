@@ -1,3 +1,4 @@
+using OpenTaan.GameServer.DataSub;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Rooms;
 using OpenTaan.GameServer.Sessions;
@@ -51,6 +52,20 @@ public sealed class MatchFlowTests
                 MissionSeed: Seed),
             start);
         await QuietAsync(host, guest);
+    }
+
+    [Fact]
+    public async Task AMissionStartsEveryoneInOnePlaceEvenIfAMapOfItsNumberHasPlaces()
+    {
+        var services = Services(startPlaces: new StartPlaces([new MapStartPlaces(0, [new StartPlace(120, 640)])]));
+        await using var host = await ArriveAsync(services, ChannelId, "Kimi");
+        await using var guest = await ArriveAsync(services, ChannelId, "Rồng");
+        await MissionRoomAsync(host, guest);
+
+        var start = await StartedAsync(host, host, guest);
+
+        Assert.Equal(0, start.MapId);
+        Assert.All(start.Players, player => Assert.Equal((200, 982, false), (player.X, player.Y, player.FacesLeft)));
     }
 
     [Fact]

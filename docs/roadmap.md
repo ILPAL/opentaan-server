@@ -61,7 +61,7 @@ What a reviewer should be able to see and run, end to end.
 | Decisions and security | Ten decision records in `docs/adr`; a threat model with each threat's control, test and status; a case study of how correctness is checked; a test that two concurrent decisions leave exactly one |
 | Security scanning | `security` workflow: both images built, scanned with Trivy on every change and weekly, failing on fixable HIGH or CRITICAL findings, with a CycloneDX SBOM kept per image; Dockerfile checks; Dependabot for Maven, NuGet, base images, compose images and actions; every action pinned to a commit hash |
 
-Tests today: game server 2051, of which 21 need the reference sessions and 12 a copy of the client's files, and skip without them, and 170 need PostgreSQL, which CI always gives them; admin server 61 unit tests and 25 integration tests.
+Tests today: game server 2077, of which 21 need the reference sessions and 12 a copy of the client's files, and skip without them, and 170 need PostgreSQL, which CI always gives them; admin server 61 unit tests and 25 integration tests.
 
 ## Next
 
@@ -76,7 +76,8 @@ In order. Each item is one pull request unless noted.
    waiting room (getting ready, changing team or weapon, the room's options, opening
    and closing slots, and expelling a player), and a match from its start to its
    result screen, turn by turn, a mission's or one between two teams of any size
-   on a map drawn at each start for a random pick, with a captain chosen for each
+   on a map drawn at each start for a random pick, each character at one of the
+   map's own places, with a captain chosen for each
    team in the modes with captains, a mission's enemies taking a turn of their own
    after every shot, and its items and ghosts, a mission's as the clients decide them
    and, between teams, the item boxes on the field and the items of ghosts' catches
@@ -97,9 +98,8 @@ In order. Each item is one pull request unless noted.
 
 ## Later
 
-- **Match details.** Where each character starts on each map and the card quiz
-  the client shows only when a room's chances are cards, which it never asks for
-  itself. Every match starts its characters in one place, as in the reference sessions.
+- **The card quiz.** The client shows it only when a room's chances are cards, which it
+  never asks for itself.
 - **Captains checked on the server.** A captain's doubled shots counted against
   the captains the start named, and items given to a captain or by a ghost checked
   against the turn and the team; the clients decide both until then.

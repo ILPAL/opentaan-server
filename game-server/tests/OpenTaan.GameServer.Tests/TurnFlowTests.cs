@@ -343,7 +343,7 @@ public sealed class TurnFlowTests
         await using var guest = await ArriveAsync(services, ChannelId, "Rồng");
         await AtFirstTurnAsync(host, guest);
         await ShotAsync(host, 0, guest);
-        var (x, y) = MatchRules.StartPosition;
+        var (x, y, _) = MatchRules.CommonStart;
 
         await host.SendAsync(new PqGamePlayMakeGhost(0));
         await EveryoneToldAsync(new PcGamePlayMakeGhost(0, x, y, MatchRules.PlayersTeam), PcGamePlayMakeGhost.TryRead, host, guest);
@@ -386,7 +386,7 @@ public sealed class TurnFlowTests
         await using var guest = await ArriveAsync(services, ChannelId, "Rồng");
         await AtFirstTurnAsync(host, guest);
         await ShotAsync(host, 0, guest);
-        var (x, y) = MatchRules.StartPosition;
+        var (x, y, _) = MatchRules.CommonStart;
 
         await guest.SendAsync(new PqGamePlayMakeGhost(0));
         await QuietAsync(host, guest);
