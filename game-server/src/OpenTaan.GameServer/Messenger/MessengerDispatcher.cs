@@ -49,7 +49,7 @@ public sealed class MessengerDispatcher
         {
             [PqKeepAlive.RegistryId] = Route.Ignored,
             [PcChatMsg.RegistryId] = Route.To<PcChatMsg>(PcChatMsg.TryRead,
-                (primary, characterId, packet, reply, _) => chat.WhisperAsync(primary, characterId, packet, reply)),
+                (primary, characterId, packet, reply, _) => chat.OnMessengerAsync(primary, characterId, packet, reply)),
             [PqAddFriend.RegistryId] = Route.To<PqAddFriend>(PqAddFriend.TryRead, friends.AddAsync),
             [PrAdmitAddFriend.RegistryId] = Route.To<PrAdmitAddFriend>(PrAdmitAddFriend.TryRead, friends.AdmitAsync),
             [PqDelFriend.RegistryId] = Route.To<PqDelFriend>(PqDelFriend.TryRead, friends.DeleteAsync),

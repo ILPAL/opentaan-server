@@ -2,6 +2,7 @@ using Microsoft.Extensions.Options;
 using OpenTaan.GameServer.Friends;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.Protocol;
+using OpenTaan.Protocol.Chat;
 using OpenTaan.Protocol.Friends;
 using OpenTaan.Protocol.Guilds;
 
@@ -279,6 +280,25 @@ public sealed class GuildSystem : IDisposable
             return change.Outcome;
         }, cancellationToken);
 
+    /// <summary>
+    /// Sends a member's chat line to every other member shown the guild, wherever they are.
+    /// The client shows such a line to whoever is sent it, in the guild or not. Returns false
+    /// when the character is in no guild.
+    /// </summary>
+    internal bool TellOthers(uint characterId, PcChatMsg line)
+    {
+        lock (_lock)
+        {
+            if (!_guildOf.TryGetValue(characterId, out var shown))
+            {
+                return false;
+            }
+
+            TellLocked(shown, line, except: shown.SessionOf(characterId));
+            return true;
+        }
+    }
+
     /// <summary>The connection playing a character, or null when it is not online.</summary>
     internal ClientSession? PlayerOf(uint characterId) => _presence.PresenceOf(characterId)?.Session;
 
@@ -547,11 +567,14 @@ public sealed class GuildSystem : IDisposable
 
     private void TellOnlineLocked(ShownGuild shown) => TellLocked(shown, OnlineOf(shown.Guild));
 
-    private static void TellLocked(ShownGuild shown, IPacket packet)
+    private static void TellLocked(ShownGuild shown, IPacket packet, ClientSession? except = null)
     {
         foreach (var session in shown.Sessions)
         {
-            session.Send(packet);
+            if (session != except)
+            {
+                session.Send(packet);
+            }
         }
     }
 

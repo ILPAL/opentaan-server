@@ -4,6 +4,7 @@ using OpenTaan.GameServer.Guilds;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.Protocol;
+using OpenTaan.Protocol.Chat;
 using OpenTaan.Protocol.GamePlay;
 using OpenTaan.Protocol.Guilds;
 using OpenTaan.Protocol.Lobby;
@@ -412,13 +413,19 @@ public sealed partial class GuildFlowTests
         return guildId;
     }
 
-    // Has the server handle a packet as though the player's messenger had sent it.
-    private static async Task AskAsync(SessionServices services, Player player, IPacket request)
+    // Asks about guilds. No answer may be on the messenger, which the client can lose meanwhile.
+    private static async Task AskAsync(SessionServices services, Player player, IPacket request) =>
+        Assert.Empty(await OnMessengerAsync(services, player, request));
+
+    // Has the server handle a packet as though the player's messenger had sent it, and returns what it answers there.
+    // The messenger is its first character's, unless characterId names another.
+    private static async Task<IReadOnlyList<IPacket>> OnMessengerAsync(SessionServices services, Player player, IPacket packet, uint? characterId = null)
     {
         var body = new ArrayBufferWriter<byte>();
-        request.Write(body);
-        await services.MessengerDispatcher.DispatchAsync(player.Connection.Session, IdOf(player), body.WrittenSpan,
-            reply => Assert.Fail($"{reply} was answered on the messenger, which the client may lose"), Cancel);
+        packet.Write(body);
+        var answers = new List<IPacket>();
+        await services.MessengerDispatcher.DispatchAsync(player.Connection.Session, characterId ?? IdOf(player), body.WrittenSpan, answers.Add, Cancel);
+        return answers;
     }
 
     // What the players were told of guilds until now, one after the other, in short.
@@ -447,6 +454,7 @@ public sealed partial class GuildFlowTests
         : PrSetGuildMaster.TryRead(body).Packet is { } master ? $"master {master.Result}"
         : PcUpdateGuildMessage.TryRead(body).Packet is { } notice ? $"notice {notice.Notice}"
         : PrSetGuildMessage.TryRead(body).Succeeded ? "notice answered"
+        : PcChatMsg.TryRead(body).Packet is { } line ? $"{line.Message.Type} {line.Message.SenderName}: {line.Message.Text}"
         : null;
 
     // Compares with the characters' ids in place of their names.

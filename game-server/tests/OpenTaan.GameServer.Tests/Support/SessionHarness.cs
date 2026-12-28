@@ -353,7 +353,7 @@ internal static class SessionHarness
             NullLogger<BingoHandlers>.Instance);
 
         var names = new PacketNames();
-        var chat = new ChatHandlers(rooms, friends);
+        var chat = new ChatHandlers(rooms, friends, guilds);
         var dispatcher = new PacketDispatcher(
             accounts,
             characters,

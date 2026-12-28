@@ -2,8 +2,11 @@ using Microsoft.Extensions.Options;
 using OpenTaan.GameServer;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Guilds;
+using OpenTaan.GameServer.Sessions;
+using OpenTaan.Protocol;
 using OpenTaan.Protocol.Agents;
 using OpenTaan.Protocol.Characters;
+using OpenTaan.Protocol.Chat;
 using OpenTaan.Protocol.Guilds;
 using OpenTaan.Protocol.Lobby;
 
@@ -103,6 +106,46 @@ public sealed partial class GameListenerTests
         await messenger.SendAsync(new PqMakeGuild("RồngVàng"));
         await game.ReceiveAsync(PcUpdateGuild.TryRead);
         await CheckMessengerQuietAsync(messenger);
+    }
+
+    [Fact]
+    public async Task AMemberInvitedOverTheMessengerIsSpokenToThereWithoutTheSpeakersLoginId()
+    {
+        var (server, _) = await StartGuildServerAsync(gold: 2000);
+        await using var stopping = server;
+        await using var founder = await server.ConnectAsync();
+        await using var other = await server.ConnectAsync();
+        var founderLogin = await EnterMessengerLobbyAsync(founder, "Linh");
+        var otherLogin = await EnterMessengerLobbyAsync(other, "Hanh");
+        await using var messenger = await BindMessengerAsync(server, founderLogin);
+        await using var otherMessenger = await BindMessengerAsync(server, otherLogin);
+
+        await messenger.SendAsync(new PqMakeGuild("RồngVàng"));
+        var guildId = (await NextAsync(founder, PcUpdateGuild.TryRead)).Guild.GuildId;
+        await messenger.SendAsync(new PqInvitingGuild("Hanh", guildId));
+        Assert.Equal(new PcInvitingGuild(guildId, "Linh", "RồngVàng"), await NextAsync(other, PcInvitingGuild.TryRead));
+        await otherMessenger.SendAsync(new PaInvitingGuild(guildId, true));
+        Assert.Equal(new PcInvitedGuild(GuildInvitationResult.YouJoined), await NextAsync(other, PcInvitedGuild.TryRead));
+
+        await messenger.SendAsync(new PcChatMsg(new ChatMsg(ChatType.Guild, founderLogin.PlayerId, founderLogin.CharacterId, "", "Mừng bạn", "Linh", "")));
+
+        var line = (await NextAsync(other, PcChatMsg.TryRead)).Message;
+        Assert.Equal((ChatType.Guild, "Linh", "Mừng bạn"), (line.Type, line.SenderName, line.Text));
+        Assert.NotEqual(founderLogin.PlayerId, line.SenderPlayerId);
+        await CheckMessengerQuietAsync(messenger);
+
+        // The next packet of a kind, past the lobby's own.
+        static async Task<TPacket> NextAsync<TPacket>(LoopbackClient client, PacketDecoder<TPacket> decode)
+            where TPacket : class
+        {
+            while (true)
+            {
+                if (decode(await client.ReceiveBodyAsync()).Packet is { } packet)
+                {
+                    return packet;
+                }
+            }
+        }
     }
 
     private static async Task<(RunningServer Server, IGuildStore Guilds)> StartGuildServerAsync(uint gold, ushort levelNeeded = 1)
