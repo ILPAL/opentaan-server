@@ -116,37 +116,4 @@ public sealed partial class GameListenerTests
         return (await RunningServer.StartAsync(new GameServerOptions(), requireRegistration: false,
             characterStore: characters, guildStore: guilds, guildOptions: settings, characterOptions: starting), guilds);
     }
-
-    /// <summary>A guild store whose next founding fails, as with its database down.</summary>
-    private sealed class FailingGuildStore(IGuildStore store) : IGuildStore
-    {
-        public bool FailNext { get; set; }
-
-        public ValueTask<Guild?> FindByMemberAsync(uint characterId, CancellationToken cancellationToken) =>
-            store.FindByMemberAsync(characterId, cancellationToken);
-
-        public ValueTask<GuildFounding> FoundAsync(uint characterId, string name, CancellationToken cancellationToken)
-        {
-            var fails = FailNext;
-            FailNext = false;
-            return fails ? throw new IOException("The guilds cannot be reached.") : store.FoundAsync(characterId, name, cancellationToken);
-        }
-
-        public ValueTask<GuildChange> JoinAsync(uint guildId, uint characterId, CancellationToken cancellationToken) =>
-            store.JoinAsync(guildId, characterId, cancellationToken);
-
-        public ValueTask<GuildChange> LeaveAsync(uint characterId, CancellationToken cancellationToken) => store.LeaveAsync(characterId, cancellationToken);
-
-        public ValueTask<GuildChange> ExpelAsync(uint actorId, uint targetId, CancellationToken cancellationToken) =>
-            store.ExpelAsync(actorId, targetId, cancellationToken);
-
-        public ValueTask<GuildChange> ChangeGradeAsync(uint actorId, uint targetId, bool promote, CancellationToken cancellationToken) =>
-            store.ChangeGradeAsync(actorId, targetId, promote, cancellationToken);
-
-        public ValueTask<GuildChange> HandOverAsync(uint actorId, uint targetId, CancellationToken cancellationToken) =>
-            store.HandOverAsync(actorId, targetId, cancellationToken);
-
-        public ValueTask<GuildChange> SetNoticeAsync(uint actorId, string notice, CancellationToken cancellationToken) =>
-            store.SetNoticeAsync(actorId, notice, cancellationToken);
-    }
 }

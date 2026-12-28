@@ -82,6 +82,15 @@ public sealed class FriendSystem
         }
     }
 
+    internal (ClientSession Session, uint CharacterId)? FindOnline(string name)
+    {
+        lock (_lock)
+        {
+            return _onlineByName.TryGetValue(name, out var characterId) && _online.TryGetValue(characterId, out var presence)
+                && !presence.Session.IsClosing ? (presence.Session, characterId) : null;
+        }
+    }
+
     // Return the canonical target name only when the whisper can be shown. A whisper
     // to either local character uses the same client, so its outgoing echo is enough.
     internal string? DeliverWhisper(ClientSession sender, uint senderId, string targetName, IPacket packet)

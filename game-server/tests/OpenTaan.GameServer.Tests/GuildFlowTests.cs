@@ -16,7 +16,7 @@ using static OpenTaan.Tests.GameServer.Playing;
 namespace OpenTaan.Tests.GameServer;
 
 /// <summary>What members are shown of their guild, and told as it changes, through real sessions on loopback sockets.</summary>
-public sealed class GuildFlowTests
+public sealed partial class GuildFlowTests
 {
     private const string GuildName = "RồngVàng";
 
@@ -212,14 +212,16 @@ public sealed class GuildFlowTests
     }
 
     private static (SessionServices Services, InMemoryCharacterStore Characters, InMemoryGuildStore Guilds) Services(
-        OpenTaan.GameServer.Matches.RewardOptions? rewards = null)
+        OpenTaan.GameServer.Matches.RewardOptions? rewards = null, TimeProvider? time = null, int? mostMembers = null,
+        Func<IGuildStore, IGuildStore>? through = null)
     {
         var characters = new InMemoryCharacterStore();
         var settings = SessionHarness.ShippedGuildOptions();
         (settings.MinimumLevel, settings.FoundingCost) = (1, 0);
-        var guilds = new InMemoryGuildStore(characters, Options.Create(settings));
-        return (SessionHarness.Services(requireRegistration: false, characterStore: characters, guildStore: guilds, guildOptions: settings,
-            channelOptions: Channels(), rewardOptions: rewards), characters, guilds);
+        settings.MostMembers = mostMembers ?? settings.MostMembers;
+        var guilds = new InMemoryGuildStore(characters, Options.Create(settings), time);
+        return (SessionHarness.Services(requireRegistration: false, characterStore: characters, guildStore: through?.Invoke(guilds) ?? guilds,
+            guildOptions: settings, channelOptions: Channels(), rewardOptions: rewards, time: time), characters, guilds);
     }
 
     private static async Task<uint> FoundedAsync(InMemoryGuildStore guilds, uint master, params uint[] members)

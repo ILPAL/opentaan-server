@@ -4,8 +4,9 @@ namespace OpenTaan.Protocol.Guilds;
 
 /// <summary>Asks a player whether to join a guild.</summary>
 /// <remarks>
-/// The client keeps invitations in a queue and asks about one at a time, so the answer,
-/// <see cref="PaInvitingGuild"/>, can come long after, or never.
+/// The client keeps invitations in a queue and asks about one at a time, in a dialog on any
+/// screen with a guild panel, a match's included. It drops an open dialog as it changes
+/// screen, so the answer, <see cref="PaInvitingGuild"/>, can come long after, or never.
 /// </remarks>
 /// <param name="GuildId">The guild, which the answer names.</param>
 /// <param name="InviterName">The character inviting.</param>
