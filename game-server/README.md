@@ -270,7 +270,8 @@ in it.
   selected. The server sends them with the item, and those of what a character wears with
   its slot in a room, so that every other player's client has them.
   - A ring's are drawn from many, such as more damage or a better form of one weapon, and
-    the client applies them itself.
+    the client applies them itself. Two of them only shorten what its wearer's turns take,
+    by which the server orders the turns; see [Matches](#matches).
   - A bracelet or a watch always has the same ones: a bonus to what a match pays, which
     the client only describes and the server pays. See "What accessories pay" under
     [Matches](#matches).
@@ -278,9 +279,26 @@ in it.
     itself, and doubles the gold of its result card. It also adds a tenth to the gold a
     cash purchase gives. The better necklace makes its wearer's room a Super room; see
     [In a room](#in-a-room).
+- **Sets of clothes.** The item table says of each piece of clothing whether it is normal
+  or premium, and wearing several of one kind gives bonuses, which the client's item
+  option table (`Items:SetBonusesFile`) holds. As the client counts them, each of a normal
+  set's six bonuses takes one piece more, from one to six, and a premium set's take 1, 2,
+  2, 3, 4 and 4 pieces. Of two bonuses that change the same thing only the first counts, a
+  normal set's before a premium one's.
+  - The shooter's client adds what its own set does to its shots. Everything else, such as
+    how far a character walks, the clients read off the character's slot in the room, so
+    the server sends the set's bonuses there, before the abilities of the items.
+  - The client leaves two to the server, which gives them as a match starts, a mission too:
+    more health than `Matches:StartingHp`, and a gauge of the special shot that starts
+    partly filled, once.
+  - With no option table the server gives none of these.
 - **Moving and throwing away.** The player drags items between the items page and the
   parts they are worn as, puts them on and takes them off, and throws a whole stack
-  away. Everyone who sees the character is shown what it wears now.
+  away. Everyone who sees the character is shown what it wears now. An item is worn only
+  as the part the item table makes it for: a move that would put one on another part,
+  either item of a swap, or a purchase to wear it there, is refused. One that was worn so
+  before the server checked stays until it is taken off, and gives nothing. With no item
+  table the server takes the client's word.
 - **Using an item.** The one item that does something when used renames its owner's
   character: the new name follows the rules of a new character's, and the item is used,
   one of its stack, only if no other character has the name. The client then says the
@@ -289,10 +307,7 @@ in it.
   (`Items:DefinitionsFile`). Without it every item a player uses is refused, as is an
   item that has expired.
 
-The client decides which part of the appearance an item is worn as, both when it moves
-an item and when it buys one to wear, and the server takes its word for it until it
-checks it against the item table. Gifts, lottery tickets and the bonuses of a worn set in
-a room slot are not there yet.
+Gifts and lottery tickets are not there yet.
 
 The times the client is shown, such as when an item expires, are in the time zone of
 the host the server runs on: the client shows them as they are sent, and the protocol
@@ -303,7 +318,7 @@ makes an item expire early; until the client connects again, only the times it s
 are off.
 
 [`client-data/README.md`](../client-data/README.md) explains how to give the server the
-four tables it reads from the client's files, the files of the client's missions, and the
+five tables it reads from the client's files, the files of the client's missions, and the
 commands that identify and convert them.
 
 ## Channels and the lobby
@@ -539,12 +554,16 @@ A mission's enemies never attack, but take a turn of their own after every shot.
   `Matches:LevelReadyWait` at most, so one stuck client cannot hold up the rest. The
   first level's goes to the lowest character still in the match, a later level's to
   the next character after the one whose shot finished the level before.
-- **Turns:** the teams take turns, each going through its characters still in the
-  match in slot order, round again from its lowest: two against two in slots 0 and 1
-  against 2 and 3 play 0, 2, 1, 3. A team with nobody left in play is passed over,
-  so a mission's players, all on one team, go in slot order. The turn's character may walk and be
-  placed, which goes to the others, then shoot once or pass. A shot is taken only
-  for the turn's character, from its own client: any other would play on every other
+- **Turns:** the teams take turns, each going round its characters still in the match:
+  everyone has one turn before anyone has another. The first round goes in slot order: two
+  against two in slots 0 and 1 against 2 and 3 play 0, 2, 1, 3. In every later round the
+  character whose turns have taken the least so far goes first, and the lowest slot of
+  several. The client counts what a turn takes, from the time and the walk it used and the
+  shot, less what a ring takes off, and reports it with the shot or the pass; a turn the
+  server passes counts as its whole time. A team with nobody left in play is passed over. A
+  mission's players, all on one team, always go in slot order. The turn's character may
+  walk and be placed, which goes to the others, then shoot once or pass. A shot is taken
+  only for the turn's character, from its own client: any other would play on every other
   screen while no turn was its. It goes to the others, and the turn ends once every
   client in the room has reported it played back, since the start of a turn does not
   wait for a shot a client is still playing. Each client reports a shot twice, and
@@ -985,8 +1004,8 @@ dotnet run --project src/OpenTaan.GameServer -- --GameServer:Port=2181 --PlayTim
 | `Matches:LongestEnemyTurn` | `00:00:30` | How long a mission's enemies' turn may wait in all, from the moment it is sent, in case no client reports it over. |
 | `Matches:ResultWait` | `00:00:25` | How long after a match's end its room waits for every player's result card before it waits for players again. |
 | `Matches:StartPlacesFile` | none | Optional path to a JSON file of the places where characters start on each of the client's maps. When set, each character of a match between teams starts at a place drawn from its map's own. Unset, and on a map the file does not list, every character starts at the same place, 200 across and 982 down; set to a file that is missing or does not hold such places, the server refuses to start. See [`client-data/README.md`](../client-data/README.md#the-start-places). |
-| `Matches:StartingHp` | `1000` | Each character's starting and maximum health. Must be positive. |
-| `Matches:MaxAmmo` | `100` | Maximum ammunition for each character's weapon. Must be positive. |
+| `Matches:StartingHp` | `1000` | Each character's starting and maximum health, before what a set of clothes adds (`Items:SetBonusesFile`). Must be positive. |
+| `Matches:MaxAmmo` | `100` | Maximum ammunition for each character's weapon, which is how much the gauge of its special shot takes to fill. Must be positive. |
 | `Matches:TurnAmmo` | `10` | Ammunition granted at the start of a character's turn. Must be at most `Matches:MaxAmmo`. |
 | `Matches:TurnWindMin`, `Matches:TurnWindMax` | `-100`, `100` | Inclusive bounds for the wind drawn uniformly at the start of each player turn. Bounds must be ordered and within `-100` to `100`. The client shows the magnitude divided by ten, with an arrow for direction. |
 | `Matches:TurnWind` | none | Optional fixed wind within `-100` to `100`. Takes precedence over the range when set. |
@@ -1019,5 +1038,6 @@ dotnet run --project src/OpenTaan.GameServer -- --GameServer:Port=2181 --PlayTim
 | `Portraits:Folder` | none | Where the pictures clients send of their characters are kept. A relative path is taken from the content root. |
 | `Characters:CreatorParts` | `1, 3, 5, 8` | The appearance parts the client's character creator offers; a new character keeps only these. |
 | `Shop:CatalogFile` | none | Optional path to a local copy of the client's shop table: the client's own file, its XML or the JSON of its rows, told apart by their content. The client's buy requests name a row and the price it shows, so the server needs the same rows. It needs `Items:DefinitionsFile` too, which says which items the rows give are bingo materials: those go in the bingo inventory. Unset, the shop sells nothing; set to a file that is missing or not the shop's table, or without `Items:DefinitionsFile`, the server refuses to start. The rows that sell a bingo card are left out unless `Bingo:CardsFile` is set. See [`client-data/README.md`](../client-data/README.md). |
-| `Items:DefinitionsFile` | none | Optional path to a local copy of the client's item table: the client's own file, its XML or the JSON of its items, told apart by their content. It says what kind of item each one is. A request to use an item names only the item, so the server needs the same table to know what using it does; today that is renaming the character, and the shop puts the bingo materials it sells in the bingo inventory, and rings, bracelets and necklaces are given their abilities. Unset, every item a player uses is refused and no item is given abilities; set to a file that is missing or not the item table, the server refuses to start. See [`client-data/README.md`](../client-data/README.md). |
+| `Items:DefinitionsFile` | none | Optional path to a local copy of the client's item table: the client's own file, its XML or the JSON of its items, told apart by their content. It says what kind of item each one is. A request to use an item names only the item, so the server needs the same table to know what using it does; today that is renaming the character, and the shop puts the bingo materials it sells in the bingo inventory, rings, bracelets and necklaces are given their abilities, and an item is worn only as the part it is made for. Unset, every item a player uses is refused, no item is given abilities and the server takes the client's word for the part; set to a file that is missing or not the item table, the server refuses to start. See [`client-data/README.md`](../client-data/README.md). |
+| `Items:SetBonusesFile` | none | Optional path to a local copy of the client's item option table: the client's own file, its XML or the JSON of its sets, told apart by their content. It says what wearing several normal or premium clothes gives. It needs `Items:DefinitionsFile` too, which says which clothes are which. Unset, the server gives no set bonuses, and a set gives only what its wearer's client adds to its own shots; set to a file that is missing or not the option table, or without `Items:DefinitionsFile`, the server refuses to start. See [`client-data/README.md`](../client-data/README.md). |
 | `Bingo:CardsFile` | none | Optional path to a local copy of the client's bingo card table: the client's own file, its XML or the JSON of its cards, told apart by their content. A row of the shop names only the card it sells, so the server needs the same table to know what fills the card and what it gives. It needs `Items:DefinitionsFile` too, which says which rewards are bingo materials. Unset, there are no bingo cards and the shop leaves out the rows that sell one; set to a file that is missing or not the bingo card table, or that holds a card that cannot be played, or without `Items:DefinitionsFile`, the server refuses to start. See [`client-data/README.md`](../client-data/README.md). |

@@ -630,6 +630,15 @@ with real tokens:
   death step for that victim in the active shot, and only a credited kill pays
   its teammates assist points. The result tests also look at the card offer
   before it is picked. That offer must use the same base pay as the scoreboard.
+- **A test that failed once in many runs.** One test read what a match paid right after
+  the result, but the server sends the result first and keeps the pay just after, so now
+  and then the test looked too early. Running it 84 times did not bring the failure back.
+  Keeping the pay 200 ms late in a scratch copy did, every time, and the test that waits
+  until the player is told of the pay passed there every time too.
+- **A new rule for turns that must leave missions alone.** The turns of a match between
+  teams go by how long each took, while a mission's players still go in slot order. A test
+  plays 2,000 random matches without delays by the old rule and the new one side by side,
+  with characters taken out at any moment, and wants the same turn from both every time.
 
 ## The game server: bytes, not types
 
