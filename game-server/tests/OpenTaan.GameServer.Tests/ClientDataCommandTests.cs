@@ -12,6 +12,12 @@ public sealed class ClientDataCommandTests : IDisposable
 {
     private static readonly EnvelopeWrapping Wrapping = new(Compressed: true, ScrambleKey: 0x0BADF00D);
 
+    // A mission of one level, as the client's own file of it lays it out.
+    private const string Mission = """
+        <?xml version="1.0" encoding="UTF-16" ?>
+        <mission><level><index>1</index><baseturn>10</baseturn><playerturn>2</playerturn></level></mission>
+        """;
+
     private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("client-data-command-");
 
     public static TheoryData<int> EachTable => [0, 1, 2, 3];
@@ -46,6 +52,9 @@ public sealed class ClientDataCommandTests : IDisposable
         Write("data/l", OriginalFile.Write(Cards().ToRecords(), Wrapping));
         Write("data/m", """{ "maps": [ { "mapId": 901, "places": [ { "x": 120, "y": 640 } ] } ] }"""u8.ToArray());
 
+        Write("data/n", [0xFF, 0xFE, .. Encoding.Unicode.GetBytes(Mission)]);
+        Write("data/o", "<mission><level /></mission>"u8.ToArray());
+
         var (code, output, error) = Run("identify", "data");
 
         string[] expected =
@@ -62,6 +71,8 @@ public sealed class ClientDataCommandTests : IDisposable
             $"{Path.Combine(data.FullName, "j")}: the client's own file, refused: its records cannot be read as the client's shop table: ",
             $"{Path.Combine(data.FullName, "l")}: the client's own file of the client's bingo card table",
             $"{Path.Combine(data.FullName, "m")}: JSON of the places where characters start on the client's maps",
+            $"{Path.Combine(data.FullName, "n")}: XML of a mission of 1 level, the client's own file of it",
+            $"{Path.Combine(data.FullName, "o")}: XML, refused: line 1: level has no index",
         ];
         var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal((ClientDataCommand.Done, string.Empty, expected.Length), (code, error, lines.Length));
@@ -124,7 +135,11 @@ public sealed class ClientDataCommandTests : IDisposable
         Write("items.json", ItemDefTableJson.Write(Items().ToDefinitions()));
         Write("shop.xml", ShopTableXml.Write(Shop(), Wrapping));
         Write("other", "notes"u8.ToArray());
+        Write("mission.xml", [0xFF, 0xFE, .. Encoding.Unicode.GetBytes(Mission)]);
 
+        Assert.Equal(
+            (ClientDataCommand.Refused, "mission.xml is not converted: it is a mission, which the server reads as it is and converts to no other form\n"),
+            Refusal(Run("convert", "mission.xml", "mission.json", "--to", "json")));
         Assert.Equal(
             (ClientDataCommand.Refused, "items.json is not converted: it is JSON, which holds only what the server uses, so it converts to no other form\n"),
             Refusal(Run("convert", "items.json", "items.xml", "--to", "xml")));
@@ -133,7 +148,7 @@ public sealed class ClientDataCommandTests : IDisposable
         Assert.Equal(
             (ClientDataCommand.Refused, "other is not converted: it is not the client's own file, nor XML, nor JSON\n"),
             Refusal(Run("convert", "other", "other.xml", "--to", "xml")));
-        Assert.Equal(["items.json", "other", "shop.xml"], _root.EnumerateFiles().Select(file => file.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["items.json", "mission.xml", "other", "shop.xml"], _root.EnumerateFiles().Select(file => file.Name).Order(StringComparer.Ordinal));
     }
 
     [Fact]

@@ -80,7 +80,28 @@ internal static class ClientDataXml
     /// <returns>Why the file is refused, or null when it is not.</returns>
     public static string? TryRead(ReadOnlySpan<byte> xml, string rootName, Action<XElement> read, out EnvelopeWrapping wrapping)
     {
-        wrapping = default;
+        var found = default(EnvelopeWrapping);
+        var refusal = TryRead(xml, rootName, root =>
+        {
+            var fields = new Fields(root);
+            found = new EnvelopeWrapping(fields.Boolean(CompressedName), fields.Number<uint>(ScrambleKeyName));
+            fields.NoOthers();
+            read(root);
+        });
+        wrapping = refusal is null ? found : default;
+        return refusal;
+    }
+
+    /// <summary>
+    /// Reads a document whose root is named <paramref name="rootName"/>, handing the root to
+    /// <paramref name="read"/>, which refuses with <see cref="Refusal"/>.
+    /// </summary>
+    /// <param name="xml">The whole file.</param>
+    /// <param name="rootName">The name the root must have.</param>
+    /// <param name="read">Reads the root.</param>
+    /// <returns>Why the file is refused, or null when it is not.</returns>
+    public static string? TryRead(ReadOnlySpan<byte> xml, string rootName, Action<XElement> read)
+    {
         try
         {
             var root = Load(xml).Root!;
@@ -89,13 +110,7 @@ internal static class ClientDataXml
                 throw Refusal(root, $"the root is {root.Name}, not {rootName}");
             }
 
-            var fields = new Fields(root);
-            var compressed = fields.Boolean(CompressedName);
-            var scrambleKey = fields.Number<uint>(ScrambleKeyName);
-            fields.NoOthers();
-
             read(root);
-            wrapping = new EnvelopeWrapping(compressed, scrambleKey);
             return null;
         }
         catch (XmlException exception)

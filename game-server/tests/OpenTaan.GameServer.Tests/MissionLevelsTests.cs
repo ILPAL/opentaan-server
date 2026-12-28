@@ -118,6 +118,20 @@ public sealed class MissionLevelsTests
         Assert.Null(levels.TurnLimit);
     }
 
+    [Fact]
+    public void ALevelsTurnLimitIsTheServersOwnWhereItHasOneWhateverTheRequestSays()
+    {
+        var levels = new MissionLevels(3, turnLimits: [40, 7, 12]);
+        Assert.Null(levels.TurnLimit);
+
+        levels.Ask(Asking(1, turnLimit: 1), out _);
+        Assert.Equal(40u, levels.TurnLimit);
+        levels.Ask(Asking(2, turnLimit: 0), out _);
+        Assert.Equal(7u, levels.TurnLimit);
+        levels.Ask(Asking(3, turnLimit: PqGameSessionStartMissionLevel.NoValue), out _);
+        Assert.Equal(12u, levels.TurnLimit);
+    }
+
     private static PqGameSessionStartMissionLevel Asking(byte level, uint turnLimit = 0x0102, bool wantsEnemyTurns = true) =>
         new(level, turnLimit, KillTarget: 0x0304, wantsEnemyTurns);
 }

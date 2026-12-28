@@ -28,13 +28,15 @@ public enum LevelAnswer
 /// <para>
 /// The server cannot count the kills itself: they happen in each client's play of a shot.
 /// What it can hold every client to is the order of the levels, and their number, which
-/// the client's own copy of the mission sets. How many turns a level allows, and whether its
-/// enemies take turns, are taken from the request that began it: every client's copy of the
-/// mission says the same, and counts the same characters, those that started the match.
+/// the client's own copy of the mission sets. Whether a level's enemies take turns is taken
+/// from the request that began it, and so is how many turns it allows, unless the server has
+/// the mission's file: every client's copy of the mission says the same, and counts the same
+/// characters, those that started the match.
 /// </para>
 /// </remarks>
 /// <param name="count">How many levels the mission has.</param>
-public sealed class MissionLevels(byte count)
+/// <param name="turnLimits">How many turns each level allows, in order, where the server knows; see <see cref="MissionTurnLimits"/>.</param>
+public sealed class MissionLevels(byte count, IReadOnlyList<uint>? turnLimits = null)
 {
     /// <summary>How many levels the mission has.</summary>
     public byte Count { get; } = count;
@@ -45,7 +47,10 @@ public sealed class MissionLevels(byte count)
     /// <summary>Whether the enemies of the level running take a turn after every shot.</summary>
     public bool WantsEnemyTurns { get; private set; }
 
-    /// <summary>How many turns the level running allows, or null while none runs or when its request gave no number.</summary>
+    /// <summary>
+    /// How many turns the level running allows, the server's own number where it has one and
+    /// otherwise the request's; or null while none runs, or when neither gives one.
+    /// </summary>
     public uint? TurnLimit { get; private set; }
 
     /// <summary>
@@ -75,7 +80,9 @@ public sealed class MissionLevels(byte count)
 
         Current = level;
         WantsEnemyTurns = request.WantsEnemyTurns;
-        TurnLimit = request.TurnLimit is 0 or PqGameSessionStartMissionLevel.NoValue ? null : request.TurnLimit;
+        TurnLimit = turnLimits is not null ? turnLimits[level - 1]
+            : request.TurnLimit is 0 or PqGameSessionStartMissionLevel.NoValue ? null
+            : request.TurnLimit;
         reason = null;
         return LevelAnswer.Announce;
     }

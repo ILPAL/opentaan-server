@@ -148,6 +148,13 @@ public sealed class RoomOptions
     /// </remarks>
     public IReadOnlyDictionary<ushort, byte> Missions { get; set; } = new Dictionary<ushort, byte>();
 
+    /// <summary>
+    /// The client's own file of each mission, by the mission's number, for how many turns its
+    /// levels allow: a path, looked for from the content root up. A mission with none goes by
+    /// what the clients say. See <see cref="MissionTurnLimits"/>.
+    /// </summary>
+    public IReadOnlyDictionary<ushort, string> MissionFiles { get; set; } = new Dictionary<ushort, string>();
+
     /// <summary>Why <see cref="Missions"/> cannot be used, for the log, or null when it can.</summary>
     public string? MissionsProblem()
     {

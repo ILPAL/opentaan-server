@@ -310,6 +310,13 @@ public static class ClientDataCommand
                     return new Reading($"{FormName(ClientDataFormat.Xml)}, refused: {malformed}", null);
                 }
 
+                if (root == MissionXml.RootName)
+                {
+                    return MissionXml.TryRead(file, out var mission) is { } unusable
+                        ? new Reading($"{FormName(ClientDataFormat.Xml)}, refused: {unusable}", null)
+                        : new Reading($"{FormName(ClientDataFormat.Xml)} of a mission of {mission!.Levels.Count} {(mission.Levels.Count == 1 ? "level" : "levels")}, the client's own file of it", new MissionFile());
+                }
+
                 return Tables.FirstOrDefault(table => table.XmlRoot == root) is { } xml ? xml.ReadXml(file)
                     : new Reading($"{FormName(ClientDataFormat.Xml)} of no table this server reads: its root is {root}", null);
             case ClientDataFormat.Json:
@@ -354,6 +361,16 @@ public static class ClientDataCommand
             (file, description) = ([], string.Empty);
             return form == ClientDataFormat.Json ? "it is JSON already"
                 : "it is JSON, which holds only what the server uses, so it converts to no other form";
+        }
+    }
+
+    // The client's own file of a mission, which is XML and has no other form.
+    private sealed class MissionFile : ILoaded
+    {
+        public string? TryWrite(ClientDataFormat form, out byte[] file, out string description)
+        {
+            (file, description) = ([], string.Empty);
+            return "it is a mission, which the server reads as it is and converts to no other form";
         }
     }
 

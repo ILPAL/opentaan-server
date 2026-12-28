@@ -105,7 +105,7 @@ internal sealed class Match : IDisposable
 
     /// <summary>A match of mission <paramref name="missionId"/>, started by the characters in <paramref name="players"/>.</summary>
     /// <param name="missionId">The mission played.</param>
-    /// <param name="levels">How many levels the mission has.</param>
+    /// <param name="levels">The mission's levels, none of them begun.</param>
     /// <param name="seed">The value every client lays the mission out from.</param>
     /// <param name="players">The connection playing the character in each slot, by slot.</param>
     /// <param name="characters">The character in each slot as it starts the match, null for a slot with none, by slot.</param>
@@ -113,13 +113,13 @@ internal sealed class Match : IDisposable
     /// <param name="started">When the match started.</param>
     public static Match OfMission(
         ushort missionId,
-        byte levels,
+        MissionLevels levels,
         uint seed,
         IReadOnlyDictionary<byte, ClientSession> players,
         IReadOnlyList<Character?> characters,
         RewardOptions rewards,
         DateTimeOffset started) =>
-        new(missionId, new MissionLevels(levels), seed, players, characters, PcGameSessionStartGame.NoCaptains, new Dictionary<byte, StartPoint>(), rewards, started);
+        new(missionId, levels, seed, players, characters, PcGameSessionStartGame.NoCaptains, new Dictionary<byte, StartPoint>(), rewards, started);
 
     /// <summary>A match between teams on map <paramref name="mapId"/>, started by the characters in <paramref name="players"/>.</summary>
     /// <param name="mapId">The map played on.</param>
