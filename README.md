@@ -146,9 +146,10 @@ checked, with what those checks caught, is in
 | Game server: inventories, the shop, and moving, wearing, throwing away and using items | Done |
 | Game server: bingo cards bought, filled and claimed for their reward | Done |
 | Game server: the abilities of rings, bracelets and necklaces, with the bonuses they add to a match's pay and the Super room | Done |
+| Game server: the bonuses of worn sets of clothes, items worn only as the part they are made for, and turns ordered by how long each took | Done |
 | Game server: missions lost once a level runs out of turns, by the client's own files of the missions where the host has them | Done |
 | Game server: the client's tables read from its own files, their XML or JSON, with commands that identify and convert them | Done |
-| Game server: gifts, and the part an item is worn as checked on the server | Planned |
+| Game server: gifts between characters | Planned |
 | Admin server: account lookup, contract-first API, permission model | Done |
 | Admin server: economy adjustments with four-eyes approval and idempotency keys | Done |
 | Admin server: append-only, hash-chained audit trail | Done |

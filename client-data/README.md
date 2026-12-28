@@ -3,12 +3,14 @@
 This folder can hold a local item drop table for a server that sets
 `Matches:ItemDropsFile`, the client's shop table for a server that sets
 `Shop:CatalogFile`, the client's item table for a server that sets
-`Items:DefinitionsFile`, the client's bingo card table for a server that sets
+`Items:DefinitionsFile`, the client's item option table for a server that sets
+`Items:SetBonusesFile`, the client's bingo card table for a server that sets
 `Bingo:CardsFile`, the places where characters start on the client's maps for a server
 that sets `Matches:StartPlacesFile`, and the client's own files of its missions for a
 server that sets `Rooms:MissionFiles`. The default item pool comes from
 `Matches:ItemBoxItemIds` in `appsettings.json`; with no shop file, the shop sells nothing;
-with no items file, no item can be used; with no bingo card file, the shop sells no bingo
+with no items file, no item can be used; with no item option file, the server gives no
+bonuses for sets of clothes; with no bingo card file, the shop sells no bingo
 cards; with no file of start places, every match starts its characters in one place; with
 no file of a mission, the clients say how many turns its levels allow. See
 [ADR 0010](../docs/adr/0010-no-game-client-files.md) for the repository's handling of
@@ -22,20 +24,22 @@ server's container.
 |---|---|---|---|
 | The item drop table | `data06.0m` | Optional override for server-drawn ghost box catches and bonuses in team matches | `Matches:ItemDropsFile` |
 | The shop table | `data01.0m` | The rows of the shop, which the client's buy requests name | `Shop:CatalogFile` |
-| The item table | `data00.0m` | What kind of item each of the client's items is, for the items players use | `Items:DefinitionsFile` |
+| The item table | `data00.0m` | What kind of item each of the client's items is, for the items players use and wear | `Items:DefinitionsFile` |
+| The item option table | `data08.0m` | What wearing a set of clothes gives | `Items:SetBonusesFile` |
 | The bingo card table | `data09.0m` | What fills each bingo card the shop sells, and what completing it gives | `Bingo:CardsFile` |
 
 ## Using the client's files
 
-The server reads its four tables from copies of the client's own data files, kept in
+The server reads its five tables from copies of the client's own data files, kept in
 this folder. They are the client's files, so they stay on your machine: this folder's
 `.gitignore` keeps everything but this README out of the repository.
 
-1. Copy `data00.0m`, `data01.0m`, `data06.0m` and `data09.0m` from the `DataSub` folder
-   of your client into this folder, as they are; the table above says which holds which.
-   Those are the files of the client this server is built against. The server tells
-   each table by its content, not by its name, so a client that names or numbers its
-   files otherwise works too: copy its whole `DataSub` folder, and step 2 finds them.
+1. Copy `data00.0m`, `data01.0m`, `data06.0m`, `data08.0m` and `data09.0m` from the
+   `DataSub` folder of your client into this folder, as they are; the table above says
+   which holds which. Those are the files of the client this server is built against. The
+   server tells each table by its content, not by its name, so a client that names or
+   numbers its files otherwise works too: copy its whole `DataSub` folder, and step 2
+   finds them.
 2. Check which file holds which table, from `game-server/`:
 
    ```sh
@@ -48,7 +52,8 @@ this folder. They are the client's files, so they stay on your machine: this fol
    other file holds no table the server reads.
 3. Name each file in its setting. The server reads no file a setting does not name:
    without these settings it leaves the folder alone, the shop sells nothing, no item
-   can be used, there are no bingo cards, and item boxes give the items of `Matches:ItemBoxItemIds`. Leave
+   can be used, sets of clothes give no bonuses from the server, there are no bingo cards,
+   and item boxes give the items of `Matches:ItemBoxItemIds`. Leave
    `appsettings.json` as it is, as the repository keeps it, and give the settings where
    your way of running the server reads them:
 
@@ -59,6 +64,7 @@ this folder. They are the client's files, so they stay on your machine: this fol
      dotnet user-secrets set Matches:ItemDropsFile client-data/data06.0m --project src/OpenTaan.GameServer
      dotnet user-secrets set Shop:CatalogFile client-data/data01.0m --project src/OpenTaan.GameServer
      dotnet user-secrets set Items:DefinitionsFile client-data/data00.0m --project src/OpenTaan.GameServer
+     dotnet user-secrets set Items:SetBonusesFile client-data/data08.0m --project src/OpenTaan.GameServer
      dotnet user-secrets set Bingo:CardsFile client-data/data09.0m --project src/OpenTaan.GameServer
      ```
 
@@ -70,7 +76,10 @@ this folder. They are the client's files, so they stay on your machine: this fol
      {
        "Matches": { "ItemDropsFile": "client-data/data06.0m" },
        "Shop": { "CatalogFile": "client-data/data01.0m" },
-       "Items": { "DefinitionsFile": "client-data/data00.0m" },
+       "Items": {
+         "DefinitionsFile": "client-data/data00.0m",
+         "SetBonusesFile": "client-data/data08.0m"
+       },
        "Bingo": { "CardsFile": "client-data/data09.0m" }
      }
      ```
@@ -79,7 +88,7 @@ this folder. They are the client's files, so they stay on your machine: this fol
 
    A relative path, in a setting or a command, is looked for from the folder the
    server starts in and then in each folder above it, so `client-data/…` is found from
-   anywhere in the repository. At start the server logs how many rows, items or
+   anywhere in the repository. At start the server logs how many rows, items, sets or
    cards it read from each file. A file that does not hold the table of its setting stops it, with a
    line that names the table the file holds.
 
@@ -99,6 +108,7 @@ services:
       Matches__ItemDropsFile: client-data/data06.0m
       Shop__CatalogFile: client-data/data01.0m
       Items__DefinitionsFile: client-data/data00.0m
+      Items__SetBonusesFile: client-data/data08.0m
       Bingo__CardsFile: client-data/data09.0m
       TZ: Asia/Ho_Chi_Minh
 ```
@@ -269,7 +279,8 @@ These examples use invented IDs for testing.
 ## The item table
 
 Set `Items:DefinitionsFile` to a local copy of the client's item table, such as
-`client-data/data00.0m`, to let players use items. The server reads the table in any
+`client-data/data00.0m`, to let players use items, and to have the server check what they
+wear. The server reads the table in any
 of three forms and tells them apart by their content, whatever the file is called:
 
 - the client's own file of the table, copied as it is from the client's data;
@@ -287,22 +298,24 @@ The JSON lists the items under `items`:
 ```json
 {
   "items": [
-    { "itemId": 510001, "type": 12 },
-    { "itemId": 590001, "type": 40 },
+    { "itemId": 510001, "type": 12, "category": 1 },
+    { "itemId": 590001, "type": 40, "category": 0 },
     {
       "itemId": 525001,
       "type": 25,
       "optionGroups": [
         [ { "type": 7, "from": 5, "to": 25 }, { "type": 9, "from": -5, "to": -25 } ],
         []
-      ]
+      ],
+      "category": 3
     }
   ]
 }
 ```
 
-Each item has a unique `itemId` and the `type` the client's game data gives it. The
-server acts on two types. `40` is an item that renames its owner's character: using one
+Each item has a unique `itemId` and the `type` the client's game data gives it. The types
+`10` to `18` and `20` to `26` are worn, each as one part of the appearance, and the server
+lets an item be worn as no other. It acts on two more. `40` is an item that renames its owner's character: using one
 takes one of the stack, as long as it has not expired and no other character has the
 new name. Every other item a player uses is refused. `28` is a bingo material, which a
 purchase from the shop or a completed bingo card puts in the character's bingo
@@ -315,6 +328,11 @@ client knows it by, from 0 to 255, and a value drawn between `from` and `to`, ei
 which may be the larger. An item without `optionGroups` is given no abilities, so JSON
 converted before the server read them, or when it read only those of rings, has to be
 converted again. The client's own file and its XML hold them already.
+
+An item's `category` says whether it is worn, and as what: `1` is normal clothes and `2`
+premium ones, which make the sets that [the item option table](#the-item-option-table)
+gives bonuses for. JSON converted before the server read it has none, so no clothes make a
+set until it is converted again; the server says so at start.
 
 The XML holds the items in the client's order, each an element named by its class and
 each field an attribute:
@@ -352,9 +370,10 @@ attributes and either its text or its child nodes. An `OptionGroupRef`, a `Costu
 or a `TreeRef` names an option group, a piece of costume or a tree written before it,
 by its `objectKey` or its `treeKey`. In an `Entry` of an option group, `field00` is the
 ability's type, and `field04` and `field08` are the `from` and `to` of its value, each
-written as the 32 bits of a single-precision number: `1084227584` is 5.
+written as the 32 bits of a single-precision number: `1084227584` is 5. `field10` is the
+item's category, as in the JSON.
 
-A field named by an offset, such as `field10`, is one whose order and width are known
+A field named by an offset, such as `field14`, is one whose order and width are known
 but not its meaning. An item's `key`, which the client finds the item by and the server
 names it by, is written only where it differs from its `id`. An `objectKey` or a
 `treeKey` is written where it differs from the object's or the tree's place among those
@@ -362,6 +381,87 @@ written, from 0, and wherever a reference names it. A number is decimal, or hexa
 after `0x`.
 
 These examples use invented IDs for testing.
+
+## The item option table
+
+Set `Items:SetBonusesFile` to a local copy of the client's item option table, such as
+`client-data/data08.0m`, to have the server give the bonuses of the sets of clothes that
+characters wear. The server reads the table in any of three forms and tells them apart by
+their content, whatever the file is called:
+
+- the client's own file of the table, copied as it is from the client's data;
+- its XML, which keeps every field of every record, and converts back to the client's
+  own file;
+- the JSON of its sets, which holds only what the server uses.
+
+A file in none of them, or the client's own file of another table, stops the server
+at start with a line that says so. The sets must be the client's own: the client works out
+from its own table what a set does to its player's shots, and shows its player the
+bonuses from there.
+
+The server tells from the item table which clothes make a set, so `Items:SetBonusesFile`
+needs `Items:DefinitionsFile` too: with one and not the other, the server does not start.
+
+The JSON lists the sets under `sets`:
+
+```json
+{
+  "sets": [
+    {
+      "category": 1,
+      "bonuses": [ { "type": 3, "value": -15 }, { "type": 2, "value": 150 }, { "type": 4, "value": 25 } ]
+    },
+    { "category": 2, "bonuses": [ { "type": 3, "value": -35 } ] }
+  ]
+}
+```
+
+A set is of a `category` of clothes, `1` for normal ones and `2` for premium ones; any
+other is never given. Its `bonuses` are in the order a character comes to have them, and
+only the first six count. How many pieces each takes is in the client's code, not in its
+table: 1, 2, 3, 4, 5 and 6 for a normal set, and 1, 2, 2, 3, 4 and 4 for a premium one. A
+bonus has a `type`, which says what it changes:
+
+| `type` | Changes |
+|---|---|
+| `1` | How fast its wearer's ghost moves |
+| `2` | How far its wearer walks in a turn |
+| `3` | The damage its wearer does to its own team, in per cent: a negative `value` makes it less |
+| `4` | Its wearer's health |
+| `5` | How far the gauge of its wearer's special shot is filled when a match starts |
+| `6` | The damage of its wearer's shots |
+
+The XML holds the whole table in the client's order: what the client says of each
+ability, the groups abilities come in, and the sets, each field an attribute:
+
+```xml
+<OptionTable compressed="true" scrambleKey="0x0BADF00D">
+  <Options>
+    <Option type="7" text="Reach %+3.f" decimals="0" rangeMin="5" rangeMax="25" />
+  </Options>
+  <Groups>
+    <Group key="300">
+      <Entry type="13" from="0.01" to="0.03" />
+    </Group>
+  </Groups>
+  <Sets>
+    <Set key="1">
+      <Ability type="3" field09="0" value="-15" />
+      <Ability type="2" field09="0" value="150" />
+    </Set>
+  </Sets>
+</OptionTable>
+```
+
+The root says how the client's own file wraps the records. A set's `key` is its category.
+The server uses the sets alone: what a ring can be given comes from the item table. An
+option's `key` and an `objectKey` are written only where they differ from what the
+client's table gives them: the option's `type`, and the object's place among the objects
+written, from 0. `field09` is one whose order and width are known but not its meaning. A
+number is decimal, or hexadecimal after `0x`, which for one that may have a fraction is its
+32 bits.
+
+These examples use invented values for testing.
 
 ## The bingo card table
 

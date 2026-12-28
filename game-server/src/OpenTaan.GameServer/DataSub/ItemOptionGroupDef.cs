@@ -3,8 +3,8 @@ using OpenTaan.Protocol;
 namespace OpenTaan.GameServer.DataSub;
 
 /// <summary>
-/// An option group of the client's item table, every field of it kept: abilities an item can
-/// have, or none. An item holds its option groups in order.
+/// An option group of the client's item table or of its item option table, every field of it
+/// kept: abilities an item can have, or none. An item holds its option groups in order.
 /// </summary>
 /// <param name="Entries">Its entries, in order.</param>
 [WireClass("ItemOptionGroupDef")]

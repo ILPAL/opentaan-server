@@ -209,7 +209,7 @@ public sealed class ShopFlowTests
         await using var watcher = await ArriveAsync(shop.Services, ChannelId, "Rong");
         await EnterLobbyAsync(watcher, player);
 
-        await player.SendAsync(Buy(0, player.CharacterIds[0], 7001, wears: true, first: ToWear(0, part: 4, 7, 8, 9)));
+        await player.SendAsync(Buy(0, player.CharacterIds[0], 7001, wears: true, first: ToWear(0, part: 1, 7, 8, 9)));
 
         await player.ReceiveAsync<PcUpdateMoney>(PcUpdateMoney.TryRead);
         await player.ReceiveAsync<PcUpdateInventory>(PcUpdateInventory.TryRead);
@@ -217,7 +217,7 @@ public sealed class ShopFlowTests
         {
             Assert.Equal(player.CharacterIds, (await seer.ReceiveAsync<PcLobbyUpdateUserList>(PcLobbyUpdateUserList.TryRead)).RemovedCharacterIds);
             var added = await seer.ReceiveAsync<PcLobbyUpdateUserList>(PcLobbyUpdateUserList.TryRead);
-            Assert.Equal(new AppearanceSlot(520_001, 7, 8, 9), Assert.Single(added.Appearances).Slots[4]);
+            Assert.Equal(new AppearanceSlot(520_001, 7, 8, 9), Assert.Single(added.Appearances).Slots[1]);
         }
 
         await player.ReceiveAsync<PrShopBuyItem>(PrShopBuyItem.TryRead);
@@ -272,6 +272,11 @@ public sealed class ShopFlowTests
             Buy(0, other.CharacterIds[0], 7001),
             Buy(1, kimi, 7001),
             Buy(0, kimi, 7001, wears: true, first: ToWear(1, part: 1)),
+
+            // Hair worn as a hat, a hat with a gem worn too, and an item the table does not have.
+            Buy(0, kimi, 7001, wears: true, first: ToWear(0, part: 2)),
+            Buy(0, kimi, 7005, wears: true, first: ToWear(0, part: 2), second: ToWear(0, part: 2)),
+            Buy(0, kimi, 7004, wears: true, first: ToWear(0, part: 2)),
             Buy(0, kimi, 7001, first: ToItems(0) with { ItemInventoryTypeId = InventoryTypeIds.Of(0, InventoryKind.Equipment) }),
             Buy(0, kimi, 7005, second: ToItems(1)),
         ];

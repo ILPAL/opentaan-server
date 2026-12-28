@@ -310,10 +310,23 @@ internal sealed class Match : IDisposable
     /// <summary>
     /// The slot of the character still in the match whose turn comes after the turn of the
     /// one in <paramref name="slot"/>, as <see cref="TurnOrder"/> has it: the teams take turns,
-    /// each through its characters in slot order, and <paramref name="slot"/> plays again only
-    /// when no other can. Null when every character is out.
+    /// each through its characters, the least delayed first, and <paramref name="slot"/> plays
+    /// again only when no other can. Null when every character is out.
     /// </summary>
     public byte? NextInPlay(byte slot) => _turns.After(slot, InPlayOrdered());
+
+    /// <summary>
+    /// Records how long the turn the character in <paramref name="slot"/> has just had took,
+    /// which decides when its team's next round comes to it. A mission's players go in slot
+    /// order whatever their turns take.
+    /// </summary>
+    public void TurnTook(byte slot, uint delay)
+    {
+        if (!IsMission)
+        {
+            _turns.Delayed(slot, delay);
+        }
+    }
 
     /// <summary>Whether the character in <paramref name="slot"/> started the match and is still in it.</summary>
     public bool InPlay(byte slot) => _players.ContainsKey(slot) && !_out.Contains(slot);
@@ -331,6 +344,7 @@ internal sealed class Match : IDisposable
     public void BeginShot(PcGamePlayScenario shot, DateTimeOffset now)
     {
         _stats.RecordShot(this, shot);
+        TurnTook(shot.FiringSlot, shot.Delay);
         Phase = MatchPhase.Shot;
         Step++;
         if (IsMission)
@@ -546,8 +560,9 @@ internal sealed class Match : IDisposable
         _players.Keys.Order().Select(slot => (slot, _characters[slot]!.CharacterId, _players[slot]));
 
     /// <summary>
-    /// The abilities of everything the character in <paramref name="slot"/> wore as the match
-    /// started, which its client plays the whole match with; none for a slot no character started in.
+    /// The abilities of every item the character in <paramref name="slot"/> wore as the match
+    /// started, which its client plays the whole match with; none for a slot no character
+    /// started in. What the items gave as a set is not among them: the server pays nothing for it.
     /// </summary>
     public OptionList WornOptions(byte slot) => _characters[slot]?.WornOptions ?? OptionList.Empty;
 

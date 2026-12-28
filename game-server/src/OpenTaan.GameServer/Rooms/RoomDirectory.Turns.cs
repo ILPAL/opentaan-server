@@ -156,6 +156,7 @@ public sealed partial class RoomDirectory
 
             match.Moved(pass.SlotIndex, pass.X, pass.Y);
             match.Turned(pass.SlotIndex, pass.Direction);
+            match.TurnTook(pass.SlotIndex, pass.Delay);
             SendToRoomLocked(room, pass, except: session);
             NextTurnLocked(room, match, match.NextInPlay(pass.SlotIndex)!.Value, shot: false);
             return null;
@@ -452,7 +453,8 @@ public sealed partial class RoomDirectory
     }
 
     // The turn's character neither shot nor passed in time: its client has stopped answering,
-    // since it passes by itself well before. The server passes for it.
+    // since it passes by itself well before. The server passes for it, as a client whose
+    // whole time ran out would.
     private void TurnWaitElapsed(Room room, Match match, int step)
     {
         lock (_lock)
@@ -464,6 +466,7 @@ public sealed partial class RoomDirectory
 
             var slot = match.TurnSlot!.Value;
             LogTurnWaitElapsed(logger, room.Number, slot);
+            match.TurnTook(slot, MatchRules.ClientWholeTurnDelay);
             NextTurnLocked(room, match, match.NextInPlay(slot)!.Value, shot: false);
         }
     }

@@ -1,5 +1,6 @@
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Matches;
+using OpenTaan.GameServer.Inventories;
 using OpenTaan.Protocol.Accounts;
 using OpenTaan.Protocol.Characters;
 using OpenTaan.Tests.GameServer;
@@ -21,6 +22,9 @@ public abstract partial class CharacterStoreContract
 
     /// <summary>The experience at which level 2 begins, as the reference sessions record a new character's bar.</summary>
     protected const uint ExperienceCeiling = 300;
+
+    /// <summary>The items every store made from here on knows, and what each is worn as; none unless a test says.</summary>
+    protected ItemTable ItemTable { get; set; } = ItemTable.None;
 
     /// <summary>A store with no characters.</summary>
     protected abstract Task<ICharacterStore> NewStoreAsync();

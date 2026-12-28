@@ -261,21 +261,23 @@ public sealed class ItemDefTableTests
     }
 
     [Fact]
-    public void TheServerFilesEachItemUnderTheKeyTheClientFindsItByWithItsTypeInTheOrderOfTheKeys()
+    public void TheServerFilesEachItemUnderTheKeyTheClientFindsItByWithItsTypeAndCategoryInTheOrderOfTheKeys()
     {
         const string Expected = """
             {
               "items": [
                 {
                   "itemId": 7,
-                  "type": 40
+                  "type": 40,
+                  "category": 0
                 },
                 {
                   "itemId": 530001,
                   "type": 22,
                   "optionGroups": [
                     []
-                  ]
+                  ],
+                  "category": 0
                 },
                 {
                   "itemId": 540001,
@@ -288,7 +290,8 @@ public sealed class ItemDefTableTests
                         "to": 0
                       }
                     ]
-                  ]
+                  ],
+                  "category": 0
                 },
                 {
                   "itemId": 600000,
@@ -302,7 +305,8 @@ public sealed class ItemDefTableTests
                       }
                     ],
                     []
-                  ]
+                  ],
+                  "category": 255
                 }
               ]
             }
@@ -310,7 +314,7 @@ public sealed class ItemDefTableTests
 
         var items = Varied().ToDefinitions();
 
-        Assert.Equal(new ItemDefinition(7, ItemType.Rename), items[0]);
+        Assert.Equal(new ItemDefinition(7, ItemType.Rename, Category: 0), items[0]);
         Assert.Equal(Expected, Encoding.UTF8.GetString(ItemDefTableJson.Write(items)));
     }
 

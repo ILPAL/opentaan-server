@@ -212,6 +212,39 @@ builder.Services.AddSingleton(provider =>
     return itemTable;
 });
 
+var setBonuses = SetBonuses.LoadConfigured(
+    builder.Configuration.GetSection(ItemOptions.Section),
+    builder.Environment.ContentRootPath,
+    itemTable,
+    out var setBonusesFound,
+    out var setBonusesProblem);
+if (setBonuses is null)
+{
+    Console.Error.WriteLine(setBonusesProblem);
+    return 1;
+}
+
+builder.Services.AddSingleton(provider =>
+{
+    var log = provider.GetRequiredService<ILogger<SetBonuses>>();
+    if (setBonusesFound is null)
+    {
+        log.LogInformation("The server gives no set bonuses: {Setting} names no file of them",
+            $"{ItemOptions.Section}:{nameof(ItemOptions.SetBonusesFile)}");
+    }
+    else
+    {
+        log.LogInformation("The sets of clothes with bonuses are {Count}, from {Source}", setBonuses.Count, setBonusesFound);
+        if (!itemTable.KnowsCategories)
+        {
+            log.LogWarning("No clothes make a set: the file {Setting} names says no item's category, as one converted by an older server does. Convert it again",
+                $"{ItemOptions.Section}:{nameof(ItemOptions.DefinitionsFile)}");
+        }
+    }
+
+    return setBonuses;
+});
+
 var bingo = BingoCatalog.LoadConfigured(
     builder.Configuration.GetSection(BingoOptions.Section),
     builder.Environment.ContentRootPath,

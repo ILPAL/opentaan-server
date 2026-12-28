@@ -50,7 +50,7 @@ public sealed class SchemaCheckTests(PostgresServer server)
         var account = (await accounts.CreateAsync("player@example.test", password, Gender.Female, Cancel))!;
         Assert.NotNull(await accounts.ReplacePasswordAsync(account.AccountId, password, Cancel));
 
-        var characters = new PostgresCharacterStore(source);
+        var characters = new PostgresCharacterStore(source, ItemTable.None);
         var parts = new AppearanceSlot[AppearanceSlot.Count];
         parts[1] = new AppearanceSlot(110_001, 1, 2, 3);
         var created = await characters.CreateAsync(account.AccountId, "Rồng", id => new Character(
@@ -113,7 +113,7 @@ public sealed class SchemaCheckTests(PostgresServer server)
         await PostgresServer.UpgradeFromAsync(database, 10, Cancel);
 
         var source = database.Open();
-        var soulMates = new PostgresSoulMateStore(source, new PostgresCharacterStore(source));
+        var soulMates = new PostgresSoulMateStore(source, new PostgresCharacterStore(source, ItemTable.None));
         var row = Assert.Single(await soulMates.ListAsync(1001, Cancel));
         Assert.Equal((600u, 150u), (row.TotalPoints, row.WeeklyPoints));
     }
@@ -137,7 +137,7 @@ public sealed class SchemaCheckTests(PostgresServer server)
             """, Cancel);
         await PostgresServer.UpgradeFromAsync(database, 11, Cancel);
 
-        var characters = new PostgresCharacterStore(database.Open());
+        var characters = new PostgresCharacterStore(database.Open(), ItemTable.None);
         var started = new DateTimeOffset(2026, 1, 2, 0, 0, 0, TimeSpan.Zero);
         var battle = new MatchRecord(Guid.Parse("1c736d7d-fb1f-4bdb-b1d7-3f2317527832"), 1, 11, 3, null, 1, started, started.AddMinutes(5),
             [new MatchPayment(1001, 0, MatchEnding.Played, true, 0, 0), new MatchPayment(1002, 1, MatchEnding.Played, true, 0, 0)])

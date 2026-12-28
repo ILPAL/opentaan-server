@@ -227,6 +227,9 @@ public sealed class SuperRoomFlowTests
         Assert.DoesNotContain(PcGameSessionUpdateRoomGrade.RegistryId, told.Select(Id));
         var result = PcGameSessionEndGame.TryRead(told[^1]).Packet!.Result;
         Assert.Contains(result.Slots, row => row.Bonuses.SequenceEqual([new ResultBonus(ResultBonus.AccessoryType, 6, 18)]));
+
+        // The pay is kept after the result is sent, and the ally is told once it is.
+        await UntilAsync(ally, PcUpdateExp.RegistryId);
         Assert.Equal((66u, 198u), await PaidAsync(ally));
 
         // Nobody picks a card, so the room waits again when the time for it is over.

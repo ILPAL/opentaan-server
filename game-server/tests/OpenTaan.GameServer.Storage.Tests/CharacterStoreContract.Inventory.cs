@@ -1,5 +1,6 @@
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Inventories;
+using OpenTaan.GameServer.DataSub;
 using OpenTaan.Protocol.Accounts;
 using OpenTaan.Protocol.Characters;
 using OpenTaan.Protocol.Items;
@@ -99,7 +100,11 @@ public abstract partial class CharacterStoreContract
         var reopened = await ReopenAsync(store);
         var look = (AppearanceSlot[])parts.Clone();
         look[1] = Details(510_002).AsPart;
-        var dressed = created with { Appearance = Character.AppearanceOf(Gender.Male, created.CharacterId, 1, look) };
+        var dressed = created with
+        {
+            Appearance = Character.AppearanceOf(Gender.Male, created.CharacterId, 1, look),
+            Worn = new WornEquipment([new WornItem(510_002, Options: null, ExpiresAt: null)]),
+        };
         Assert.Equal(dressed, await reopened.FindByIdAsync(created.CharacterId, Cancel));
         Assert.Equal(dressed, Assert.Single(await reopened.FindByAccountAsync(1001, Cancel)));
         Assert.Equal(replaced.Items, await ((IInventoryStore)reopened).ReadItemsAsync(created.CharacterId, Cancel));
@@ -263,7 +268,11 @@ public abstract partial class CharacterStoreContract
         Assert.Equal(moved.Items, await ((IInventoryStore)reopened).ReadItemsAsync(kimi, Cancel));
         var look = (AppearanceSlot[])parts.Clone();
         look[1] = second.Details.AsPart;
-        var dressed = created with { Appearance = Character.AppearanceOf(Gender.Male, kimi, 1, look) };
+        var dressed = created with
+        {
+            Appearance = Character.AppearanceOf(Gender.Male, kimi, 1, look),
+            Worn = new WornEquipment([new WornItem(510_002, Options: null, ExpiresAt: null)]),
+        };
         Assert.Equal(dressed, await reopened.FindByIdAsync(kimi, Cancel));
         Assert.Equal(dressed, Assert.Single(await reopened.FindByAccountAsync(1001, Cancel)));
     }
@@ -375,6 +384,31 @@ public abstract partial class CharacterStoreContract
     }
 
     [Fact]
+    public async Task AnItemWornAsAPartItIsNotMadeForIsKeptAndShownButGivesNothing()
+    {
+        ItemTable = new ItemTable([new ItemDefinition(510_001, (ItemType)12), new ItemDefinition(524_001, (ItemType)24), new ItemDefinition(500_001, (ItemType)28)]);
+        var store = await NewStoreAsync();
+        var (kimi, _) = await TwoCharactersAsync(store);
+        var bracelet = new OptionList([new ItemOption(100, 5)]);
+
+        // A hat as itself and as glasses, a bracelet as itself and as a ring, one that is not
+        // worn at all, and one the table does not have.
+        var granted = await ((IInventoryStore)store).GrantAsync(kimi,
+            [
+                Grant(510_001, wornAs: 2), Grant(510_001, wornAs: 4), Grant(500_001, wornAs: 5), Grant(510_002, wornAs: 7),
+                Grant(524_001, wornAs: 13) with { Options = bracelet }, Grant(524_001, wornAs: 14) with { Options = bracelet },
+            ],
+            GrantedAt, Cancel);
+
+        var reopened = await ReopenAsync(store);
+        var character = (await reopened.FindByIdAsync(kimi, Cancel))!;
+        Assert.Equal(new WornEquipment([new WornItem(510_001, null, null), new WornItem(524_001, bracelet, null)]), character.Worn);
+        Assert.Equal([510_001u, 510_001, 500_001, 510_002, 524_001, 524_001], new[] { 2, 4, 5, 7, 13, 14 }.Select(part => character.Appearance.Slots[part].ItemId));
+        Assert.Equal(granted.Items, await ((IInventoryStore)reopened).ReadItemsAsync(kimi, Cancel));
+        Assert.Equal(character, Assert.Single(await reopened.FindByAccountAsync(character.AccountId, Cancel)));
+    }
+
+    [Fact]
     public async Task AnItemsAbilitiesStayWithItWhereverItIsAndItsWearerHasThemOnceReopened()
     {
         var store = await NewStoreAsync();
@@ -394,6 +428,10 @@ public abstract partial class CharacterStoreContract
         Assert.Equal([hat, null, ring, OptionList.Empty], granted.Items.Select(item => item.Details.Options));
         Assert.Equal(granted.Items, await ((IInventoryStore)reopened).ReadItemsAsync(kimi, Cancel));
         Assert.Equal(new OptionList([.. hat.Options, .. ring.Options]), (await reopened.FindByIdAsync(kimi, Cancel))!.WornOptions);
+        Assert.Equal(
+            new WornEquipment([new WornItem(510_001, hat, null), new WornItem(510_002, null, null), new WornItem(525_001, ring, granted.Items[2].Details.ExpiresAt!.Value)]),
+            (await reopened.FindByIdAsync(kimi, Cancel))!.Worn);
+        Assert.Equal(WornEquipment.None, (await reopened.FindByIdAsync(rong, Cancel))!.Worn);
         Assert.Equal(OptionList.Empty, (await reopened.FindByIdAsync(rong, Cancel))!.WornOptions);
         var wearer = Assert.Single(await reopened.FindByAccountAsync((await reopened.FindByIdAsync(kimi, Cancel))!.AccountId, Cancel));
         Assert.Equal(wearer.WornOptions, wearer.Worn.OptionsAt(GrantedAt.AddHours(23)));
@@ -404,7 +442,8 @@ public abstract partial class CharacterStoreContract
         Assert.Equal(hat, (await items.ReadItemsAsync(kimi, Cancel))[^1].Details.Options);
         var expired = await items.RemoveExpiredAsync(kimi, GrantedAt.AddDays(2), Cancel);
         Assert.Equal(ring, Assert.Single(expired.Removed).Details.Options);
-        Assert.Equal(OptionList.Empty, (await reopened.FindByIdAsync(kimi, Cancel))!.WornOptions);
+        var left = (await reopened.FindByIdAsync(kimi, Cancel))!;
+        Assert.Equal((OptionList.Empty, new WornEquipment([new WornItem(510_002, null, null)])), (left.WornOptions, left.Worn));
     }
 
     [Fact]

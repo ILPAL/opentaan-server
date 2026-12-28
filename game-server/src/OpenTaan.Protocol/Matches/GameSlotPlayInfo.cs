@@ -23,9 +23,9 @@ namespace OpenTaan.Protocol.Matches;
 /// <param name="MaxHp">The most health the character can have.</param>
 /// <param name="Seed">A value of the character's own, kept by the client; the reference sessions carry 0.</param>
 /// <param name="WeaponId">The weapon the character plays with.</param>
-/// <param name="MaxAmmo">The most ammunition the character's weapon holds.</param>
+/// <param name="MaxAmmo">The most ammunition the character's weapon holds: how much of it the gauge of the special shot takes to fill.</param>
 /// <param name="Field3C">A value the client keeps and never reads while playing; the reference sessions carry 0.</param>
-/// <param name="StartingAmmo">The ammunition the character starts with, added to none.</param>
+/// <param name="StartingAmmo">The ammunition the character starts with, added to none: how far the gauge is filled already.</param>
 [WireClass("GameSlotPlayInfo")]
 public sealed record GameSlotPlayInfo(
     byte SlotIndex,

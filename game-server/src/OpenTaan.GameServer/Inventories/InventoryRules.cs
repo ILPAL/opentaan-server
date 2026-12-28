@@ -116,7 +116,7 @@ internal static class InventoryRules
     /// </summary>
     /// <remarks>
     /// A move never joins two stacks: the client shows no way to, and the two swap instead.
-    /// Which items may be worn as which part is the client's to check.
+    /// Which items may be worn as which part is checked before: see <see cref="ItemTable.IsWornAs"/>.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">A place is one no inventory has.</exception>
     internal static Placement? Move(IReadOnlyList<StoredItem> owned, SeenItem item, ItemPlace destination, uint destinationItemId)
@@ -184,17 +184,21 @@ internal static class InventoryRules
         return parts;
     }
 
-    /// <summary>What <paramref name="owned"/> has among the equipment with abilities of its own, in the order of the parts.</summary>
-    internal static WornEquipment WornOf(IEnumerable<StoredItem> owned)
+    /// <summary>
+    /// The equipment among <paramref name="owned"/>, in the order of the parts it is worn as,
+    /// without any item worn as a part that <paramref name="itemTable"/> says it is not made for.
+    /// </summary>
+    internal static WornEquipment WornOf(IEnumerable<StoredItem> owned, ItemTable itemTable)
     {
         ArgumentNullException.ThrowIfNull(owned);
+        ArgumentNullException.ThrowIfNull(itemTable);
 
         return new(
         [
             .. owned
-                .Where(item => item.Place.Kind == InventoryKind.Equipment && item.Details.Options is not null)
+                .Where(item => item.Place.Kind == InventoryKind.Equipment && itemTable.IsWornAs(item.Details.ItemId, item.Place.Position))
                 .OrderBy(item => item.Place.Position)
-                .Select(item => new WornAbilities(item.Details.Options!, item.Details.ExpiresAt)),
+                .Select(item => new WornItem(item.Details.ItemId, item.Details.Options, item.Details.ExpiresAt)),
         ]);
     }
 

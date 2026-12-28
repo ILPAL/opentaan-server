@@ -35,7 +35,8 @@ namespace OpenTaan.GameServer.Storage;
 /// </para>
 /// </remarks>
 /// <param name="database">The connections to the database.</param>
-public sealed partial class PostgresCharacterStore(NpgsqlDataSource database) : ICharacterStore
+/// <param name="itemTable">The client's items, which say what each is made to be worn as.</param>
+public sealed partial class PostgresCharacterStore(NpgsqlDataSource database, ItemTable itemTable) : ICharacterStore
 {
     private const string NameIndex = "characters_name_key";
     private const string OnePerAccountIndex = "characters_one_per_account";
@@ -167,7 +168,7 @@ public sealed partial class PostgresCharacterStore(NpgsqlDataSource database) : 
         (uint AccountId, Kept Character)? kept = null;
         AppearanceSlot[] parts = [];
         AppearanceSlot[] equipment = [];
-        WornAbilities?[] worn = [];
+        WornItem?[] worn = [];
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
             var characterId = reader.Unsigned(0);
@@ -181,7 +182,7 @@ public sealed partial class PostgresCharacterStore(NpgsqlDataSource database) : 
                 kept = (reader.Unsigned(21), Read(reader));
                 parts = new AppearanceSlot[AppearanceSlot.Count];
                 equipment = new AppearanceSlot[AppearanceSlot.Count];
-                worn = new WornAbilities?[AppearanceSlot.Count];
+                worn = new WornItem?[AppearanceSlot.Count];
             }
 
             if (!reader.IsDBNull(16))
@@ -189,9 +190,13 @@ public sealed partial class PostgresCharacterStore(NpgsqlDataSource database) : 
                 var part = reader.GetInt16(16);
                 (reader.GetBoolean(22) ? equipment : parts)[part] = new AppearanceSlot(
                     reader.Unsigned(17), reader.UnsignedShort(18), reader.UnsignedShort(19), reader.UnsignedShort(20));
-                if (reader.Options(typesColumn: 23, valuesColumn: 24) is { } options)
+                var itemId = reader.Unsigned(17);
+                if (reader.GetBoolean(22) && itemTable.IsWornAs(itemId, (byte)part))
                 {
-                    worn[part] = new WornAbilities(options, reader.IsDBNull(25) ? null : reader.GetFieldValue<DateTimeOffset>(25));
+                    worn[part] = new WornItem(
+                        itemId,
+                        reader.Options(typesColumn: 23, valuesColumn: 24),
+                        reader.IsDBNull(25) ? null : reader.GetFieldValue<DateTimeOffset>(25));
                 }
             }
         }
@@ -204,7 +209,7 @@ public sealed partial class PostgresCharacterStore(NpgsqlDataSource database) : 
         return characters;
 
         Character Wearing((uint AccountId, Kept Character) read) =>
-            Describe(read.AccountId, read.Character, InventoryRules.Look(parts, equipment)) with { Worn = new WornEquipment([.. worn.OfType<WornAbilities>()]) };
+            Describe(read.AccountId, read.Character, InventoryRules.Look(parts, equipment)) with { Worn = new WornEquipment([.. worn.OfType<WornItem>()]) };
     }
 
     /// <inheritdoc/>

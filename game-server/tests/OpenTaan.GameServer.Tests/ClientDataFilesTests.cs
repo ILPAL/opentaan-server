@@ -187,6 +187,59 @@ public sealed class ClientDataFilesTests : IDisposable
     }
 
     [Fact]
+    public void TheItemOptionTableIsFoundByItsContentAndConvertsToXmlAndBackByteForByte()
+    {
+        var (_, records, wrapping, table) = Assert.Single(OwnFilesOf<OptionTable>(OptionTable.TryRead));
+
+        Assert.Equal(records, table.ToRecords());
+
+        var xml = OptionTableXml.Write(table, wrapping);
+        Assert.DoesNotContain("objectKey=", System.Text.Encoding.UTF8.GetString(xml), StringComparison.Ordinal);
+        Assert.Null(OptionTableXml.TryRead(xml, out var fromXml, out var wrappingFromXml));
+        Assert.Equal(records, fromXml.ToRecords());
+        Assert.Equal(wrapping, wrappingFromXml);
+    }
+
+    [Fact]
+    public void TheItemOptionTableGivesASetForEachCategoryOfClothesThatMakesOneInEveryFormat()
+    {
+        var (path, _, wrapping, table) = Assert.Single(OwnFilesOf<OptionTable>(OptionTable.TryRead));
+        var (_, _, _, items) = Assert.Single(OwnFilesOf<ItemDefTable>(ItemDefTable.TryRead));
+        var sets = table.ToDefinitions();
+        byte[][] files = [File.ReadAllBytes(path), OptionTableXml.Write(table, wrapping), OptionTableJson.Write(sets)];
+
+        foreach (var file in files)
+        {
+            Assert.Null(OptionTable.TryReadDefinitions(file, out var read));
+            Assert.Equal(OptionTableJson.Write(sets), OptionTableJson.Write(read));
+        }
+
+        // One item of each kind of a category gives all of its set, health and gauge among it.
+        var definitions = items.ToDefinitions();
+        var bonuses = new SetBonuses(sets, new ItemTable(definitions));
+        Assert.All([ItemCategory.Normal, ItemCategory.Premium], category =>
+        {
+            var pieces = definitions.Where(item => item.Category == category).DistinctBy(item => item.Type);
+            var given = bonuses.AbilitiesOf(new WornEquipment([.. pieces.Select(item => new WornItem(item.ItemId, Options: null, ExpiresAt: null))]));
+
+            Assert.Equal(sets.Single(set => set.Category == category).Bonuses, given.Options.Select(option => new OptionSetBonus(option.Type, option.Value)));
+            Assert.True(given.ValueOf(AbilityTypes.Health) > 0);
+            Assert.True(given.ValueOf(AbilityTypes.SpecialGauge) > 0);
+        });
+    }
+
+    [Fact]
+    public void EveryItemOfTheItemTableThatIsWornIsWornAsAPartAndNoOtherIs()
+    {
+        var (_, _, _, table) = Assert.Single(OwnFilesOf<ItemDefTable>(ItemDefTable.TryRead));
+        var definitions = table.ToDefinitions();
+        var items = new ItemTable(definitions);
+
+        Assert.All(definitions, item =>
+            Assert.Equal(item.Category == 0 ? 0 : 1, Enumerable.Range(0, 16).Count(part => items.IsWornAs(item.ItemId, (byte)part))));
+    }
+
+    [Fact]
     public void EveryRowOfTheShopTableIsSoldAndSoIsEveryBingoCardItNames()
     {
         var (_, _, _, shop) = Assert.Single(OwnFilesOf<ShopTable>(ShopTable.TryRead));
@@ -217,7 +270,7 @@ public sealed class ClientDataFilesTests : IDisposable
 
         Assert.Equal(ClientDataCommand.Done, code);
         var lines = output.ToString().Split(Environment.NewLine);
-        foreach (var table in new[] { "the client's item drop table", "the client's shop table", "the client's item table", "the client's bingo card table" })
+        foreach (var table in new[] { "the client's item drop table", "the client's shop table", "the client's item table", "the client's bingo card table", "the client's item option table" })
         {
             Assert.Single(lines, line => line.EndsWith($": the client's own file of {table}", StringComparison.Ordinal));
         }

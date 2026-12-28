@@ -14,6 +14,16 @@ public sealed class ItemOptions
     /// server knows no item, and refuses every item a player uses. See <see cref="ItemTable"/>.
     /// </summary>
     public string? DefinitionsFile { get; set; }
+
+    /// <summary>
+    /// A local copy of the client's item option table, kept beside the server, in any
+    /// <see cref="ClientDataFormat"/>: what wearing a set of clothes gives. A relative path is
+    /// looked for from the server's folder up. Unset, the server gives no set bonuses, and a
+    /// set gives only what its wearer's client adds by itself; set, it needs
+    /// <see cref="DefinitionsFile"/> too, to tell which clothes make a set. See
+    /// <see cref="SetBonuses"/>.
+    /// </summary>
+    public string? SetBonusesFile { get; set; }
 }
 
 /// <summary>The client's items, as its own game data has them.</summary>
@@ -68,8 +78,21 @@ public sealed class ItemTable
     /// <summary>The items it knows.</summary>
     public int Count => _items.Count;
 
+    /// <summary>
+    /// Whether the file says which category any item is of. JSON converted before this server
+    /// used the categories says none, and then no clothes make a set.
+    /// </summary>
+    public bool KnowsCategories => _items.Values.Any(item => item.Category is not null);
+
     /// <summary>The item with <paramref name="itemId"/>, or null when the table has none.</summary>
     public ItemDefinition? Find(uint itemId) => _items.GetValueOrDefault(itemId);
+
+    /// <summary>
+    /// Whether the item with <paramref name="itemId"/> is made to be worn as
+    /// <paramref name="part"/> of the appearance. A server that knows no items cannot tell, and
+    /// takes the client's word: any item is. One that knows some says no of an item it does not know.
+    /// </summary>
+    public bool IsWornAs(uint itemId, byte part) => Count == 0 || Find(itemId)?.Part == part;
 
     /// <summary>
     /// The configured table: the items of the file <paramref name="items"/> names, found as

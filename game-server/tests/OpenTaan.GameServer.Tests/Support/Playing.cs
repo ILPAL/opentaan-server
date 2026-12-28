@@ -82,6 +82,7 @@ internal static class Playing
         ICharacterStore? characters = null,
         ItemTable? items = null,
         StartPlaces? startPlaces = null,
+        SetBonuses? setBonuses = null,
         MissionTurnLimits? missionTurns = null) =>
         SessionHarness.Services(
             requireRegistration: false,
@@ -96,6 +97,7 @@ internal static class Playing
             rewardOptions: rewards,
             items: items,
             startPlaces: startPlaces,
+            setBonuses: setBonuses,
             missionTurns: missionTurns);
 
     /// <summary>

@@ -447,7 +447,7 @@ public sealed class PostgresCharacterStoreTests(PostgresServer server) : Charact
     private static Func<uint, Character> Kimi(Func<Character, Character> change) => id => change(NewCharacter(id, 1001, "Kimi"));
 
     private PostgresCharacterStore Store() =>
-        new(_database!.Open());
+        new(_database!.Open(), ItemTable);
 
     private async Task<string?> TextAsync(string sql)
     {
