@@ -184,7 +184,7 @@ internal static class InventoryRules
         return parts;
     }
 
-    /// <summary>What <paramref name="owned"/> has among the equipment with abilities of its own, in the order of the parts.</summary>
+    /// <summary>The equipment among <paramref name="owned"/>, in the order of the parts it is worn as.</summary>
     internal static WornEquipment WornOf(IEnumerable<StoredItem> owned)
     {
         ArgumentNullException.ThrowIfNull(owned);
@@ -192,9 +192,9 @@ internal static class InventoryRules
         return new(
         [
             .. owned
-                .Where(item => item.Place.Kind == InventoryKind.Equipment && item.Details.Options is not null)
+                .Where(item => item.Place.Kind == InventoryKind.Equipment)
                 .OrderBy(item => item.Place.Position)
-                .Select(item => new WornAbilities(item.Details.Options!, item.Details.ExpiresAt)),
+                .Select(item => new WornItem(item.Details.ItemId, item.Details.Options, item.Details.ExpiresAt)),
         ]);
     }
 

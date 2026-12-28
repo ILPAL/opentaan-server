@@ -2,11 +2,22 @@ namespace OpenTaan.Protocol.Items;
 
 /// <summary>What an <see cref="ItemOption.Type"/> changes, as the client numbers it. Only those the server acts on are named.</summary>
 /// <remarks>
-/// The bonuses, such as a bracelet's, are per cent of what a match pays, one type for the
-/// experience and one for the gold. The client only shows their text: the server pays them.
+/// The client applies most of those below 100 itself: the shooter's from its own equipment,
+/// and the others from the list its room's slot is sent. The bonuses, such as a bracelet's,
+/// are per cent of what a match pays, one type for the experience and one for the gold. The
+/// client only shows their text: the server pays them.
 /// </remarks>
 public static class AbilityTypes
 {
+    /// <summary>More health, which a set of clothes gives. The client only shows the text: the server sends the health a match starts with.</summary>
+    public const byte Health = 4;
+
+    /// <summary>
+    /// More of the special shot's gauge, which a set of clothes gives. The client only shows
+    /// the text: the server sends how much of the gauge a character has.
+    /// </summary>
+    public const byte SpecialGauge = 5;
+
     /// <summary>More experience from every match.</summary>
     public const byte MatchExperience = 100;
 

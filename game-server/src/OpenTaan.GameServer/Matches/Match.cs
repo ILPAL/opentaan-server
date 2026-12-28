@@ -546,8 +546,9 @@ internal sealed class Match : IDisposable
         _players.Keys.Order().Select(slot => (slot, _characters[slot]!.CharacterId, _players[slot]));
 
     /// <summary>
-    /// The abilities of everything the character in <paramref name="slot"/> wore as the match
-    /// started, which its client plays the whole match with; none for a slot no character started in.
+    /// The abilities of every item the character in <paramref name="slot"/> wore as the match
+    /// started, which its client plays the whole match with; none for a slot no character
+    /// started in. What the items gave as a set is not among them: the server pays nothing for it.
     /// </summary>
     public OptionList WornOptions(byte slot) => _characters[slot]?.WornOptions ?? OptionList.Empty;
 

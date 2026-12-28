@@ -11,6 +11,18 @@ namespace OpenTaan.GameServer.DataSub;
 public enum ItemType : ushort
 {
     /// <summary>
+    /// The skin, the first of the pieces of clothing. The kinds from it to
+    /// <see cref="Clothes"/> are each worn as a part of their own, such as hair or a hat.
+    /// </summary>
+    Skin = 10,
+
+    /// <summary>The clothes proper, the last of the pieces of clothing.</summary>
+    Clothes = 18,
+
+    /// <summary>A whole costume, worn over the pieces of clothing.</summary>
+    Costume = 22,
+
+    /// <summary>
     /// A material that fills the cells of a bingo card, such as a gem, kept in the bingo
     /// inventory, where a purchase from the shop puts it.
     /// </summary>

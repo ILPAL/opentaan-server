@@ -1,6 +1,7 @@
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Rooms;
 using OpenTaan.Protocol.GamePlay;
+using OpenTaan.Protocol.Items;
 using OpenTaan.Protocol.Matches;
 using OpenTaan.Protocol.Results;
 using OpenTaan.Protocol.Rooms;
@@ -98,22 +99,32 @@ public static class MatchRules
     /// </summary>
     public static bool GivesItems(GameMode gameMode) => gameMode is GameMode.Items or GameMode.CaptainItems;
 
-    /// <summary>How the character in slot <paramref name="slot"/>, playing with weapon <paramref name="weaponId"/>, starts at <paramref name="start"/>.</summary>
-    public static GameSlotPlayInfo StartOf(byte slot, StartPoint start, ushort weaponId, MatchOptions options)
+    /// <summary>
+    /// How the character in slot <paramref name="slot"/>, playing with weapon
+    /// <paramref name="weaponId"/>, starts at <paramref name="start"/>. Two of its
+    /// <paramref name="abilities"/> the client leaves to the server: more health for the
+    /// whole match, and a gauge of the special shot that starts partly filled, once.
+    /// </summary>
+    public static GameSlotPlayInfo StartOf(byte slot, StartPoint start, ushort weaponId, OptionList abilities, MatchOptions options)
     {
+        ArgumentNullException.ThrowIfNull(abilities);
         ArgumentNullException.ThrowIfNull(options);
+        var health = Raised(options.StartingHp, abilities.ValueOf(AbilityTypes.Health), uint.MaxValue);
         return new(
             slot,
             start.X,
             start.Y,
             start.FacesLeft,
-            options.StartingHp,
-            options.StartingHp,
+            health,
+            health,
             Seed: 0,
             weaponId,
             options.MaxAmmo,
             Field3C: 0,
-            StartingAmmo: 0);
+            StartingAmmo: (ushort)Raised(0, abilities.ValueOf(AbilityTypes.SpecialGauge), options.MaxAmmo));
+
+        // By a whole number, and never lowered, as the client treats abilities that add.
+        static uint Raised(uint from, float? by, uint most) => (uint)Math.Min(from + Math.Floor(Math.Max((double)(by ?? 0), 0)), most);
     }
 
     /// <summary>

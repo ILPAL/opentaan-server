@@ -5,25 +5,44 @@ namespace OpenTaan.GameServer.Inventories;
 
 /// <summary>What wearing a set of clothes gives, as the client has it in its own game data.</summary>
 /// <remarks>
+/// <para>
 /// A set is not one costume: any clothes of one <see cref="ItemCategory"/> make it, and more
 /// of them give more of its bonuses. The bonuses come from a file whoever runs the server
 /// keeps beside it, named by <see cref="ItemOptions.SetBonusesFile"/>; without one there are
 /// none.
+/// </para>
+/// <para>
+/// The client works out the bonuses of its own characters alone, for what they do to a shot
+/// of theirs. Everything else, such as how far a character walks, it reads off the abilities
+/// a room's slot is sent, so they must be among those.
+/// </para>
 /// </remarks>
 public sealed class SetBonuses
 {
-    private readonly Dictionary<ItemCategory, OptionList> _sets;
+    // The categories that make a set, in the order the client puts their bonuses together,
+    // and how many pieces each of a set's bonuses takes, in the order of the bonuses. These
+    // are in the client's code and not in its table; a bonus past them is never given.
+    private static readonly (ItemCategory Category, int[] Pieces)[] Kinds =
+    [
+        (ItemCategory.Normal, [1, 2, 3, 4, 5, 6]),
+        (ItemCategory.Premium, [1, 2, 2, 3, 4, 4]),
+    ];
 
-    /// <summary>The bonuses of <paramref name="sets"/>.</summary>
+    private readonly Dictionary<ItemCategory, IReadOnlyList<ItemOption>> _sets;
+    private readonly ItemTable _items;
+
+    /// <summary>The bonuses of <paramref name="sets"/>, made of the clothes <paramref name="items"/> says are of their categories.</summary>
     /// <exception cref="ArgumentException">There are no sets, two are of one category, or a bonus's value is not a number.</exception>
-    public SetBonuses(IReadOnlyList<OptionSetDefinition> sets)
+    public SetBonuses(IReadOnlyList<OptionSetDefinition> sets, ItemTable items)
     {
         ArgumentNullException.ThrowIfNull(sets);
+        ArgumentNullException.ThrowIfNull(items);
         if (sets.Count == 0)
         {
             throw new ArgumentException("A table of set bonuses must hold at least one set.", nameof(sets));
         }
 
+        _items = items;
         _sets = [];
         foreach (var set in sets)
         {
@@ -32,7 +51,7 @@ public sealed class SetBonuses
                 throw new ArgumentException($"The table is refused: {problem}.", nameof(sets));
             }
 
-            if (!_sets.TryAdd(set.Category, new OptionList([.. set.Bonuses.Select(bonus => new ItemOption(bonus.Type, bonus.Value))])))
+            if (!_sets.TryAdd(set.Category, [.. set.Bonuses.Select(bonus => new ItemOption(bonus.Type, bonus.Value))]))
             {
                 throw new ArgumentException($"Two sets are of category {(byte)set.Category}.", nameof(sets));
             }
@@ -41,6 +60,7 @@ public sealed class SetBonuses
 
     private SetBonuses()
     {
+        _items = ItemTable.None;
         _sets = [];
     }
 
@@ -51,10 +71,16 @@ public sealed class SetBonuses
     public int Count => _sets.Count;
 
     /// <summary>
-    /// Everything the set of <paramref name="category"/> gives, in the order a character that
-    /// wears more and more of it comes to have it, or null when there is no such set.
+    /// Everything a character that wears <paramref name="worn"/> has for it, put together as
+    /// the client does: the bonuses of its sets, then the abilities of each item. Clothes that
+    /// have expired count until they are taken away, as in the client.
     /// </summary>
-    public OptionList? Find(ItemCategory category) => _sets.GetValueOrDefault(category);
+    public OptionList AbilitiesOf(WornEquipment worn)
+    {
+        ArgumentNullException.ThrowIfNull(worn);
+
+        return new([.. Kinds.SelectMany(kind => GivenBy(kind.Category, kind.Pieces, worn)), .. worn.Options.Options]);
+    }
 
     /// <summary>
     /// The configured sets: those of the file <see cref="ItemOptions.SetBonusesFile"/> names,
@@ -102,7 +128,7 @@ public sealed class SetBonuses
         {
             try
             {
-                bonuses = new SetBonuses(sets);
+                bonuses = new SetBonuses(sets, table);
             }
             catch (ArgumentException exception)
             {
@@ -112,5 +138,19 @@ public sealed class SetBonuses
 
         problem = refusal is null ? null : $"The set bonuses in {found} cannot be used: {refusal}";
         return bonuses;
+    }
+
+    // Accessories, a partner and what is worn on the back are of no set, whatever their category.
+    private static bool IsClothing(ItemType type) => type is (>= ItemType.Skin and <= ItemType.Clothes) or ItemType.Costume;
+
+    private IEnumerable<ItemOption> GivenBy(ItemCategory category, int[] pieces, WornEquipment worn)
+    {
+        if (!_sets.TryGetValue(category, out var bonuses))
+        {
+            return [];
+        }
+
+        var count = worn.Items.Count(item => _items.Find(item.ItemId) is { } known && known.Category == category && IsClothing(known.Type));
+        return bonuses.Zip(pieces).Where(bonus => bonus.Second <= count).Select(bonus => bonus.First);
     }
 }

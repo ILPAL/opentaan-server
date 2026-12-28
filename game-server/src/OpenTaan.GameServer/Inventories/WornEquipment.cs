@@ -2,34 +2,36 @@ using OpenTaan.Protocol.Items;
 
 namespace OpenTaan.GameServer.Inventories;
 
-/// <summary>The abilities of an item a character wears, for as long as the item lasts.</summary>
-/// <param name="Options">The abilities.</param>
-/// <param name="ExpiresAt">When the item expires, or null if it never does. It stays worn after, until its client asks about it.</param>
-public readonly record struct WornAbilities(OptionList Options, DateTimeOffset? ExpiresAt);
+/// <summary>An item a character wears, for as long as the item lasts.</summary>
+/// <param name="ItemId">What it is, in the client's game data.</param>
+/// <param name="Options">The abilities of its own, or null when it has none.</param>
+/// <param name="ExpiresAt">When it expires, or null if it never does. It stays worn after, until its client asks about it.</param>
+public readonly record struct WornItem(uint ItemId, OptionList? Options, DateTimeOffset? ExpiresAt);
 
-/// <summary>What a character wears that has abilities of its own.</summary>
-/// <param name="Items">The abilities of each such item, in the order of the parts they are worn as.</param>
-public sealed record WornEquipment(IReadOnlyList<WornAbilities> Items)
+/// <summary>What a character wears.</summary>
+/// <param name="Items">Each item, in the order of the parts they are worn as.</param>
+public sealed record WornEquipment(IReadOnlyList<WornItem> Items)
 {
-    /// <summary>Nothing worn that has any abilities.</summary>
+    /// <summary>Nothing worn.</summary>
     public static WornEquipment None { get; } = new([]);
 
-    /// <summary>The abilities of each such item, in the order of the parts they are worn as.</summary>
-    public IReadOnlyList<WornAbilities> Items { get; } = Items ?? throw new ArgumentNullException(nameof(Items));
+    /// <summary>Each item, in the order of the parts they are worn as.</summary>
+    public IReadOnlyList<WornItem> Items { get; } = Items ?? throw new ArgumentNullException(nameof(Items));
 
     /// <summary>
-    /// The abilities of everything worn, put together as the client does. Those of an item
-    /// that has expired are among them until it is taken away, as in the client.
+    /// The abilities of every item worn, put together as the client does. Those of an item
+    /// that has expired are among them until it is taken away, as in the client. What the
+    /// items give as a set is not: see <see cref="SetBonuses.AbilitiesOf"/>.
     /// </summary>
     public OptionList Options => Together(Items);
 
-    /// <summary>The abilities of everything worn that has not expired at <paramref name="now"/>.</summary>
+    /// <summary>The abilities of every item worn that has not expired at <paramref name="now"/>.</summary>
     public OptionList OptionsAt(DateTimeOffset now) => Together(Items.Where(item => !InventoryRules.HasExpired(item.ExpiresAt, now)));
 
-    /// <summary>Whether <paramref name="other"/> holds the same abilities, lasting as long, in the same order.</summary>
+    /// <summary>Whether <paramref name="other"/> holds the same items, with the same abilities and lasting as long, in the same order.</summary>
     public bool Equals(WornEquipment? other) => other is not null && Items.SequenceEqual(other.Items);
 
-    /// <summary>A hash of every item's abilities, consistent with <see cref="Equals(WornEquipment)"/>.</summary>
+    /// <summary>A hash of every item, consistent with <see cref="Equals(WornEquipment)"/>.</summary>
     public override int GetHashCode()
     {
         var hash = new HashCode();
@@ -41,5 +43,5 @@ public sealed record WornEquipment(IReadOnlyList<WornAbilities> Items)
         return hash.ToHashCode();
     }
 
-    private static OptionList Together(IEnumerable<WornAbilities> items) => new([.. items.SelectMany(item => item.Options.Options)]);
+    private static OptionList Together(IEnumerable<WornItem> items) => new([.. items.SelectMany(item => item.Options?.Options ?? [])]);
 }

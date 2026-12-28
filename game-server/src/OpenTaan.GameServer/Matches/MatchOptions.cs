@@ -92,10 +92,13 @@ public sealed class MatchOptions
     /// </summary>
     public TimeSpan ResultWait { get; set; } = TimeSpan.FromSeconds(25);
 
-    /// <summary>The health every character starts a match with, which is also the most it can have.</summary>
+    /// <summary>
+    /// The health every character starts a match with, which is also the most it can have. A
+    /// set of clothes can add to it: see <see cref="Inventories.SetBonuses"/>.
+    /// </summary>
     public uint StartingHp { get; set; } = 1000;
 
-    /// <summary>The most ammunition every character's weapon holds.</summary>
+    /// <summary>The most ammunition every character's weapon holds: how much of it the gauge of the special shot takes to fill.</summary>
     public ushort MaxAmmo { get; set; } = 100;
 
     /// <summary>The ammunition the character whose turn starts is given.</summary>

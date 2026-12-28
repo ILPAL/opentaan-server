@@ -4,6 +4,7 @@ using System.Text;
 using Microsoft.Extensions.Options;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Friends;
+using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Lobby;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Sessions;
@@ -53,6 +54,7 @@ public enum RoomCreation
 /// <param name="random">Where a match's seed, what a random pick is played as, where characters start, a result card picked for a player, and the server's item boxes and items come from.</param>
 /// <param name="itemDrops">The items a box or a bonus gives in a match between teams.</param>
 /// <param name="startPlaces">The places where characters start on each map in a match between teams.</param>
+/// <param name="setBonuses">What a character has for wearing a set of clothes.</param>
 /// <param name="missionTurns">How many turns the levels of a mission allow, where the server has the mission's file.</param>
 /// <param name="rewards">What a match pays each character.</param>
 /// <param name="payouts">Keeps what each match paid, away from this lock.</param>
@@ -67,6 +69,7 @@ public sealed partial class RoomDirectory(
     Random random,
     ItemDrops itemDrops,
     StartPlaces startPlaces,
+    SetBonuses setBonuses,
     MissionTurnLimits missionTurns,
     IOptions<RewardOptions> rewards,
     MatchPayouts payouts,
@@ -116,7 +119,7 @@ public sealed partial class RoomDirectory(
                 return RoomCreation.NoNumberLeft;
             }
 
-            var room = new Room(number, requested, host);
+            var room = new Room(number, requested, host, setBonuses);
 
             // An empty room always has the first team's slots for a connection's one or two characters.
             if (Seating.Choose(room.Uses(), host.Characters.Count, out var slots) is { } refusal)

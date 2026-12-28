@@ -19,6 +19,23 @@ public sealed record OptionList(IReadOnlyList<ItemOption> Options)
     /// <summary>The abilities, in the order the client lists them.</summary>
     public IReadOnlyList<ItemOption> Options { get; } = Options ?? throw new ArgumentNullException(nameof(Options));
 
+    /// <summary>
+    /// The value of the ability of <paramref name="type"/>, or null when there is none. Of
+    /// several, only the first counts, as in the client: they never add up.
+    /// </summary>
+    public float? ValueOf(byte type)
+    {
+        foreach (var option in Options)
+        {
+            if (option.Type == type)
+            {
+                return option.Value;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Whether <paramref name="other"/> holds the same abilities in the same order.</summary>
     public bool Equals(OptionList? other) => other is not null && Options.SequenceEqual(other.Options);
 

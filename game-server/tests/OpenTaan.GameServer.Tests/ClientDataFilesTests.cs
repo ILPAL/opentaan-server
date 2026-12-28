@@ -214,11 +214,17 @@ public sealed class ClientDataFilesTests : IDisposable
             Assert.Equal(OptionTableJson.Write(sets), OptionTableJson.Write(read));
         }
 
-        var bonuses = new SetBonuses(sets);
+        // One item of each kind of a category gives all of its set, health and gauge among it.
+        var definitions = items.ToDefinitions();
+        var bonuses = new SetBonuses(sets, new ItemTable(definitions));
         Assert.All([ItemCategory.Normal, ItemCategory.Premium], category =>
         {
-            Assert.NotEmpty(bonuses.Find(category)!.Options);
-            Assert.Contains(items.ToDefinitions(), item => item.Category == category);
+            var pieces = definitions.Where(item => item.Category == category).DistinctBy(item => item.Type);
+            var given = bonuses.AbilitiesOf(new WornEquipment([.. pieces.Select(item => new WornItem(item.ItemId, Options: null, ExpiresAt: null))]));
+
+            Assert.Equal(sets.Single(set => set.Category == category).Bonuses, given.Options.Select(option => new OptionSetBonus(option.Type, option.Value)));
+            Assert.True(given.ValueOf(AbilityTypes.Health) > 0);
+            Assert.True(given.ValueOf(AbilityTypes.SpecialGauge) > 0);
         });
     }
 
