@@ -4,11 +4,13 @@ This folder can hold a local item drop table for a server that sets
 `Matches:ItemDropsFile`, the client's shop table for a server that sets
 `Shop:CatalogFile`, the client's item table for a server that sets
 `Items:DefinitionsFile`, the client's bingo card table for a server that sets
-`Bingo:CardsFile`, and the places where characters start on the client's maps for a server
-that sets `Matches:StartPlacesFile`. The default item pool comes from
+`Bingo:CardsFile`, the places where characters start on the client's maps for a server
+that sets `Matches:StartPlacesFile`, and the client's own files of its missions for a
+server that sets `Rooms:MissionFiles`. The default item pool comes from
 `Matches:ItemBoxItemIds` in `appsettings.json`; with no shop file, the shop sells nothing;
 with no items file, no item can be used; with no bingo card file, the shop sells no bingo
-cards; with no file of start places, every match starts its characters in one place. See
+cards; with no file of start places, every match starts its characters in one place; with
+no file of a mission, the clients say how many turns its levels allow. See
 [ADR 0010](../docs/adr/0010-no-game-client-files.md) for the repository's handling of
 game-client files.
 
@@ -42,7 +44,8 @@ this folder. They are the client's files, so they stay on your machine: this fol
 
    It prints a line for each file, such as `…/client-data/data01.0m: the client's own
    file of the client's shop table`, and then stops: it needs no database and no
-   settings. It says any other file holds no table the server reads.
+   settings. It also knows the start places and the missions' files below, and says any
+   other file holds no table the server reads.
 3. Name each file in its setting. The server reads no file a setting does not name:
    without these settings it leaves the folder alone, the shop sells nothing, no item
    can be used, there are no bingo cards, and item boxes give the items of `Matches:ItemBoxItemIds`. Leave
@@ -518,3 +521,72 @@ there or cannot be read, lists no map or one of them twice, or leaves a team wit
 place on a map stops the server at start with a line that says so.
 
 This example uses an invented map.
+
+## The missions' files
+
+Set `Rooms:MissionFiles` to the client's own file of each mission, by the mission's number,
+for the server to know how many turns the mission's levels allow. A mission is lost when a
+level runs out of them. Without its file the server takes the number each client says as it
+asks for a level. The client's own number is the same, but a changed client could say any.
+
+Each mission is an archive in the client's `Data/mission` folder, and the file is the
+`mission.xml` inside it. Extract it from your own client, keep it as it is, and name it so
+that you can tell one from the other. The file does not say which mission it is: that is in
+the `list.xml` of `mission.jmd`, in the same folder. For the client this server is built
+against, mission `0` is in `mission_scarecrow1.jmd` and mission `1` in
+`mission_scarecrow2.jmd`:
+
+```json
+{
+  "Rooms": {
+    "MissionFiles": {
+      "0": "client-data/mission_scarecrow1.xml",
+      "1": "client-data/mission_scarecrow2.xml"
+    }
+  }
+}
+```
+
+In `docker-compose.override.yml` the first is
+`Rooms__MissionFiles__0: client-data/mission_scarecrow1.xml`. `identify` says how many
+levels each file's mission has. The server does not start with a file whose mission has
+another number of levels than `Rooms:Missions` gives it, so two files given to each other's
+mission are found out. It does not start either with a file that is missing or cannot be
+read, or one named for anything but the number of a mission in `Rooms:Missions`.
+
+This is what the server reads of the file, and it skips the rest:
+
+```xml
+<mission>
+  <level>
+    <index>1</index>
+    <baseturn>20</baseturn>
+    <playerturn>3</playerturn>
+  </level>
+  <difficulty>
+    <grade>easy</grade>
+    <baseturn>1.0</baseturn>
+    <playerturn>1.0</playerturn>
+  </difficulty>
+  <difficulty>
+    <grade>normal</grade>
+    <baseturn>0.9</baseturn>
+    <playerturn>0.9</playerturn>
+  </difficulty>
+  <difficulty>
+    <grade>hard</grade>
+    <baseturn>0.7</baseturn>
+    <playerturn>0.7</playerturn>
+  </difficulty>
+</mission>
+```
+
+A level allows its `baseturn`, and its `playerturn` for each character that started the
+match, up to four. The difficulty scales both, and each is rounded down by itself before
+they are added. So this level allows two characters 26 turns at the easiest difficulty, and
+18 and twice 2, which is 22, at the next.
+
+Leave the numbers as they are. Every client shows the limit from its own copy of the
+mission, so with others the match would end at a turn no player expects.
+
+This example uses invented numbers.

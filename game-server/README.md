@@ -303,8 +303,8 @@ makes an item expire early; until the client connects again, only the times it s
 are off.
 
 [`client-data/README.md`](../client-data/README.md) explains how to give the server the
-four tables it reads from the client's files, and the commands that identify and
-convert them.
+four tables it reads from the client's files, the files of the client's missions, and the
+commands that identify and convert them.
 
 ## Channels and the lobby
 
@@ -558,14 +558,26 @@ A mission's enemies never attack, but take a turn of their own after every shot.
   two after a shot, as below. In a mission, the start of every turn also carries
   the level's turn count, which the client shows against the level's turn limit: it
   goes up by one with every shot a player fires, a pass adds nothing, and every level
-  starts again from none. Losing a level that runs out of turns comes later: the
-  client ends nothing itself when it does.
+  starts again from none.
+- **Running out of turns:** a mission is lost once every client has played back the shot
+  that used a level's last turn, unless that shot cleared the level or the mission: each
+  client asks for the next level just before it reports the shot played back, so the
+  request is always in time. A last shot that no client reports within
+  `Matches:LongestShot` loses the mission too. The enemies take no turn after it, and the
+  pay is that of any lost mission. The client only shows the limit and ends nothing itself. How many
+  turns a level allows is what the client's own file of the mission says, where
+  `Rooms:MissionFiles` names it: turns of the level's own, and turns for each character
+  that started the match, up to four, both scaled by the difficulty and rounded down each
+  by itself. For a mission with no file it is the number in the request that began the
+  level, which every client works out the same way; a request that gives none, or 0, sets
+  no limit. With the file, a client that says another number is logged, and the file's
+  counts. See [The missions' files](../client-data/README.md#the-missions-files).
 - **Enemies' turns:** a mission's enemies never attack. After every shot in a level
   whose enemies take turns, as the request that began the level says and every
   level the client ships does, the shooter's turn ends once every client has played
   the shot back, then the enemies take their turn: not after a pass or a turn the
-  server passes, and not after a shot that begins the next level or clears the
-  mission. Each client moves its own copy of the enemies: most walk a little only if
+  server passes, and not after a shot that begins the next level or clears or loses
+  the mission. Each client moves its own copy of the enemies: most walk a little only if
   a shot hit them since their last turn, some walk every turn, each by an amount
   drawn from the match's seed. It also places the level's next wave of enemies, if
   it has one for that turn, and applies the damage over time the enemies carry.
@@ -962,6 +974,7 @@ dotnet run --project src/OpenTaan.GameServer -- --GameServer:Port=2181 --PlayTim
 | `Rooms:RandomMapExtras` | `300, 500` | Maps every random pick may also be played on: maps the client can load but never offers a host. |
 | `Rooms:RandomWeapons` | `0` to `11`, `100`, `300` | The weapons a random pick of weapon is played as, by the ids of the client's own weapon table: one of them, drawn evenly for each character at every start, so one listed twice is drawn twice as often. The shipped ones are the twelve a player may pick and two the client never lists: `100`, the nuclear, whose special shot fires nothing, and `300`, the dragon. The server refuses to start with none, or with `200`, the random pick itself, among them; it does not check that the client has the others, and a character given a weapon it does not have starts with none. |
 | `Rooms:Missions` | mission `0`, of `4` levels, and `1`, of `5` | The missions a mission room may play, by number, each with its number of levels: those the client's own mission list offers. Must hold mission `0`, which every new mission room plays until its host picks another, and give each mission 1 to 254 levels. |
+| `Rooms:MissionFiles` | none | Optional path to the client's own file of each mission, by the mission's number, such as `Rooms:MissionFiles:0`. The server takes from it how many turns the mission's levels allow. A mission with none goes by what the clients say. The server refuses to start with a file that is missing or is no mission, one of another number of levels than `Rooms:Missions` gives the mission, or one named for anything but the number of a mission listed there. See [`client-data/README.md`](../client-data/README.md#the-missions-files). |
 | `Matches:LevelReadyWait` | `00:00:10` | How long a mission level's first turn waits for every client to report the level's opening over. |
 | `Matches:LoadWait` | `00:00:05` | How long the first turn of a match between teams waits, once the first client has reported the match loaded, for every other client to report it too. |
 | `Matches:LongestLoad` | `00:00:30` | How long the first turn of a match between teams may wait in all, from the start, in case no client reports the match loaded. Must be longer than the client's tour of a full room's characters, 16 seconds, or the server refuses to start: every full match would start before any client had loaded it. |

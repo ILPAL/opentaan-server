@@ -23,7 +23,7 @@ built, and what comes next. Last updated 2026-11-27.
 | Database schema | Owned by `database/migrations`, applied by Flyway; services only validate it | Done |
 | Operator login | Keycloak (OpenID Connect); roles in Keycloak, permissions in code | Done |
 | Admin UI | Operator portal served by the admin server | Not started; Swagger UI shows the API meanwhile |
-| Game client files | Supplied locally and mounted at runtime | Done: `client-data/` holds a host's copies of the client's item drop table, shop table, item table and bingo card table, mounted read-only into the container. The server reads each as the client's own file, its XML or its JSON, and two commands identify the tables a folder holds and convert one form to another. The default server draws its item boxes from the item IDs in `appsettings.json`. |
+| Game client files | Supplied locally and mounted at runtime | Done: `client-data/` holds a host's copies of the client's item drop table, shop table, item table and bingo card table, and of its missions' files, mounted read-only into the container. The server reads each table as the client's own file, its XML or its JSON, and two commands identify the tables a folder holds and convert one form to another. The default server draws its item boxes from the item IDs in `appsettings.json`. |
 | Finance controls | Four-eyes approval, idempotency keys, append-only audit trail; double-entry ledger optional | Partly: four-eyes, idempotency and the audit trail done; ledger not planned yet |
 | Quality in CI | Testcontainers, architecture rules as tests, security scanning, metrics dashboards | Partly: Testcontainers, architecture rules, image scanning and Dependabot done; CodeQL and dashboards not started |
 
@@ -61,7 +61,7 @@ What a reviewer should be able to see and run, end to end.
 | Decisions and security | Ten decision records in `docs/adr`; a threat model with each threat's control, test and status; a case study of how correctness is checked; a test that two concurrent decisions leave exactly one |
 | Security scanning | `security` workflow: both images built, scanned with Trivy on every change and weekly, failing on fixable HIGH or CRITICAL findings, with a CycloneDX SBOM kept per image; Dockerfile checks; Dependabot for Maven, NuGet, base images, compose images and actions; every action pinned to a commit hash |
 
-Tests today: game server 2077, of which 21 need the reference sessions and 12 a copy of the client's files, and skip without them, and 170 need PostgreSQL, which CI always gives them; admin server 61 unit tests and 25 integration tests.
+Tests today: game server 2133, of which 21 need the reference sessions and 12 a copy of the client's files, and skip without them, and 170 need PostgreSQL, which CI always gives them; admin server 61 unit tests and 25 integration tests.
 
 ## Next
 
@@ -79,12 +79,12 @@ In order. Each item is one pull request unless noted.
    on a map drawn at each start for a random pick, each character at one of the
    map's own places, with a captain chosen for each
    team in the modes with captains, a mission's enemies taking a turn of their own
-   after every shot, and its items and ghosts, a mission's as the clients decide them
+   after every shot, a mission lost once a level runs out of turns, and its items and
+   ghosts, a mission's as the clients decide them
    and, between teams, the item boxes on the field and the items of ghosts' catches
    and bonuses decided on the server, the result cards, and the scoreboard's
    kills, damage, support and hit rate with stats-based team pay and medals,
-   are implemented. The next pull requests cover a mission lost once a level runs
-   out of turns and the rest of the item rules between teams,
+   are implemented. The next pull requests cover the rest of the item rules between teams,
    decided on the server (the items each character holds and uses, the team
    gauge of the modes without items, and the damage poison does, which needs
    each character's health).
