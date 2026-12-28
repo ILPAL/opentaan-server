@@ -173,16 +173,18 @@ public sealed partial class RoomDirectory
     /// <para>
     /// A level that begins waits for its first turn until every client in the match reports
     /// it ready, or for <see cref="MatchOptions.LevelReadyWait"/> at most. Whether its enemies
-    /// take turns is the request's say; see <see cref="FinishEnemyTurn"/>.
+    /// take turns is the request's say, see <see cref="FinishEnemyTurn"/>, and so is how many
+    /// turns it allows, see <see cref="Match.OutOfTurns"/>, unless the server has the mission's
+    /// file: then the file's number counts, and a request with another is logged.
     /// </para>
     /// </remarks>
     /// <param name="session">The connection asking.</param>
-    /// <param name="level">The level asked for, or <see cref="PqGameSessionStartMissionLevel.NoNextLevel"/> for the clear.</param>
-    /// <param name="wantsEnemyTurns">Whether the level's enemies take a turn after every shot, as the request says.</param>
+    /// <param name="request">The request for a level, or for the clear with <see cref="PqGameSessionStartMissionLevel.NoNextLevel"/>.</param>
     /// <returns>Null once done; otherwise why the request changed nothing, for the log.</returns>
-    public string? AskForLevel(ClientSession session, byte level, bool wantsEnemyTurns)
+    public string? AskForLevel(ClientSession session, PqGameSessionStartMissionLevel request)
     {
         ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(request);
 
         lock (_lock)
         {
@@ -197,13 +199,20 @@ public sealed partial class RoomDirectory
                 return NotInMission;
             }
 
+            var level = request.Level;
             var advances = level == levels.Current + 1 || level == PqGameSessionStartMissionLevel.NoNextLevel;
             if (advances && match.Phase is MatchPhase.Opening or MatchPhase.Turn or MatchPhase.EnemyTurn)
             {
                 return $"level {level} was asked for while no shot is played";
             }
 
-            switch (levels.Ask(level, wantsEnemyTurns, out var reason))
+            var answer = levels.Ask(request, out var reason);
+            if (answer == LevelAnswer.Announce && levels.TurnLimit is { } limit && limit != request.TurnLimit)
+            {
+                LogTurnLimitDiffers(logger, room.Number, session.Id, level, request.TurnLimit, limit);
+            }
+
+            switch (answer)
             {
                 case LevelAnswer.Announce when match.Phase == MatchPhase.Shot:
                     match.HoldLevel();
@@ -466,7 +475,9 @@ public sealed partial class RoomDirectory
             return $"mission {room.MapId} is not one the client lists";
         }
 
-        BeginMatchLocked(room, Match.OfMission(room.MapId, levels, NextSeed(), room.PlayersBySlot(), room.Characters(), rewards.Value, time.GetUtcNow()));
+        var players = room.PlayersBySlot();
+        var limits = missionTurns.Of(room.MapId, room.Difficulty, players.Count);
+        BeginMatchLocked(room, Match.OfMission(room.MapId, new MissionLevels(levels, limits), NextSeed(), players, room.Characters(), rewards.Value, time.GetUtcNow()));
         LogMissionStarted(logger, room.Number, room.MapId, levels);
         return null;
     }
@@ -610,6 +621,7 @@ public sealed partial class RoomDirectory
             room.Number,
             !match.IsMission ? $"team {winningTeam} won"
             : winningTeam == MatchRules.PlayersTeam ? "the mission was cleared"
+            : match.OutOfTurns ? $"the mission was lost: level {match.Levels!.Current} ran out of turns, {match.Levels.TurnLimit} in all"
             : "the mission was lost");
     }
 
@@ -799,6 +811,10 @@ public sealed partial class RoomDirectory
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Room {RoomNumber}: level {Level}'s first turn went to slot {Slot}")]
     private static partial void LogLevelTurnStarted(ILogger logger, ushort roomNumber, byte level, byte slot);
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "Room {RoomNumber}: connection {Connection} says level {Level} allows {Asked} turns, and the mission's file {Allowed}; the file's number counts")]
+    private static partial void LogTurnLimitDiffers(ILogger logger, ushort roomNumber, long connection, byte level, uint asked, uint allowed);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Room {RoomNumber}: the match's first turn went to slot {Slot}")]
     private static partial void LogMatchTurnStarted(ILogger logger, ushort roomNumber, byte slot);

@@ -105,7 +105,7 @@ internal sealed class Match : IDisposable
 
     /// <summary>A match of mission <paramref name="missionId"/>, started by the characters in <paramref name="players"/>.</summary>
     /// <param name="missionId">The mission played.</param>
-    /// <param name="levels">How many levels the mission has.</param>
+    /// <param name="levels">The mission's levels, none of them begun.</param>
     /// <param name="seed">The value every client lays the mission out from.</param>
     /// <param name="players">The connection playing the character in each slot, by slot.</param>
     /// <param name="characters">The character in each slot as it starts the match, null for a slot with none, by slot.</param>
@@ -113,13 +113,13 @@ internal sealed class Match : IDisposable
     /// <param name="started">When the match started.</param>
     public static Match OfMission(
         ushort missionId,
-        byte levels,
+        MissionLevels levels,
         uint seed,
         IReadOnlyDictionary<byte, ClientSession> players,
         IReadOnlyList<Character?> characters,
         RewardOptions rewards,
         DateTimeOffset started) =>
-        new(missionId, new MissionLevels(levels), seed, players, characters, PcGameSessionStartGame.NoCaptains, new Dictionary<byte, StartPoint>(), rewards, started);
+        new(missionId, levels, seed, players, characters, PcGameSessionStartGame.NoCaptains, new Dictionary<byte, StartPoint>(), rewards, started);
 
     /// <summary>A match between teams on map <paramref name="mapId"/>, started by the characters in <paramref name="players"/>.</summary>
     /// <param name="mapId">The map played on.</param>
@@ -216,6 +216,13 @@ internal sealed class Match : IDisposable
     /// from 0, and a match between teams stays at 0.
     /// </summary>
     public ushort TurnCount { get; private set; }
+
+    /// <summary>
+    /// Whether the mission level running has had every turn it allows and its last shot has not
+    /// begun the next level. That loses the mission once every client has played the shot back,
+    /// unless it cleared the mission; see <see cref="Winner"/>. Never in a match between teams.
+    /// </summary>
+    public bool OutOfTurns => HeldLevel is null && Levels?.TurnLimit is { } limit && TurnCount >= limit;
 
     /// <summary>Whether any client has reported the shot being played finished.</summary>
     public bool AnyFinished => _finished.Count > 0;
@@ -478,7 +485,8 @@ internal sealed class Match : IDisposable
 
     /// <summary>
     /// The team that has won the match, or null while it goes on: in a mission, the players'
-    /// team once the mission is cleared, even by a shot that also killed its last player;
+    /// team once the mission is cleared, even by a shot that also killed its last player, and
+    /// the mission's own once a level is <see cref="OutOfTurns"/>;
     /// otherwise the other team once one team has nobody left in play. A team that never had
     /// a character in the match, as a mission's own side, is never out. When one shot takes
     /// the last of both teams out, the team whose character fired it wins.
@@ -488,6 +496,11 @@ internal sealed class Match : IDisposable
         if (HeldClear)
         {
             return MatchRules.PlayersTeam;
+        }
+
+        if (OutOfTurns)
+        {
+            return MatchRules.MissionsTeam;
         }
 
         var firstOut = IsTeamOut(1);

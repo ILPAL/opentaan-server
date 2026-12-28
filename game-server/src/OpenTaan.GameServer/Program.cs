@@ -158,6 +158,33 @@ builder.Services.AddSingleton(provider =>
     return startPlaces;
 });
 
+var missionTurns = MissionTurnLimits.LoadConfigured(
+    builder.Configuration.GetSection(RoomOptions.Section),
+    builder.Environment.ContentRootPath,
+    out var missionTurnsProblem);
+if (missionTurns is null)
+{
+    Console.Error.WriteLine(missionTurnsProblem);
+    return 1;
+}
+
+builder.Services.AddSingleton(provider =>
+{
+    var log = provider.GetRequiredService<ILogger<MissionTurnLimits>>();
+    if (missionTurns.Sources.Count == 0)
+    {
+        log.LogInformation("The clients say how many turns a mission's levels allow: {Setting} names no file of a mission",
+            $"{RoomOptions.Section}:{nameof(RoomOptions.MissionFiles)}");
+    }
+
+    foreach (var (mission, source) in missionTurns.Sources)
+    {
+        log.LogInformation("How many turns the levels of mission {Mission} allow comes from {Source}", mission, source);
+    }
+
+    return missionTurns;
+});
+
 var itemTable = ItemTable.LoadConfigured(
     builder.Configuration.GetSection(ItemOptions.Section),
     builder.Environment.ContentRootPath,

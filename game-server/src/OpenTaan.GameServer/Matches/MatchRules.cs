@@ -21,7 +21,7 @@ public static class MatchRules
     /// <summary>The team a mission's players are on: the room's first team.</summary>
     public const byte PlayersTeam = 1;
 
-    /// <summary>The team a mission's own side is on, which wins when every player is out.</summary>
+    /// <summary>The team a mission's own side is on, which wins when every player is out or a level runs out of turns.</summary>
     public const byte MissionsTeam = 2;
 
     /// <summary>

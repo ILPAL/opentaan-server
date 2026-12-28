@@ -53,6 +53,7 @@ public enum RoomCreation
 /// <param name="random">Where a match's seed, what a random pick is played as, where characters start, a result card picked for a player, and the server's item boxes and items come from.</param>
 /// <param name="itemDrops">The items a box or a bonus gives in a match between teams.</param>
 /// <param name="startPlaces">The places where characters start on each map in a match between teams.</param>
+/// <param name="missionTurns">How many turns the levels of a mission allow, where the server has the mission's file.</param>
 /// <param name="rewards">What a match pays each character.</param>
 /// <param name="payouts">Keeps what each match paid, away from this lock.</param>
 /// <param name="friends">Keeps the location shown to online friends.</param>
@@ -66,6 +67,7 @@ public sealed partial class RoomDirectory(
     Random random,
     ItemDrops itemDrops,
     StartPlaces startPlaces,
+    MissionTurnLimits missionTurns,
     IOptions<RewardOptions> rewards,
     MatchPayouts payouts,
     FriendSystem friends,

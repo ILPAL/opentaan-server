@@ -280,8 +280,9 @@ public sealed partial class RoomDirectory
     }
 
     // Every client has played the shot back, or the wait for them is over, and what the shot
-    // led to happens now, in this order: a match the shot won ends, see Match.Winner, so a
-    // cleared mission is won even by a shot that also killed the last player; a level that
+    // led to happens now, in this order: a match the shot won or lost ends, see Match.Winner,
+    // so a cleared mission is won even by a shot that also killed the last player or was the
+    // level's last, and a level's last shot that cleared nothing loses it; a level that
     // began is announced, with no end or start of a turn, since the client changes level by
     // itself and either would break it, and its first turn goes to the next character once
     // every client has played the level's opening; in a mission level whose enemies take

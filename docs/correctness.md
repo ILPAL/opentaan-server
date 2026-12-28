@@ -449,6 +449,18 @@ with real tokens:
   and every one carried 0. It now carries how many shots the level's players have
   fired, which every level starts again from none. A planted version that counts every
   turn, passes included, and one that never starts again, both fail the tests.
+- **A limit that was the next level's.** A shot that clears a level begins the next one
+  on the server while it is still played, so by the time the server asks whether the
+  level ran out of turns, the limit it holds is the next level's and the count is the
+  old one's. A level cleared with its last turn is then lost whenever the next allows no
+  more turns than that. The code guarded against it from the start, but a planted version
+  without the guard passed every test: the test's next level allowed more turns. It now
+  allows as many, and the planted version fails.
+- **A setting that was quietly left out.** Trying the server with the client's own files
+  of its missions, one was named for the mission's name where its number belongs. The
+  settings leave out a key that is no number, so the server started, said nothing, and
+  took the clients' word for the turns. It now refuses to start and says which key is
+  no mission's number.
 - **A ghost moved after its player left.** The start of every turn moves each ghost
   on its way until its client reports it there. A player who leaves takes its ghost
   off every field, but the ghost's target stayed behind, so every turn after would
