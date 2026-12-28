@@ -96,7 +96,27 @@ public sealed class TeamMatchFlowTests
         await host.SendAsync(new PcGamePlayDeathByDrop(0, 0x0506, 0x0708));
 
         await guest.ReceiveAsync<PcGamePlayDeathByDrop>(PcGamePlayDeathByDrop.TryRead);
-        await EveryoneToldAsync(new PcGamePlayMakeGhost(0, 120, 640, 1), PcGamePlayMakeGhost.TryRead, host, guest);
+        await EveryoneToldAsync(new PcGamePlayMakeGhost(0, 120, 640, 0), PcGamePlayMakeGhost.TryRead, host, guest);
+    }
+
+    [Fact]
+    public async Task AGhostOfACharacterThatHasNotMovedFacesTheWayItStarted()
+    {
+        var places = new StartPlaces([new MapStartPlaces(1, [new StartPlace(120, 640, Team: 1), new StartPlace(880, 655, Team: 2)])]);
+        var services = Services(time: new ManualTime(), startPlaces: places);
+        await using var host = await ArriveAsync(services, ChannelId, "Kimi");
+        await using var guest = await ArriveAsync(services, ChannelId, "Rồng");
+        await TeamRoomAsync(host, guest);
+        await StartedAsync(host, host, guest);
+        await host.SendAsync(Loading());
+        await guest.SendAsync(Loading());
+        await TeamTurnToldAsync(0, host, guest);
+        await ShotAsync(host, 0, guest);
+
+        // The guest's character started at the right of the map, so it faces left.
+        await guest.SendAsync(new PqGamePlayMakeGhost(2));
+
+        await EveryoneToldAsync(new PcGamePlayMakeGhost(2, 880, 655, Direction: 0x01), PcGamePlayMakeGhost.TryRead, host, guest);
     }
 
     [Fact]
@@ -432,7 +452,7 @@ public sealed class TeamMatchFlowTests
         // the host's own client last put it.
         await host.SendAsync(new PcGamePlayDeathByDrop(0, 0x0506, 0x0708));
         await guest.ReceiveAsync<PcGamePlayDeathByDrop>(PcGamePlayDeathByDrop.TryRead);
-        await EveryoneToldAsync(new PcGamePlayMakeGhost(0, MatchRules.StartX, MatchRules.StartY, 1), PcGamePlayMakeGhost.TryRead, host, guest);
+        await EveryoneToldAsync(new PcGamePlayMakeGhost(0, MatchRules.StartX, MatchRules.StartY, 0), PcGamePlayMakeGhost.TryRead, host, guest);
     }
 
     [Fact]
@@ -519,7 +539,7 @@ public sealed class TeamMatchFlowTests
 
         await guest.SendAsync(new PqGamePlayMakeGhost(2));
 
-        await EveryoneToldAsync(new PcGamePlayMakeGhost(2, MatchRules.StartX, MatchRules.StartY, 2), PcGamePlayMakeGhost.TryRead, host, guest);
+        await EveryoneToldAsync(new PcGamePlayMakeGhost(2, MatchRules.StartX, MatchRules.StartY, 0), PcGamePlayMakeGhost.TryRead, host, guest);
         await QuietAsync(host, guest);
 
         await FinishedAsync(0, host, guest);
@@ -549,7 +569,7 @@ public sealed class TeamMatchFlowTests
         await host.SendAsync(new PqGamePlayMakeGhost(0));
         await EveryoneToldAsync(new PcGamePlayMakeGhost(0, hostAt.X, hostAt.Y, 1), PcGamePlayMakeGhost.TryRead, host, guest);
         await guest.SendAsync(new PqGamePlayMakeGhost(2));
-        await EveryoneToldAsync(new PcGamePlayMakeGhost(2, MatchRules.StartX, MatchRules.StartY, 2), PcGamePlayMakeGhost.TryRead, host, guest);
+        await EveryoneToldAsync(new PcGamePlayMakeGhost(2, MatchRules.StartX, MatchRules.StartY, guestShoots ? (byte)1 : (byte)0), PcGamePlayMakeGhost.TryRead, host, guest);
 
         await FinishedAsync(slot, host, guest);
 
@@ -569,7 +589,7 @@ public sealed class TeamMatchFlowTests
         await host.SendAsync(fall);
 
         Assert.Equal(fall, await guest.ReceiveAsync<PcGamePlayDeathByDrop>(PcGamePlayDeathByDrop.TryRead));
-        await EveryoneToldAsync(new PcGamePlayMakeGhost(0, MatchRules.StartX, MatchRules.StartY, 1), PcGamePlayMakeGhost.TryRead, host, guest);
+        await EveryoneToldAsync(new PcGamePlayMakeGhost(0, MatchRules.StartX, MatchRules.StartY, 0), PcGamePlayMakeGhost.TryRead, host, guest);
         await EndToldAsync(2, [new SeatOf(host, 0), new SeatOf(guest, 2)], host, guest);
         await QuietAsync(host, guest);
     }

@@ -30,7 +30,7 @@ public sealed class RoomActionFlowTests
             ["a captain mode in a mission room"] = (GameType.Mission, new(0, GameMode.CaptainItems, ChanceMode.Bonus, 0)),
             ["a difficulty past the hardest"] = (GameType.Mission, new(0, GameMode.Items, ChanceMode.Bonus, 3)),
             ["a mission the client does not list"] = (GameType.Mission, new(0x0BB8, GameMode.Items, ChanceMode.Bonus, 0)),
-            ["a map in a mission room"] = (GameType.Mission, new(1, GameMode.Items, ChanceMode.Bonus, 0)),
+            ["a map in a mission room"] = (GameType.Mission, new(2, GameMode.Items, ChanceMode.Bonus, 0)),
         };
 
     public static TheoryData<string> RefusedOptionRequests => [.. RefusedOptions.Keys];

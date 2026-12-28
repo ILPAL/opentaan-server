@@ -67,6 +67,7 @@ public sealed partial class RoomDirectory
 
             // The wait runs from before anyone else has the shot.
             match.BeginShot(shot, time.GetUtcNow());
+            match.Turned(shot.FiringSlot, shot.Direction);
             ArmShotWaitLocked(room, match, matchOptions.Value.LongestShot);
             SendToRoomLocked(room, shot, except: session);
             return null;
@@ -154,6 +155,7 @@ public sealed partial class RoomDirectory
             }
 
             match.Moved(pass.SlotIndex, pass.X, pass.Y);
+            match.Turned(pass.SlotIndex, pass.Direction);
             SendToRoomLocked(room, pass, except: session);
             NextTurnLocked(room, match, match.NextInPlay(pass.SlotIndex)!.Value, shot: false);
             return null;
@@ -165,7 +167,7 @@ public sealed partial class RoomDirectory
     public string? Walk(ClientSession session, PcGamePlayMove move)
     {
         ArgumentNullException.ThrowIfNull(move);
-        return Relocate(session, move.SlotIndex, move.X, move.Y, move);
+        return Relocate(session, move.SlotIndex, move.X, move.Y, move.Direction, move);
     }
 
     /// <summary>Passes where the turn's character stands to every other client in the match; see <see cref="Relocate"/>.</summary>
@@ -173,7 +175,7 @@ public sealed partial class RoomDirectory
     public string? Place(ClientSession session, PcGamePlaySetPos place)
     {
         ArgumentNullException.ThrowIfNull(place);
-        return Relocate(session, place.SlotIndex, place.X, place.Y, place);
+        return Relocate(session, place.SlotIndex, place.X, place.Y, place.Direction, place);
     }
 
     /// <summary>
@@ -206,9 +208,10 @@ public sealed partial class RoomDirectory
 
     private static DateTimeOffset Min(DateTimeOffset first, DateTimeOffset second) => first < second ? first : second;
 
-    // Passes where the turn's character has got to, by a step of a walk or by a place, to every
-    // other client: only during its turn, its shot included, and only from its own client.
-    private string? Relocate(ClientSession session, byte slot, int x, int y, IPacket packet)
+    // Passes where the turn's character has got to and which way it faces, by a step of a walk
+    // or by a place, to every other client: only during its turn, its shot included, and only
+    // from its own client.
+    private string? Relocate(ClientSession session, byte slot, int x, int y, byte direction, IPacket packet)
     {
         ArgumentNullException.ThrowIfNull(session);
 
@@ -232,6 +235,7 @@ public sealed partial class RoomDirectory
             }
 
             match.Moved(slot, x, y);
+            match.Turned(slot, direction);
             SendToRoomLocked(room, packet, except: session);
             return null;
         }
@@ -268,7 +272,7 @@ public sealed partial class RoomDirectory
                 SendToRoomLocked(room, fall, except: session);
             }
 
-            SendToRoomLocked(room, MatchRules.GhostOf(slot, match.PositionOf(slot)));
+            SendToRoomLocked(room, MatchRules.GhostOf(slot, match.PositionOf(slot), match.DirectionOf(slot)));
             LogDied(logger, room.Number, slot);
             ContinueAfterOutLocked(room, match);
             return null;

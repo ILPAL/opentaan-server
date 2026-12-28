@@ -171,8 +171,11 @@ public static class MatchRules
     /// <summary>The end of the turn of the character in slot <paramref name="slot"/>.</summary>
     public static PcGamePlayTurnEnd TurnEndOf(byte slot) => new(slot, TurnSeed, TeamGauge: null);
 
-    /// <summary>The character in slot <paramref name="slot"/> as a ghost of its team, where it was last reported standing, <paramref name="at"/>.</summary>
-    public static PcGamePlayMakeGhost GhostOf(byte slot, (int X, int Y) at) => new(slot, at.X, at.Y, Seating.TeamOf(slot));
+    /// <summary>
+    /// The character in slot <paramref name="slot"/> as a ghost, where it was last reported
+    /// standing, <paramref name="at"/>, and facing the way it last did, <paramref name="direction"/>.
+    /// </summary>
+    public static PcGamePlayMakeGhost GhostOf(byte slot, (int X, int Y) at, byte direction) => new(slot, at.X, at.Y, direction);
 
     /// <summary>
     /// The row of a character paid <paramref name="earned"/>, in slot <paramref name="slot"/>,

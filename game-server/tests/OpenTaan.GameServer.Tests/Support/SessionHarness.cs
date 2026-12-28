@@ -76,7 +76,7 @@ internal static class SessionHarness
         {
             [ChannelSettings.NormalMode] = [.. Enumerable.Range(1, 21).Select(map => (ushort)map), 200, 201, 202, 203],
         },
-        Missions = new Dictionary<ushort, byte> { [0] = 4 },
+        Missions = new Dictionary<ushort, byte> { [0] = 4, [1] = 5 },
         RandomMaps = new Dictionary<ushort, IReadOnlyList<ushort>>
         {
             [200] = [.. Enumerable.Range(1, 21).Select(map => (ushort)map)],
@@ -130,7 +130,7 @@ internal static class SessionHarness
         FriendshipBonusGold = 30,
         SoulMateWinPoints = 100,
         SoulMateLossPoints = 50,
-        MissionExperience = new Dictionary<ushort, IReadOnlyList<uint>> { [0] = [40, 50, 60] },
+        MissionExperience = new Dictionary<ushort, IReadOnlyList<uint>> { [0] = [40, 50, 60], [1] = [80, 100, 120] },
         MissionLostShare = 0.25,
         MissionGoldPerExperience = 1.5,
         CardGoldWeight = 60,

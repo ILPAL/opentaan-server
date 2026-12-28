@@ -66,6 +66,7 @@ internal sealed class Match : IDisposable
     private readonly HashSet<ClientSession> _answered = [];
     private readonly IReadOnlyDictionary<byte, StartPoint> _starts;
     private readonly Dictionary<byte, (int X, int Y)> _positions = [];
+    private readonly Dictionary<byte, byte> _directions = [];
     private readonly Dictionary<byte, (int X, int Y)> _ghostTargets = [];
     private readonly HashSet<byte> _bonusOwed = [];
     private readonly TurnOrder _turns = new();
@@ -434,6 +435,16 @@ internal sealed class Match : IDisposable
     /// <summary>Where the character in <paramref name="slot"/> was last reported standing, or where it started before any report.</summary>
     public (int X, int Y) PositionOf(byte slot) =>
         _positions.TryGetValue(slot, out var position) ? position : (StartOf(slot).X, StartOf(slot).Y);
+
+    /// <summary>Records which way the character in <paramref name="slot"/> faces now.</summary>
+    public void Turned(byte slot, byte direction) => _directions[slot] = direction;
+
+    /// <summary>
+    /// Which way the character in <paramref name="slot"/> was last reported facing, or faced
+    /// at the start before any report: 0 is right, anything else left.
+    /// </summary>
+    public byte DirectionOf(byte slot) =>
+        _directions.TryGetValue(slot, out var direction) ? direction : (byte)(StartOf(slot).FacesLeft ? 1 : 0);
 
     /// <summary>Where each character still in the match stands, as <see cref="PositionOf"/> has it, in slot order.</summary>
     public IReadOnlyList<(int X, int Y)> InPlayPositions() => [.. InPlayOrdered().Select(PositionOf)];
