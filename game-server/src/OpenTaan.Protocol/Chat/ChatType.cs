@@ -17,4 +17,11 @@ public enum ChatType : byte
 
     /// <summary>A whisper as the character it is sent to is shown it, "From" the sender.</summary>
     WhisperFrom = 5,
+
+    /// <summary>
+    /// To the speaker's guild, wherever its members are. The client sends it on the
+    /// messenger, and shows the speaker its own line as it does: a copy sent back would
+    /// show it twice.
+    /// </summary>
+    Guild = 6,
 }

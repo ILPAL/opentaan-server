@@ -12,6 +12,7 @@ using OpenTaan.Protocol.Chat;
 using OpenTaan.Protocol.Connection;
 using OpenTaan.Protocol.Friends;
 using OpenTaan.Protocol.GamePlay;
+using OpenTaan.Protocol.Guilds;
 using OpenTaan.Protocol.Handshake;
 using OpenTaan.Protocol.Items;
 using OpenTaan.Protocol.Lobby;
@@ -136,6 +137,28 @@ public sealed class ProtocolReplayTests
         [PcSoulMateUpdateMateInfo.RegistryId] = body => Replay.Of(PcSoulMateUpdateMateInfo.TryRead(body), packet => packet.Write),
         [PcSoulMateUpdateBonusSetting.RegistryId] = body => Replay.Of(PcSoulMateUpdateBonusSetting.TryRead(body), packet => packet.Write),
         [PcSoulMateUpdateSoulPoint.RegistryId] = body => Replay.Of(PcSoulMateUpdateSoulPoint.TryRead(body), packet => packet.Write),
+        [PqMakeGuild.RegistryId] = body => Replay.Of(PqMakeGuild.TryRead(body), packet => packet.Write),
+        [PrMakeGuild.RegistryId] = body => Replay.Of(PrMakeGuild.TryRead(body), packet => packet.Write),
+        [PqInvitingGuild.RegistryId] = body => Replay.Of(PqInvitingGuild.TryRead(body), packet => packet.Write),
+        [PrInvitingGuild.RegistryId] = body => Replay.Of(PrInvitingGuild.TryRead(body), packet => packet.Write),
+        [PcInvitingGuild.RegistryId] = body => Replay.Of(PcInvitingGuild.TryRead(body), packet => packet.Write),
+        [PaInvitingGuild.RegistryId] = body => Replay.Of(PaInvitingGuild.TryRead(body), packet => packet.Write),
+        [PcInvitedGuild.RegistryId] = body => Replay.Of(PcInvitedGuild.TryRead(body), packet => packet.Write),
+        [PqQuitGuild.RegistryId] = body => Replay.Of(PqQuitGuild.TryRead(body), packet => packet.Write),
+        [PrQuitGuild.RegistryId] = body => Replay.Of(PrQuitGuild.TryRead(body), packet => packet.Write),
+        [PqSetGuildMaster.RegistryId] = body => Replay.Of(PqSetGuildMaster.TryRead(body), packet => packet.Write),
+        [PrSetGuildMaster.RegistryId] = body => Replay.Of(PrSetGuildMaster.TryRead(body), packet => packet.Write),
+        [PqGuildMemberGrade.RegistryId] = body => Replay.Of(PqGuildMemberGrade.TryRead(body), packet => packet.Write),
+        [PrGuildMemberGrade.RegistryId] = body => Replay.Of(PrGuildMemberGrade.TryRead(body), packet => packet.Write),
+        [PqSetGuildMessage.RegistryId] = body => Replay.Of(PqSetGuildMessage.TryRead(body), packet => packet.Write),
+        [PrSetGuildMessage.RegistryId] = body => Replay.Of(PrSetGuildMessage.TryRead(body), packet => packet.Write),
+        [PcUpdateGuild.RegistryId] = body => Replay.Of(PcUpdateGuild.TryRead(body), packet => packet.Write),
+        [PcUpdateGuildMessage.RegistryId] = body => Replay.Of(PcUpdateGuildMessage.TryRead(body), packet => packet.Write),
+        [PcUpdateGuildRank.RegistryId] = body => Replay.Of(PcUpdateGuildRank.TryRead(body), packet => packet.Write),
+        [PcNotifyConnect.RegistryId] = body => Replay.Of(PcNotifyConnect.TryRead(body), packet => packet.Write),
+        [PcNotifyChange.RegistryId] = body => Replay.Of(PcNotifyChange.TryRead(body), packet => packet.Write),
+        [PcAffectGP.RegistryId] = body => Replay.Of(PcAffectGP.TryRead(body), packet => packet.Write),
+        [PcFriendLevelUpdate.RegistryId] = body => Replay.Of(PcFriendLevelUpdate.TryRead(body), packet => packet.Write),
         [PcTutorialFinished.RegistryId] = body => Replay.Of(PcTutorialFinished.TryRead(body), packet => packet.Write),
         [PcGamePlayNotifyEatItem.RegistryId] = body => Replay.Of(PcGamePlayNotifyEatItem.TryRead(body), packet => packet.Write),
         [PcGamePlaySetGhostPos.RegistryId] = body => Replay.Of(PcGamePlaySetGhostPos.TryRead(body), packet => packet.Write),
@@ -267,6 +290,8 @@ public sealed class ProtocolReplayTests
         [PcSoulMateUpdateMateInfo.RegistryId] = Written(new PcSoulMateUpdateMateInfo(
             new SoulMateInfo(0x01020304, 0x0506, "Kimi", 0x0708090A, 0x11121314, 0x15161718, "Stage"), "Lobby", 2)),
         [PcSoulMateUpdateSoulPoint.RegistryId] = Written(new PcSoulMateUpdateSoulPoint(0x44332211, 0x88776655)),
+        [PcAffectGP.RegistryId] = Written(new PcAffectGP(0x11, 0x55443322)),
+        [PcFriendLevelUpdate.RegistryId] = Written(new PcFriendLevelUpdate(0x44332211, 0x88776655, LevelUpdateList.Guild)),
         [PrGameSessionCreateFail.RegistryId] = Written(new PrGameSessionCreateFail(CreateRefusal.Refused)),
         [PrGameSessionEnterFail.RegistryId] = Written(new PrGameSessionEnterFail(EnterRefusal.WrongPassword)),
         [PrGameSessionQuickJoinFail.RegistryId] = Written(new PrGameSessionQuickJoinFail()),
@@ -285,6 +310,12 @@ public sealed class ProtocolReplayTests
     // character, so no swap inside one could show.
     private static readonly byte[][] UnrecordedShapes =
     [
+        // Every recorded guild has one member to a group, and every recorded member's level is 0.
+        Written(new PcUpdateGuild(new GuildInfo(0x01020304, "Sao", "Chào", 0x05060708,
+            [new GuildGroup(0x090A0B0C, "Chủ guild", GuildRights.HandOver | GuildRights.Invite), new GuildGroup(0x0D0E0F10, "Thành viên", GuildRights.Expel)],
+            [new GuildMember(0x05060708, 0x090A0B0C, "Rồng", 0x11121314), new GuildMember(0x15161718, 0x0D0E0F10, "Kimi", 0x191A1B1C),
+                new GuildMember(0x1D1E1F20, 0x0D0E0F10, "Mây", 0x21222324)]))),
+
         Written(new PqAcceptMail(1, 0x01020304, [new MailAttachGold(0x05060708, 0, 0x11121314)])),
 
         // Every recorded inventory is empty, nothing recorded has expired, every recorded
@@ -686,6 +717,28 @@ public sealed class ProtocolReplayTests
         [PcSoulMateUpdateMateInfo.RegistryId] = body => PcSoulMateUpdateMateInfo.TryRead(body).Packet,
         [PcSoulMateUpdateBonusSetting.RegistryId] = body => PcSoulMateUpdateBonusSetting.TryRead(body).Packet,
         [PcSoulMateUpdateSoulPoint.RegistryId] = body => PcSoulMateUpdateSoulPoint.TryRead(body).Packet,
+        [PqMakeGuild.RegistryId] = body => PqMakeGuild.TryRead(body).Packet,
+        [PrMakeGuild.RegistryId] = body => PrMakeGuild.TryRead(body).Packet,
+        [PqInvitingGuild.RegistryId] = body => PqInvitingGuild.TryRead(body).Packet,
+        [PrInvitingGuild.RegistryId] = body => PrInvitingGuild.TryRead(body).Packet,
+        [PcInvitingGuild.RegistryId] = body => PcInvitingGuild.TryRead(body).Packet,
+        [PaInvitingGuild.RegistryId] = body => PaInvitingGuild.TryRead(body).Packet,
+        [PcInvitedGuild.RegistryId] = body => PcInvitedGuild.TryRead(body).Packet,
+        [PqQuitGuild.RegistryId] = body => PqQuitGuild.TryRead(body).Packet,
+        [PrQuitGuild.RegistryId] = body => PrQuitGuild.TryRead(body).Packet,
+        [PqSetGuildMaster.RegistryId] = body => PqSetGuildMaster.TryRead(body).Packet,
+        [PrSetGuildMaster.RegistryId] = body => PrSetGuildMaster.TryRead(body).Packet,
+        [PqGuildMemberGrade.RegistryId] = body => PqGuildMemberGrade.TryRead(body).Packet,
+        [PrGuildMemberGrade.RegistryId] = body => PrGuildMemberGrade.TryRead(body).Packet,
+        [PqSetGuildMessage.RegistryId] = body => PqSetGuildMessage.TryRead(body).Packet,
+        [PrSetGuildMessage.RegistryId] = body => PrSetGuildMessage.TryRead(body).Packet,
+        [PcUpdateGuild.RegistryId] = body => PcUpdateGuild.TryRead(body).Packet,
+        [PcUpdateGuildMessage.RegistryId] = body => PcUpdateGuildMessage.TryRead(body).Packet,
+        [PcUpdateGuildRank.RegistryId] = body => PcUpdateGuildRank.TryRead(body).Packet,
+        [PcNotifyConnect.RegistryId] = body => PcNotifyConnect.TryRead(body).Packet,
+        [PcNotifyChange.RegistryId] = body => PcNotifyChange.TryRead(body).Packet,
+        [PcAffectGP.RegistryId] = body => PcAffectGP.TryRead(body).Packet,
+        [PcFriendLevelUpdate.RegistryId] = body => PcFriendLevelUpdate.TryRead(body).Packet,
         [PrLobbyLeave.RegistryId] = body => PrLobbyLeave.TryRead(body).Packet,
         [PqGameSessionCreate.RegistryId] = body => PqGameSessionCreate.TryRead(body).Packet,
         [PqGameSessionEnter.RegistryId] = body => PqGameSessionEnter.TryRead(body).Packet,
