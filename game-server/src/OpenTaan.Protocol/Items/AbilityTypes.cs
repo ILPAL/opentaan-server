@@ -3,7 +3,8 @@ namespace OpenTaan.Protocol.Items;
 /// <summary>What an <see cref="ItemOption.Type"/> changes, as the client numbers it. Only those the server acts on are named.</summary>
 /// <remarks>
 /// The client applies most of those below 100 itself: the shooter's from its own equipment,
-/// and the others from the list its room's slot is sent. The bonuses, such as a bracelet's,
+/// and the others from the list its room's slot is sent. Two of them only lower the delay it
+/// reports for a turn, which the server orders the turns by. The bonuses, such as a bracelet's,
 /// are per cent of what a match pays, one type for the experience and one for the gold. The
 /// client only shows their text: the server pays them.
 /// </remarks>

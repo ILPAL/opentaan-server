@@ -89,6 +89,31 @@ public sealed class TurnFlowTests
     }
 
     [Fact]
+    public async Task AMissionsPlayersGoInSlotOrderHoweverLongTheirTurnsTake()
+    {
+        var services = Services(time: new ManualTime());
+        await using var host = await ArriveAsync(services, ChannelId, "Kimi");
+        await using var second = await ArriveAsync(services, ChannelId, "Rồng");
+        await using var third = await ArriveAsync(services, ChannelId, "Linh");
+        Player[] everyone = [host, second, third];
+        await MissionRoomAsync(host, second, third);
+        await StartedAsync(host, everyone);
+        await LevelBegunAsync(1, everyone);
+        await FirstTurnAsync(1, 0, everyone);
+
+        // They sit in slots 0, 1 and 4, and the second is by far the fastest.
+        foreach (var (passer, slot, next, delay) in new[] { (host, 0, 1, 90u), (second, 1, 4, 1u), (third, 4, 0, 40u), (host, 0, 1, 90u) })
+        {
+            var pass = new PcGamePlayPassTurn((byte)slot, 0x0102, 0x0304, 0x01, delay);
+            await passer.SendAsync(pass);
+            await EveryoneToldAsync(pass, PcGamePlayPassTurn.TryRead, [.. everyone.Where(player => player != passer)]);
+            await TurnPassedAsync((byte)slot, (byte)next, everyone);
+        }
+
+        await QuietAsync(everyone);
+    }
+
+    [Fact]
     public async Task AShotIsTakenOnlyForTheTurnsCharacterFromItsOwnClientAndOnceInATurn()
     {
         var services = Services(time: new ManualTime());

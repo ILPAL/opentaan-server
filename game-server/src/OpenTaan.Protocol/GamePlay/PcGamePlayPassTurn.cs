@@ -14,9 +14,12 @@ namespace OpenTaan.Protocol.GamePlay;
 /// <param name="X">Where the character stands, across the map.</param>
 /// <param name="Y">Where the character stands, down the map.</param>
 /// <param name="Direction">Which way the character faces.</param>
-/// <param name="TotalStats">The sum of the character's stats, as its client reckons them.</param>
+/// <param name="Delay">
+/// How long the turn took, as the character's client counts it: more the more of its time and
+/// of its walk it used, less what the character's abilities take off either.
+/// </param>
 [WireClass("PcGamePlay_PassTurn")]
-public sealed record PcGamePlayPassTurn(byte SlotIndex, int X, int Y, byte Direction, uint TotalStats) : IPacket
+public sealed record PcGamePlayPassTurn(byte SlotIndex, int X, int Y, byte Direction, uint Delay) : IPacket
 {
     /// <summary>The id that leads the body, computed from the wire name.</summary>
     public static uint RegistryId => WireIdentity<PcGamePlayPassTurn>.RegistryId;
@@ -35,14 +38,14 @@ public sealed record PcGamePlayPassTurn(byte SlotIndex, int X, int Y, byte Direc
         var x = reader.ReadInt32();
         var y = reader.ReadInt32();
         var direction = reader.ReadByte();
-        var totalStats = reader.ReadUInt32();
+        var delay = reader.ReadUInt32();
         if (slotIndex >= GameSlotInfo.SlotCount)
         {
             reader.Fail(PacketError.UnexpectedValue);
             slotIndex = 0;
         }
 
-        return reader.Finish(new PcGamePlayPassTurn(slotIndex, x, y, direction, totalStats));
+        return reader.Finish(new PcGamePlayPassTurn(slotIndex, x, y, direction, delay));
     }
 
     /// <summary>Writes the body, as the client wrote it.</summary>
@@ -54,6 +57,6 @@ public sealed record PcGamePlayPassTurn(byte SlotIndex, int X, int Y, byte Direc
         writer.WriteInt32(X);
         writer.WriteInt32(Y);
         writer.WriteByte(Direction);
-        writer.WriteUInt32(TotalStats);
+        writer.WriteUInt32(Delay);
     }
 }

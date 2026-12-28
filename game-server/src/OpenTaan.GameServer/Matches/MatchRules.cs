@@ -65,6 +65,9 @@ public static class MatchRules
     /// </summary>
     public static TimeSpan ClientTurnLength { get; } = TimeSpan.FromMilliseconds(15_900);
 
+    /// <summary>The delay the client counts for a turn whose whole time is used, before anything it walks or shoots: a value of the client's own.</summary>
+    public const uint ClientWholeTurnDelay = 70;
+
     /// <summary>
     /// How long the client's camera rests on each character in its tour of them before a
     /// match: a value of the client's own. The client reports a match between teams loaded
@@ -174,7 +177,7 @@ public static class MatchRules
                 InitialAngle: 0,
                 HitSlots: [],
                 Seed: 0),
-            TotalStats: 0,
+            Delay: 0,
             AmmoAddition: 0,
             Integrity: default);
     }
