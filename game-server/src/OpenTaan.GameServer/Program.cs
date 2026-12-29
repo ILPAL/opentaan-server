@@ -16,6 +16,7 @@ using OpenTaan.GameServer.Mail;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Messenger;
 using OpenTaan.GameServer.PlayTime;
+using OpenTaan.GameServer.Rankings;
 using OpenTaan.GameServer.Rooms;
 using OpenTaan.GameServer.Shop;
 using OpenTaan.GameServer.Sessions;
@@ -78,6 +79,12 @@ builder.Services
     .Bind(builder.Configuration.GetSection(GuildOptions.Section))
     .ValidateOnStart();
 builder.Services.AddSingleton<IValidateOptions<GuildOptions>, GuildOptionsValidation>();
+
+builder.Services
+    .AddOptions<RankingOptions>()
+    .Bind(builder.Configuration.GetSection(RankingOptions.Section))
+    .ValidateOnStart();
+builder.Services.AddSingleton<IValidateOptions<RankingOptions>, RankingOptionsValidation>();
 
 builder.Services
     .AddOptions<ChannelOptions>()
@@ -345,6 +352,7 @@ builder.Services.AddSingleton<FriendHandlers>();
 builder.Services.AddSingleton<MessengerRoutes>();
 builder.Services.AddSingleton<GuildSystem>();
 builder.Services.AddSingleton<GuildHandlers>();
+builder.Services.AddSingleton<RankingHandlers>();
 builder.Services.AddSingleton<SoulMateSystem>();
 builder.Services.AddSingleton<ChannelHandlers>();
 builder.Services.AddSingleton<LobbyHandlers>();
@@ -356,6 +364,7 @@ builder.Services.AddSingleton<RoomDirectory>();
 // every match's payment under way.
 builder.Services.AddSingleton<MatchPayouts>();
 builder.Services.AddHostedService(provider => provider.GetRequiredService<MatchPayouts>());
+builder.Services.AddHostedService<RankingUpdates>();
 builder.Services.AddSingleton<RoomHandlers>();
 builder.Services.AddSingleton<MatchHandlers>();
 builder.Services.AddSingleton<ChatHandlers>();

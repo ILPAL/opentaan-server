@@ -90,6 +90,7 @@ internal static class DeclaredLayout
     private static readonly HashSet<string> ComputedObjects = new(StringComparer.Ordinal)
     {
         "encode(game_session_info)",
+        "encode(row)",
     };
 
     // The classes with no usable declaration, by wire name, read as the client reads them.
@@ -169,6 +170,7 @@ internal static class DeclaredLayout
         ["PcSoulMate_UpdateBonusSetting"] = SoulMateBonusSetting,
         ["GuildInfo"] = GuildRecord,
         ["PcNotifyConnect"] = MembersOnline,
+        ["PrRankUserInfo"] = UserInfoReply,
     };
 
     /// <summary>Whether the class of this wire name is read by a layout written from the client's own reader.</summary>
@@ -833,8 +835,8 @@ internal static class DeclaredLayout
         address.Number("u16", "Port");
     }
 
-    // The character and its appearance, each an object of its own behind a presence flag,
-    // then the guild's name and the number shown after it, this server's place of the guild.
+    // A character and its appearance, each an object of its own behind a presence flag, then
+    // the name and score of the character's team.
     private static void UserInfoReply(Walk reply)
     {
         foreach (var property in (string[])["Character", "Appearance"])
@@ -849,8 +851,8 @@ internal static class DeclaredLayout
             }
         }
 
-        reply.Text("GuildName");
-        reply.Number("u32", "GuildPlace");
+        reply.Text("TeamName");
+        reply.Number("u32", "TeamScore");
     }
 
     private static void SoulMateList(Walk list)

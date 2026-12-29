@@ -148,6 +148,7 @@ checked, with what those checks caught, is in
 | Game server: the abilities of rings, bracelets and necklaces, with the bonuses they add to a match's pay and the Super room | Done |
 | Game server: the bonuses of worn sets of clothes, items worn only as the part they are made for, and turns ordered by how long each took | Done |
 | Game server: guilds with grades, invitations, a notice, a chat and points from the matches their members play | Done |
+| Game server: a ranking of characters, updated every hour, with pages, a search and a look at each | Done |
 | Game server: missions lost once a level runs out of turns, by the client's own files of the missions where the host has them | Done |
 | Game server: the client's tables read from its own files, their XML or JSON, with commands that identify and convert them | Done |
 | Game server: gifts between characters | Planned |

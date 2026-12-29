@@ -43,13 +43,13 @@ public sealed partial class GameListenerTests
             Assert.Equal("RồngVàng", Assert.Single((await client.ReceiveAsync(PcLobbyUpdateUserList.TryRead)).Characters).GuildName);
         }
 
-        // Its profile shows the guild with its place, and everyone else's none.
+        // Its profile names the guild, and everyone else's none. The line for a team stays empty.
         await otherMessenger.SendAsync(new PqUserInfo(founderLogin.CharacterId));
         var shown = await other.ReceiveAsync(PrUserInfo.TryRead);
-        Assert.Equal(("RồngVàng", 1u, "RồngVàng"), (shown.GuildName, shown.GuildPlace, shown.Character!.GuildName));
+        Assert.Equal(("RồngVàng", "", 0u), (shown.Character!.GuildName, shown.TeamName, shown.TeamScore));
         await messenger.SendAsync(new PqUserInfo(otherLogin.CharacterId));
         var without = await founder.ReceiveAsync(PrUserInfo.TryRead);
-        Assert.Equal(("", 0u, ""), (without.GuildName, without.GuildPlace, without.Character!.GuildName));
+        Assert.Equal(("", "", 0u), (without.Character!.GuildName, without.TeamName, without.TeamScore));
 
         // A second guild, or one of the name another has, is answered so and costs nothing.
         await messenger.SendAsync(new PqMakeGuild("Khác"));
