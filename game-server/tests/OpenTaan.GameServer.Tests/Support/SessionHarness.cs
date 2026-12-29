@@ -417,7 +417,7 @@ internal static class SessionHarness
                 chat,
                 new GuildHandlers(guilds, payouts, characterStore, rooms, NullLogger<GuildHandlers>.Instance),
                 soulMates,
-                new UserInfoHandlers(characterStore, guildStore, NullLogger<UserInfoHandlers>.Instance),
+                new UserInfoHandlers(characterStore, NullLogger<UserInfoHandlers>.Instance),
                 new RankingHandlers(rankingStore ?? new InMemoryRankingStore(memoryCharacters, time), characterStore, NullLogger<RankingHandlers>.Instance)),
             guilds,
             soulMates,

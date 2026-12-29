@@ -66,7 +66,7 @@ public sealed class AgentCodecTests
     }
 
     [Fact]
-    public void UserInfoReplyCarriesEachObjectBehindAFlagThenTheGuild()
+    public void UserInfoReplyCarriesEachObjectBehindAFlagThenTheTeam()
     {
         var reply = new PrUserInfo(CharacterSamples.Character, CharacterSamples.Appearance, "Rồng", 0x21222324);
         byte[] body =

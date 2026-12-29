@@ -119,6 +119,6 @@ public sealed partial class GameListenerTests
         await CheckGameConnectionQuietAsync(asker);
     }
 
-    // A character as this server shows it, with no guild while there are none.
+    // A character as this server shows it, with no team, as there are none.
     private static PrUserInfo Shown(Character character) => new(character.Info, character.Appearance, string.Empty, 0);
 }
