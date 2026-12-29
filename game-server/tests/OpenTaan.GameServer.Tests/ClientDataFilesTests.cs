@@ -240,6 +240,19 @@ public sealed class ClientDataFilesTests : IDisposable
     }
 
     [Fact]
+    public void EveryItemTheShopTableSellsIsWornOrFillsABingoCardOrCanBeUsed()
+    {
+        var (_, _, _, shop) = Assert.Single(OwnFilesOf<ShopTable>(ShopTable.TryRead));
+        var (_, _, _, itemTable) = Assert.Single(OwnFilesOf<ItemDefTable>(ItemDefTable.TryRead));
+        Assert.Null(shop.TryGetListedRows(out var rows));
+        var items = new ItemTable(itemTable.ToDefinitions());
+
+        Assert.True(items.KnowsSoulPoints);
+        Assert.All(rows.SelectMany(row => row.Items).Select(item => items.Find(item.ItemId)).Distinct(), item =>
+            Assert.True(item!.Part is not null || item.Type is ItemType.BingoMaterial or ItemType.Rename or ItemType.SoulPoints, $"Item {item.ItemId} is of the type {item.Type}"));
+    }
+
+    [Fact]
     public void EveryRowOfTheShopTableIsSoldAndSoIsEveryBingoCardItNames()
     {
         var (_, _, _, shop) = Assert.Single(OwnFilesOf<ShopTable>(ShopTable.TryRead));

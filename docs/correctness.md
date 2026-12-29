@@ -659,6 +659,19 @@ with real tokens:
   can only differ over a real messenger connection, which no test of guild chat had used.
   One now founds, invites, joins and talks over real sockets, another speaks through a
   messenger opened for someone else, and both mistakes fail.
+- **Friends marked the wrong way round.** A friend list gives each friend a number for how
+  the two stand. The server gave a request still to be answered the client's number for a
+  blocked friend, and a blocked friend the number for a request. Every test passed, since
+  each compared the server's own names for the numbers with themselves. What the client
+  draws for each number told them apart, and showed more: it offers to unblock only a friend
+  marked as blocked, so one blocked on an earlier visit could never be let free. Three
+  answers to a friend request had the number of another message in the same way. The tests
+  now hold each of these numbers next to its name.
+- **An item for sale that nobody could use.** The shop sold three items that give soul
+  points, all for cash, while the server refused every item a player uses but the one for a
+  new name. The shop's table and the table of items were each checked, but never one
+  against the other. Where the client's own files are there, a test now asks of every item
+  for sale whether it is worn, fills a bingo card, or does something the server knows.
 
 ## The game server: bytes, not types
 
