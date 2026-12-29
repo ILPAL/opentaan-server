@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Threading.Channels;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -53,19 +54,39 @@ public sealed class RankingUpdatesTests
     }
 
     [Theory]
-    [InlineData("01:00:00", 5.5, 12, 34, 12, 30)]
-    [InlineData("00:15:00", 0, 12, 34, 12, 30)]
-    [InlineData("06:00:00", 7, 12, 34, 11, 0)]
-    [InlineData("1.00:00:00", 7, 18, 0, 17, 0)]
-    public async Task IntervalsAreCountedFromMidnightOnTheHostsClock(string every, double zone, int hour, int minute, int dueHour, int dueMinute)
+    [InlineData("1.00:00:00", "03:00", 7, 12, 34, "14 20:00")]
+    [InlineData("1.00:00:00", "03:00", 7, 20, 0, "15 20:00")]
+    [InlineData("1.00:00:00", "00:00", 7, 18, 0, "15 17:00")]
+    [InlineData("01:00:00", "03:00", 5.5, 12, 34, "15 12:30")]
+    [InlineData("00:15:00", "03:00", 0, 12, 34, "15 12:30")]
+    [InlineData("06:00:00", "00:00", 7, 12, 34, "15 11:00")]
+    [InlineData("06:00:00", "15:00", 7, 12, 34, "15 08:00")]
+    public async Task UpdatesAreCountedFromTheirTimeOnTheHostsClock(string every, string at, double zone, int hour, int minute, string due)
     {
-        var interval = TimeSpan.Parse(every, System.Globalization.CultureInfo.InvariantCulture);
-        var time = At(hour, minute, zone);
-        await using var updates = await RunningAsync(time, every: interval);
+        var first = DateTimeOffset.ParseExact($"2026-01-{due}Z", "yyyy-MM-dd HH:mmK", CultureInfo.InvariantCulture);
+        var interval = TimeSpan.Parse(every, CultureInfo.InvariantCulture);
+        await using var updates = await RunningAsync(At(hour, minute, zone, seconds: 20), every: interval, at: at);
 
-        Assert.Equal(Utc(dueHour, dueMinute), await updates.Store.AskedAsync());
-        await updates.PassAsync(interval);
-        Assert.Equal(Utc(dueHour, dueMinute) + interval, await updates.Store.AskedAsync());
+        Assert.Equal(first, await updates.Store.AskedAsync());
+        await updates.PassAsync(first + interval - Utc(hour, minute) - TimeSpan.FromSeconds(21));
+        updates.Store.AssertNotAsked();
+        await updates.PassAsync(TimeSpan.FromSeconds(1));
+        Assert.Equal(first + interval, await updates.Store.AskedAsync());
+    }
+
+    [Fact]
+    public async Task AnUpdateAComputerSleptThroughIsMadeWithinAMinuteOfItsWaking()
+    {
+        // It is half past two in the morning.
+        var time = At(19, 30, zone: 7);
+        await using var updates = await RunningAsync(time, every: TimeSpan.FromDays(1), at: "03:00");
+        Assert.Equal(Utc(20, 0).AddDays(-1), await updates.Store.AskedAsync());
+        await updates.PassAsync(TimeSpan.FromSeconds(90));
+
+        time.Sleep(TimeSpan.FromHours(6));
+        await updates.PassAsync(TimeSpan.FromMinutes(1));
+
+        Assert.Equal(Utc(20, 0), await updates.Store.AskedAsync());
     }
 
     [Fact]
@@ -151,12 +172,33 @@ public sealed class RankingUpdatesTests
     }
 
     [Fact]
-    public void TheShippedSettingIsEveryHour()
+    public void TheShippedSettingIsOnceADayAtThreeInTheMorningAsTheClientSays()
     {
-        var shipped = Bound(null);
+        var shipped = Bound();
 
-        Assert.Equal(Hour, shipped.UpdateEvery);
+        Assert.Equal(TimeSpan.FromDays(1), shipped.UpdateEvery);
+        Assert.Equal(new TimeOnly(3, 0), shipped.UpdateAt);
         Assert.True(new RankingOptionsValidation().Validate(null, shipped).Succeeded);
+    }
+
+    [Fact]
+    public void EveryHourTakesOnlyTheOneSetting()
+    {
+        var hourly = Bound(("UpdateEvery", "01:00:00"));
+
+        Assert.True(new RankingOptionsValidation().Validate(null, hourly).Succeeded);
+        Assert.Equal((Utc(12, 0), Utc(13, 0)), RankingTimes.Around(Utc(12, 34), hourly, TimeZoneInfo.Utc));
+    }
+
+    [Theory]
+    [InlineData("24:00")]
+    [InlineData("3 o'clock")]
+    [InlineData("1.03:00:00")]
+    public void WhatIsNoTimeOfDayIsRefusedByItsName(string at)
+    {
+        var refused = Assert.Throws<InvalidOperationException>(() => Bound(("UpdateAt", at)));
+
+        Assert.Contains("Ranking:UpdateAt", refused.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -173,7 +215,7 @@ public sealed class RankingUpdatesTests
     public void OnlyAnIntervalADayHoldsAWholeNumberOfIsTaken(string every, bool isTaken)
     {
         // "24:00:00" is read as 24 days, not hours.
-        var result = new RankingOptionsValidation().Validate(null, Bound(every));
+        var result = new RankingOptionsValidation().Validate(null, Bound(("UpdateEvery", every)));
 
         Assert.Equal(isTaken, result.Succeeded);
         if (!isTaken)
@@ -182,10 +224,10 @@ public sealed class RankingUpdatesTests
         }
     }
 
-    // The setting as the server binds it: the one it ships with, or one a host gave over it.
-    private static RankingOptions Bound(string? every) => new ConfigurationBuilder()
+    // The settings as the server binds them: those it ships with, and what a host gave over them.
+    private static RankingOptions Bound(params (string Name, string Value)[] given) => new ConfigurationBuilder()
         .AddJsonFile(Path.Combine(AppContext.BaseDirectory, "appsettings.json"), optional: false)
-        .AddInMemoryCollection(every is null ? [] : [new("Ranking:UpdateEvery", every)])
+        .AddInMemoryCollection(given.Select(setting => KeyValuePair.Create($"Ranking:{setting.Name}", (string?)setting.Value)))
         .Build()
         .GetSection(RankingOptions.Section)
         .Get<RankingOptions>()!;
@@ -200,23 +242,31 @@ public sealed class RankingUpdatesTests
         return time;
     }
 
-    private static async Task<Running> RunningAsync(ManualTime time, Action<ScriptedRankings>? script = null, TimeSpan? every = null)
+    // A server that updates the ranking every hour, unless a test says otherwise.
+    private static async Task<Running> RunningAsync(
+        ManualTime time, Action<ScriptedRankings>? script = null, TimeSpan? every = null, string at = "03:00")
     {
         var store = new ScriptedRankings();
         script?.Invoke(store);
         var log = new ListLogger();
-        var updates = new RankingUpdates(store, Options.Create(new RankingOptions { UpdateEvery = every ?? Hour }), time, log);
+        var options = new RankingOptions { UpdateEvery = every ?? Hour, UpdateAt = TimeOnly.Parse(at, CultureInfo.InvariantCulture) };
+        var updates = new RankingUpdates(store, Options.Create(options), time, log);
         await updates.StartAsync(Cancel);
         return new Running(updates, store, log, time);
     }
 
     private sealed record Running(RankingUpdates Updates, ScriptedRankings Store, ListLogger Log, ManualTime Time) : IAsyncDisposable
     {
-        // Lets time pass once the server waits for it.
+        // Lets time pass as the server waits for it, from the end of one wait to that of the next.
         public async Task PassAsync(TimeSpan elapsed)
         {
-            await UntilAsync(() => Time.Pending > 0);
-            Time.Advance(elapsed);
+            for (var left = elapsed; left > TimeSpan.Zero;)
+            {
+                await UntilAsync(() => Time.Pending > 0);
+                var step = left < Time.UntilNext ? left : Time.UntilNext;
+                Time.Advance(step);
+                left -= step;
+            }
         }
 
         public async Task<LogLevel[]> LevelsAsync(int count)

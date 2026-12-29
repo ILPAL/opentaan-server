@@ -113,8 +113,9 @@ services:
       TZ: Asia/Ho_Chi_Minh
 ```
 
-`TZ` sets the time zone of the times the client is shown, which a container keeps in
-UTC without it; see [Items and the shop](../game-server/README.md#items-and-the-shop).
+`TZ` sets the time zone of the times the client is shown, and of the time the characters are
+[ranked at](../game-server/README.md#ranking). A container keeps both in UTC without it; see
+[Items and the shop](../game-server/README.md#items-and-the-shop).
 The commands run in the container too, without the database:
 
 ```sh

@@ -394,14 +394,20 @@ medals and support medals, in that order, and of two characters with as many of 
 older. The level follows from the experience, so medals decide only between characters
 with exactly the same experience. Every character is ranked, from level 1.
 
-**Updates.** The characters are ranked again every hour, on the hour
-(`Ranking:UpdateEvery`). Until the next update a character's place, level and experience
-in the ranking stay as they were found, so the order always agrees with the numbers beside
-it. The change of place is the one since the update before. A character made since has no
-place yet, and one that is deleted leaves its place empty. A server that starts makes the
-update that was due last, unless it was made already, and one that fails is logged and
-tried again a minute later. The client's page says that characters are ranked at 3 in the
-morning every day: that text is the client's own, and does not follow the setting.
+**Updates.** The characters are ranked again once a day, at 3 in the morning, as the
+client's page says. For an update every hour, on the hour, set `Ranking:UpdateEvery` to
+`01:00:00`. The page still says 3 in the morning then: that text is the client's own, and
+does not follow the setting. The time is that of the host's clock, which a container keeps
+in UTC unless its `TZ` is set, as [the client data README](../client-data/README.md#with-docker)
+shows. Where the clocks change at 3 in the morning, the update is made as they go forward,
+and only the first time they show 3 as they go back.
+
+Until the next update a character's place, level and experience in the ranking stay as they
+were found, so the order always agrees with the numbers beside it. The change of place is
+the one since the update before. A character made since has no place yet, and one that is
+deleted leaves its place empty. A server that starts makes the update that was due last,
+unless it was made already, and one whose computer slept through an update makes it within
+a minute. An update that fails is logged and tried again a minute later.
 
 **The page.** It opens with the player's own place, on the page that place is on, ten
 characters to a page. The client asks for pages past the end, from its button for the last
@@ -1093,7 +1099,8 @@ dotnet run --project src/OpenTaan.GameServer -- --GameServer:Port=2181 --PlayTim
 | `Guilds:MostMembers` | `50` | The most members a guild may have, its master included, from 1 to 500. A guild that has more keeps them. |
 | `Guilds:RejoinWait` | `3.00:00:00` | How long a character that left a guild by its own choice waits before it can join another. `00:00:00` for no wait. |
 | `Guilds:GroupNames` | `Chủ guild`, `Phó guild`, `Thành viên` | What the client lists the members under, by grade: `Master`, `Officer` and `Member`, each of 1 to 32 characters. |
-| `Ranking:UpdateEvery` | `01:00:00` | How often the characters are ranked again, counted from midnight on the host's clock. At least a minute, and a day must hold a whole number of them. Once a day is `1.00:00:00`; `24:00:00` means 24 days, and is refused. |
+| `Ranking:UpdateEvery` | `1.00:00:00` | How often the characters are ranked again: `1.00:00:00` is once a day, `01:00:00` every hour. At least a minute, and a day must hold a whole number of them. `24:00:00` means 24 days, and is refused. |
+| `Ranking:UpdateAt` | `03:00` | The time of day they are ranked at, on the host's clock. Of several updates a day the others are counted from it, so every hour is on the hour. |
 | `Accounts:Start:Cash` | `0` | The cash a new account starts with. |
 | `Channels:Server:Name`, `Channels:Server:Type` | `Alpha`, `1` | The group the channels are listed under. The client uses the type only to pick the group it shows first, by level. |
 | `Channels:Server:PublicAddress`, `Channels:Server:PublicPort` | none, `GameServer:Port` | The IPv4 address and port the client is told the channels and the messenger are at. With no address set, the channels use the one worked out at start-up and the messenger each connection's own; see above. |

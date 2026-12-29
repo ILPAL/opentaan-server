@@ -154,7 +154,7 @@ cùng những gì các kiểm tra đó đã phát hiện, nằm trong
 | Máy chủ trò chơi: thuộc tính của nhẫn, vòng tay và dây chuyền, kèm phần thưởng chúng cộng thêm sau trận đấu và phòng Super | Xong |
 | Máy chủ trò chơi: phần thưởng khi mặc đủ bộ quần áo, vật phẩm chỉ được mặc đúng bộ phận của nó, và thứ tự lượt chơi theo thời gian mỗi lượt đã dùng | Xong |
 | Máy chủ trò chơi: guild với các cấp bậc, lời mời, thông báo, trò chuyện và điểm từ những trận đấu của thành viên | Xong |
-| Máy chủ trò chơi: bảng xếp hạng nhân vật cập nhật mỗi giờ, có phân trang, tìm kiếm và xem thông tin từng nhân vật | Xong |
+| Máy chủ trò chơi: bảng xếp hạng nhân vật cập nhật lúc 3 giờ sáng mỗi ngày hoặc mỗi giờ, có phân trang, tìm kiếm và xem thông tin từng nhân vật | Xong |
 | Máy chủ trò chơi: nhiệm vụ thất bại khi một màn hết lượt chơi, theo tệp nhiệm vụ của phần mềm khách nếu máy chủ có | Xong |
 | Máy chủ trò chơi: đọc các bảng của phần mềm khách từ tệp gốc, XML hoặc JSON, kèm lệnh nhận diện và chuyển đổi chúng | Xong |
 | Máy chủ trò chơi: quà tặng giữa các nhân vật | Dự kiến |
