@@ -56,7 +56,7 @@ public sealed record Inventory(uint InventoryTypeId, byte Category, byte SlotTyp
         var inventoryTypeId = reader.ReadUInt32();
         var category = reader.ReadByte();
         var slotType = reader.ReadByte();
-        var items = reader.ReadList(InventoryItem.Size, InventoryItem.ReadFrom);
+        var items = reader.ReadList(InventoryItem.MinimumSize, InventoryItem.ReadFrom);
         return new Inventory(inventoryTypeId, category, slotType, items);
     }
 

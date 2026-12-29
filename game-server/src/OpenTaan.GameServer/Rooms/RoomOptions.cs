@@ -120,6 +120,21 @@ public sealed class RoomOptions
     }
 
     /// <summary>
+    /// The weapons a player's random pick is played as: one of them, drawn evenly for each
+    /// character on the pick at the start of every match, a mission's included.
+    /// </summary>
+    /// <remarks>
+    /// The client lists the random pick as a weapon of its own, and shows it in the room: the
+    /// server decides what it is played as. The weapons come from the client's own files, which
+    /// this server does not read, and a character given one the client does not have starts
+    /// with none. The list may hold weapons the client never lists for a player to pick.
+    /// </remarks>
+    public IReadOnlyList<ushort> RandomWeapons { get; set; } = [];
+
+    /// <summary>Whether every random pick can be played: it has a weapon to draw, and never draws the pick itself.</summary>
+    public bool RandomWeaponsCanBeDrawn => RandomWeapons.Count > 0 && !RandomWeapons.Contains(MatchRules.RandomWeapon);
+
+    /// <summary>
     /// The missions a mission room may play, by the mission's own number, each with how many
     /// levels it has.
     /// </summary>
@@ -132,6 +147,13 @@ public sealed class RoomOptions
     /// picks another.
     /// </remarks>
     public IReadOnlyDictionary<ushort, byte> Missions { get; set; } = new Dictionary<ushort, byte>();
+
+    /// <summary>
+    /// The client's own file of each mission, by the mission's number, for how many turns its
+    /// levels allow: a path, looked for from the content root up. A mission with none goes by
+    /// what the clients say. See <see cref="MissionTurnLimits"/>.
+    /// </summary>
+    public IReadOnlyDictionary<ushort, string> MissionFiles { get; set; } = new Dictionary<ushort, string>();
 
     /// <summary>Why <see cref="Missions"/> cannot be used, for the log, or null when it can.</summary>
     public string? MissionsProblem()

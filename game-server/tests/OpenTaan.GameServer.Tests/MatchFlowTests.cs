@@ -1,3 +1,4 @@
+using OpenTaan.GameServer.DataSub;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Rooms;
 using OpenTaan.GameServer.Sessions;
@@ -54,6 +55,20 @@ public sealed class MatchFlowTests
     }
 
     [Fact]
+    public async Task AMissionStartsEveryoneInOnePlaceEvenIfAMapOfItsNumberHasPlaces()
+    {
+        var services = Services(startPlaces: new StartPlaces([new MapStartPlaces(0, [new StartPlace(120, 640)])]));
+        await using var host = await ArriveAsync(services, ChannelId, "Kimi");
+        await using var guest = await ArriveAsync(services, ChannelId, "Rồng");
+        await MissionRoomAsync(host, guest);
+
+        var start = await StartedAsync(host, host, guest);
+
+        Assert.Equal(0, start.MapId);
+        Assert.All(start.Players, player => Assert.Equal((200, 982, false), (player.X, player.Y, player.FacesLeft)));
+    }
+
+    [Fact]
     public async Task TheLobbyShowsTheRoomPlayingAndNoOneMayEnterIt()
     {
         var services = Services();
@@ -103,9 +118,10 @@ public sealed class MatchFlowTests
     }
 
     [Fact]
-    public async Task ARandomWeaponIsPlayedAsTheDragonAndAnyOtherAsPicked()
+    public async Task ARandomWeaponIsPlayedAsOneDrawnAtEveryStartAndAnyOtherAsPicked()
     {
-        var services = Services();
+        var chance = new ScriptedChance(Seed);
+        var services = Services(random: chance);
         await using var host = await ArriveAsync(services, ChannelId, "Kimi");
         await using var guest = await ArriveAsync(services, ChannelId, "Rồng");
         await MissionRoomAsync(host, guest);
@@ -114,9 +130,29 @@ public sealed class MatchFlowTests
         await guest.SendAsync(new PqGameSessionChangeWeapon(guest.CharacterIds[0], 0x0102));
         await WeaponToldAsync(guest.CharacterIds[0], 0x0102, host, guest);
 
+        chance.Draws.Enqueue(13);
         var start = await StartedAsync(host, host, guest);
 
-        Assert.Equal([MatchRules.RandomWeaponPlayedAs, (ushort)0x0102], start.Players.Select(player => player.WeaponId));
+        Assert.Equal([(ushort)300, 0x0102], start.Players.Select(player => player.WeaponId));
+        Assert.Equal([14], chance.DrawnAmong);
+    }
+
+    [Fact]
+    public async Task ARandomWeaponIsDrawnAgainForTheNextMatchAsTheRoomKeepsThePick()
+    {
+        var chance = new ScriptedChance(Seed);
+        var services = Services(random: chance);
+        await using var host = await ArriveAsync(services, ChannelId, "Kimi");
+        await MissionRoomAsync(host);
+        await host.SendAsync(new PqGameSessionChangeWeapon(host.CharacterIds[0], MatchRules.RandomWeapon));
+        await WeaponToldAsync(host.CharacterIds[0], MatchRules.RandomWeapon, host);
+        chance.Draws.Enqueue(12);
+        Assert.Equal([(ushort)100], (await StartedAsync(host, host)).Players.Select(player => player.WeaponId));
+        await GiveUpAndEndAsync(host);
+        await PickAsync(host, host, card: 2, slot: 0);
+
+        chance.Draws.Enqueue(5);
+        Assert.Equal([(ushort)5], (await StartedAsync(host, host)).Players.Select(player => player.WeaponId));
     }
 
     [Fact]

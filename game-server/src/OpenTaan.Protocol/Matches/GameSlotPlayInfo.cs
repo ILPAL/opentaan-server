@@ -18,20 +18,20 @@ namespace OpenTaan.Protocol.Matches;
 /// <param name="SlotIndex">The room's slot the character is in, below <see cref="GameSlotInfo.SlotCount"/>.</param>
 /// <param name="X">Where the character starts, across the map.</param>
 /// <param name="Y">Where the character starts, down the map.</param>
-/// <param name="IsAirborne">Whether the character starts in the air.</param>
+/// <param name="FacesLeft">Whether the character starts facing left; otherwise it faces right.</param>
 /// <param name="Hp">The character's health at the start.</param>
 /// <param name="MaxHp">The most health the character can have.</param>
 /// <param name="Seed">A value of the character's own, kept by the client; the reference sessions carry 0.</param>
 /// <param name="WeaponId">The weapon the character plays with.</param>
-/// <param name="MaxAmmo">The most ammunition the character's weapon holds.</param>
+/// <param name="MaxAmmo">The most ammunition the character's weapon holds: how much of it the gauge of the special shot takes to fill.</param>
 /// <param name="Field3C">A value the client keeps and never reads while playing; the reference sessions carry 0.</param>
-/// <param name="StartingAmmo">The ammunition the character starts with, added to none.</param>
+/// <param name="StartingAmmo">The ammunition the character starts with, added to none: how far the gauge is filled already.</param>
 [WireClass("GameSlotPlayInfo")]
 public sealed record GameSlotPlayInfo(
     byte SlotIndex,
     int X,
     int Y,
-    bool IsAirborne,
+    bool FacesLeft,
     uint Hp,
     uint MaxHp,
     uint Seed,
@@ -57,7 +57,7 @@ public sealed record GameSlotPlayInfo(
         var slotIndex = reader.ReadByte();
         var x = reader.ReadInt32();
         var y = reader.ReadInt32();
-        var isAirborne = reader.ReadBoolean();
+        var facesLeft = reader.ReadBoolean();
         var hp = reader.ReadUInt32();
         var maxHp = reader.ReadUInt32();
         var seed = reader.ReadUInt32();
@@ -71,7 +71,7 @@ public sealed record GameSlotPlayInfo(
             slotIndex = 0;
         }
 
-        return new GameSlotPlayInfo(slotIndex, x, y, isAirborne, hp, maxHp, seed, weaponId, maxAmmo, field3C, startingAmmo);
+        return new GameSlotPlayInfo(slotIndex, x, y, facesLeft, hp, maxHp, seed, weaponId, maxAmmo, field3C, startingAmmo);
     }
 
     internal void WriteTo(PacketWriter writer)
@@ -80,7 +80,7 @@ public sealed record GameSlotPlayInfo(
         writer.WriteByte(SlotIndex);
         writer.WriteInt32(X);
         writer.WriteInt32(Y);
-        writer.WriteBoolean(IsAirborne);
+        writer.WriteBoolean(FacesLeft);
         writer.WriteUInt32(Hp);
         writer.WriteUInt32(MaxHp);
         writer.WriteUInt32(Seed);

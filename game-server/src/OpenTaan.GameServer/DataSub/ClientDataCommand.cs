@@ -89,10 +89,41 @@ public static class ClientDataCommand
             ItemDefTableXml.Write,
             (ItemDefTable table, out byte[] json) =>
             {
-                json = ItemDefTableJson.Write(table.ToDefinitions());
-                return null;
+                var items = table.ToDefinitions();
+                var problem = items.Select(item => item.AbilityProblem).FirstOrDefault(problem => problem is not null);
+                json = problem is null ? ItemDefTableJson.Write(items) : [];
+                return problem;
             },
             (ReadOnlySpan<byte> json) => ItemDefTableJson.TryRead(json, out _)),
+        new TableForms<BingoCardTable>(
+            BingoCardTable.Name,
+            nameof(BingoCardTable),
+            BingoCardTable.TryRead,
+            table => table.ToRecords(),
+            BingoCardTableXml.TryRead,
+            BingoCardTableXml.Write,
+            (BingoCardTable table, out byte[] json) =>
+            {
+                var problem = table.TryGetDefinitions(out var cards);
+                json = problem is null ? BingoCardTableJson.Write(cards) : [];
+                return problem;
+            },
+            (ReadOnlySpan<byte> json) => BingoCardTableJson.TryRead(json, out _)),
+        new TableForms<OptionTable>(
+            OptionTable.Name,
+            nameof(OptionTable),
+            OptionTable.TryRead,
+            table => table.ToRecords(),
+            OptionTableXml.TryRead,
+            OptionTableXml.Write,
+            (OptionTable table, out byte[] json) =>
+            {
+                var sets = table.ToDefinitions();
+                var problem = sets.Select(set => set.ValueProblem).FirstOrDefault(problem => problem is not null);
+                json = problem is null ? OptionTableJson.Write(sets) : [];
+                return problem;
+            },
+            (ReadOnlySpan<byte> json) => OptionTableJson.TryRead(json, out _)),
     ];
 
     private delegate string? RecordsReader<T>(ReadOnlySpan<byte> records, out T table);
@@ -294,6 +325,13 @@ public static class ClientDataCommand
                     return new Reading($"{FormName(ClientDataFormat.Xml)}, refused: {malformed}", null);
                 }
 
+                if (root == MissionXml.RootName)
+                {
+                    return MissionXml.TryRead(file, out var mission) is { } unusable
+                        ? new Reading($"{FormName(ClientDataFormat.Xml)}, refused: {unusable}", null)
+                        : new Reading($"{FormName(ClientDataFormat.Xml)} of a mission of {mission!.Levels.Count} {(mission.Levels.Count == 1 ? "level" : "levels")}, the client's own file of it", new MissionFile());
+                }
+
                 return Tables.FirstOrDefault(table => table.XmlRoot == root) is { } xml ? xml.ReadXml(file)
                     : new Reading($"{FormName(ClientDataFormat.Xml)} of no table this server reads: its root is {root}", null);
             case ClientDataFormat.Json:
@@ -305,7 +343,9 @@ public static class ClientDataCommand
                     }
                 }
 
-                return new Reading($"{FormName(ClientDataFormat.Json)} of no table this server reads", null);
+                return StartPlacesJson.TryRead(file, out _) is null
+                    ? new Reading($"{FormName(ClientDataFormat.Json)} of {StartPlacesJson.Name}", new JsonFile())
+                    : new Reading($"{FormName(ClientDataFormat.Json)} of no table this server reads", null);
             default:
                 return new Reading(ClientDataFile.InNoFormat, null);
         }
@@ -336,6 +376,16 @@ public static class ClientDataCommand
             (file, description) = ([], string.Empty);
             return form == ClientDataFormat.Json ? "it is JSON already"
                 : "it is JSON, which holds only what the server uses, so it converts to no other form";
+        }
+    }
+
+    // The client's own file of a mission, which is XML and has no other form.
+    private sealed class MissionFile : ILoaded
+    {
+        public string? TryWrite(ClientDataFormat form, out byte[] file, out string description)
+        {
+            (file, description) = ([], string.Empty);
+            return "it is a mission, which the server reads as it is and converts to no other form";
         }
     }
 

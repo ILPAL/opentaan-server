@@ -1,4 +1,5 @@
 using OpenTaan.Protocol.Characters;
+using OpenTaan.Protocol.Items;
 
 namespace OpenTaan.GameServer.Inventories;
 
@@ -11,6 +12,9 @@ internal static class InventoryRules
     /// clock the server shows times in. The schema checks the same bound.
     /// </summary>
     internal static readonly DateTimeOffset LastExpiry = new(2079, 6, 1, 0, 0, 0, TimeSpan.Zero);
+
+    /// <summary>The most soul points an item may bring a character to. What a match pays is not held to it.</summary>
+    internal const uint MostSoulPoints = 10_000;
 
     /// <summary>
     /// Where <paramref name="grants"/> go among <paramref name="owned"/>, in the order given, or
@@ -115,7 +119,7 @@ internal static class InventoryRules
     /// </summary>
     /// <remarks>
     /// A move never joins two stacks: the client shows no way to, and the two swap instead.
-    /// Which items may be worn as which part is the client's to check.
+    /// Which items may be worn as which part is checked before: see <see cref="ItemTable.IsWornAs"/>.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">A place is one no inventory has.</exception>
     internal static Placement? Move(IReadOnlyList<StoredItem> owned, SeenItem item, ItemPlace destination, uint destinationItemId)
@@ -163,8 +167,19 @@ internal static class InventoryRules
         return owned.Where(item.Is).Select(stored => (ItemUse?)new ItemUse(stored)).SingleOrDefault();
     }
 
+    /// <summary>
+    /// The soul points a character that has <paramref name="balance"/> of them has once an item
+    /// gives it <paramref name="points"/> more, or null if they do not all fit under
+    /// <see cref="MostSoulPoints"/>: the client does not use an item that would go past it.
+    /// </summary>
+    internal static uint? WithSoulPoints(uint balance, uint points) =>
+        (ulong)balance + points <= MostSoulPoints ? balance + points : null;
+
     /// <summary>Whether <paramref name="item"/> has expired by <paramref name="now"/>: it expires at the moment its expiry names.</summary>
-    internal static bool HasExpired(ItemDetails item, DateTimeOffset now) => item.ExpiresAt <= now;
+    internal static bool HasExpired(ItemDetails item, DateTimeOffset now) => HasExpired(item.ExpiresAt, now);
+
+    /// <summary>Whether what lasts until <paramref name="expiresAt"/>, or forever, has expired at <paramref name="now"/>.</summary>
+    internal static bool HasExpired(DateTimeOffset? expiresAt, DateTimeOffset now) => expiresAt <= now;
 
     /// <summary>The parts the equipment among <paramref name="owned"/> dresses, with no item where a part has none worn.</summary>
     internal static AppearanceSlot[] Equipment(IEnumerable<StoredItem> owned)
@@ -178,6 +193,24 @@ internal static class InventoryRules
         }
 
         return parts;
+    }
+
+    /// <summary>
+    /// The equipment among <paramref name="owned"/>, in the order of the parts it is worn as,
+    /// without any item worn as a part that <paramref name="itemTable"/> says it is not made for.
+    /// </summary>
+    internal static WornEquipment WornOf(IEnumerable<StoredItem> owned, ItemTable itemTable)
+    {
+        ArgumentNullException.ThrowIfNull(owned);
+        ArgumentNullException.ThrowIfNull(itemTable);
+
+        return new(
+        [
+            .. owned
+                .Where(item => item.Place.Kind == InventoryKind.Equipment && itemTable.IsWornAs(item.Details.ItemId, item.Place.Position))
+                .OrderBy(item => item.Place.Position)
+                .Select(item => new WornItem(item.Details.ItemId, item.Details.Options, item.Details.ExpiresAt)),
+        ]);
     }
 
     /// <summary>
@@ -237,20 +270,20 @@ internal static class InventoryRules
         }
 
         if (grant.Into is not (InventoryKind.Items or InventoryKind.Bingo)
-            || (grant.Into == InventoryKind.Bingo && (grant.WornAs is not null || grant.Days is not null)))
+            || (grant.Into == InventoryKind.Bingo && (grant.WornAs is not null || grant.Days is not null || grant.ExpiresAt is not null)))
         {
             throw new ArgumentOutOfRangeException(nameof(grant), grant, "An item not worn goes on the items page, or in the bingo inventory as a bingo material, which is never worn and never expires.");
         }
 
         DateTimeOffset? expiresAt = grant.Days switch
         {
-            null => null,
+            null => grant.ExpiresAt is { } expiry ? DateTimeOffset.FromUnixTimeSeconds(expiry.ToUnixTimeSeconds()) : null,
             0 => throw new ArgumentOutOfRangeException(nameof(grant), grant, "An item that expires lasts at least a day."),
             { } days => grantedAt.AddDays(days),
         };
         return expiresAt >= LastExpiry
             ? throw new ArgumentOutOfRangeException(nameof(grant), grant, "The client cannot show a day that far ahead.")
-            : new ItemDetails(grant.ItemId, grant.Quantity, expiresAt, grant.Variant1, grant.Variant2, grant.Variant3);
+            : new ItemDetails(grant.ItemId, grant.Quantity, expiresAt, grant.Variant1, grant.Variant2, grant.Variant3, grant.Options);
     }
 
     // The stack lowest on the items page that an item given with these details joins, if
@@ -298,12 +331,13 @@ internal sealed record Placement(
     IReadOnlyList<ItemMerge> Merged,
     IReadOnlySet<InventoryKind> Changed);
 
-/// <summary>A stack one of which is used, and how many of it are left.</summary>
+/// <summary>A stack some of which are used, and how many of it are left.</summary>
 /// <param name="Item">The stack.</param>
-internal readonly record struct ItemUse(StoredItem Item)
+/// <param name="Taken">How many are used, at most as many as it holds.</param>
+internal readonly record struct ItemUse(StoredItem Item, ushort Taken = 1)
 {
-    /// <summary>How many of the stack are left once one is used: none when it goes.</summary>
-    public ushort Left => (ushort)(Item.Details.Quantity - 1);
+    /// <summary>How many of the stack are left: none when it goes.</summary>
+    public ushort Left => (ushort)(Item.Details.Quantity - Taken);
 }
 
 /// <summary>An item to add, where it goes.</summary>

@@ -16,7 +16,7 @@ namespace OpenTaan.GameServer.DataSub;
 /// <param name="Field1C">A text, such as the stock's name.</param>
 /// <param name="Field20">A text, such as the name of a resource.</param>
 /// <param name="Field24">A text, such as what the stock is.</param>
-/// <param name="Field28">A 16-bit field.</param>
+/// <param name="MinimumLevel">The lowest level a character may buy it at.</param>
 /// <param name="Field2A">An 8-bit field.</param>
 /// <param name="Rows">Its rows, in order.</param>
 [WireClass("StockDef")]
@@ -26,7 +26,7 @@ public sealed record StockDef(
     string Field1C,
     string Field20,
     string Field24,
-    ushort Field28,
+    ushort MinimumLevel,
     byte Field2A,
     IReadOnlyList<ObjectPlace<StockInst>> Rows)
 {
@@ -37,7 +37,7 @@ public sealed record StockDef(
         Field1C: reader.ReadUtf16String(),
         Field20: reader.ReadUtf16String(),
         Field24: reader.ReadUtf16String(),
-        Field28: reader.ReadUInt16(),
+        MinimumLevel: reader.ReadUInt16(),
         Field2A: reader.ReadByte(),
         Rows: reader.ReadList(RecordObject.SmallestPlace, readRow));
 
@@ -49,7 +49,7 @@ public sealed record StockDef(
         writer.WriteUtf16String(Field1C);
         writer.WriteUtf16String(Field20);
         writer.WriteUtf16String(Field24);
-        writer.WriteUInt16(Field28);
+        writer.WriteUInt16(MinimumLevel);
         writer.WriteByte(Field2A);
         writer.WriteList(Rows, static (writer, row) => RecordObject.WritePlace(writer, row, static (writer, row) => row.Write(writer)));
     }

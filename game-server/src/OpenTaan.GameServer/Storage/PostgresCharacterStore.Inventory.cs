@@ -1,6 +1,7 @@
 using Npgsql;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Inventories;
+using OpenTaan.Protocol.Items;
 
 namespace OpenTaan.GameServer.Storage;
 
@@ -13,7 +14,7 @@ namespace OpenTaan.GameServer.Storage;
 public sealed partial class PostgresCharacterStore : IInventoryStore
 {
     private const string ItemsSql =
-        "SELECT item_uid, kind, position, item_id, quantity, expires_at, variant1, variant2, variant3 " +
+        "SELECT item_uid, kind, position, item_id, quantity, expires_at, variant1, variant2, variant3, option_types, option_values " +
         "FROM character_items WHERE character_id = $1 ORDER BY kind, position";
 
     private const string LockItemOwnerSql = "SELECT 1 FROM characters WHERE character_id = $1 FOR UPDATE";
@@ -34,15 +35,25 @@ public sealed partial class PostgresCharacterStore : IInventoryStore
 
     private const string RenameSql = "UPDATE characters SET name = $2, name_key = $3 WHERE character_id = $1";
 
+    private const string LockSoulPointsSql = "SELECT soul_points FROM characters WHERE character_id = $1 FOR UPDATE";
+
+    private const string SetSoulPointsSql = "UPDATE characters SET soul_points = $2 WHERE character_id = $1";
+
     private const string InsertItemSql =
-        "INSERT INTO character_items (character_id, kind, position, item_id, quantity, expires_at, variant1, variant2, variant3) " +
-        "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)";
+        "INSERT INTO character_items (character_id, kind, position, item_id, quantity, expires_at, " +
+        "variant1, variant2, variant3, option_types, option_values) " +
+        "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)";
+
+    // Only an item with none yet: of two connections that give one item abilities, the first does.
+    private const string GiveOptionsSql =
+        "UPDATE character_items SET option_types = $3, option_values = $4 WHERE character_id = $1 AND item_uid = $2 AND option_types IS NULL";
 
     // The same rule as InventoryRules.HasExpired, and the same order as ItemsSql.
     private const string RemoveExpiredSql =
         "WITH removed AS (DELETE FROM character_items WHERE character_id = $1 AND expires_at <= $2 " +
-        "RETURNING item_uid, kind, position, item_id, quantity, expires_at, variant1, variant2, variant3) " +
-        "SELECT item_uid, kind, position, item_id, quantity, expires_at, variant1, variant2, variant3 FROM removed ORDER BY kind, position";
+        "RETURNING item_uid, kind, position, item_id, quantity, expires_at, variant1, variant2, variant3, option_types, option_values) " +
+        "SELECT item_uid, kind, position, item_id, quantity, expires_at, variant1, variant2, variant3, option_types, option_values " +
+        "FROM removed ORDER BY kind, position";
 
     public async ValueTask<IReadOnlyList<StoredItem>> ReadItemsAsync(uint characterId, CancellationToken cancellationToken)
     {
@@ -169,20 +180,54 @@ public sealed partial class PostgresCharacterStore : IInventoryStore
             return RenameResult.Refused(RenameOutcome.NameTaken);
         }
 
-        if (use.Left > 0)
-        {
-            await ExecuteAsync(connection, transaction, SetQuantitySql, cancellationToken,
-                (long)characterId, (long)use.Item.ItemUid, (int)use.Left).ConfigureAwait(false);
-        }
-        else
-        {
-            await ExecuteAsync(connection, transaction, DropItemSql, cancellationToken, (long)characterId, (long)use.Item.ItemUid).ConfigureAwait(false);
-        }
+        await TakeLockedAsync(connection, transaction, characterId, use, cancellationToken).ConfigureAwait(false);
 
         var items = await ReadLockedAsync(connection, transaction, characterId, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return new RenameResult(RenameOutcome.Renamed, items, new HashSet<InventoryKind> { item.Kind });
     }
+
+    public async ValueTask<SoulPointsResult> AddSoulPointsAsync(uint characterId, UsedItem item, uint points, DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        if (await ScalarAsync(connection, transaction, LockSoulPointsSql, cancellationToken, (long)characterId).ConfigureAwait(false)
+            is not long current)
+        {
+            return SoulPointsResult.Refused(SoulPointsOutcome.NoSuchCharacter);
+        }
+
+        var owned = await ReadLockedAsync(connection, transaction, characterId, cancellationToken).ConfigureAwait(false);
+        if (InventoryRules.Use(owned, item) is not { } use)
+        {
+            return SoulPointsResult.Refused(SoulPointsOutcome.NotAsSeen);
+        }
+
+        if (InventoryRules.HasExpired(use.Item.Details, now))
+        {
+            return SoulPointsResult.Refused(SoulPointsOutcome.Expired);
+        }
+
+        if (InventoryRules.WithSoulPoints(checked((uint)current), points) is not { } balance)
+        {
+            return SoulPointsResult.Refused(SoulPointsOutcome.Full);
+        }
+
+        await ExecuteAsync(connection, transaction, SetSoulPointsSql, cancellationToken, (long)characterId, (long)balance).ConfigureAwait(false);
+        await TakeLockedAsync(connection, transaction, characterId, use, cancellationToken).ConfigureAwait(false);
+
+        var items = await ReadLockedAsync(connection, transaction, characterId, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return new SoulPointsResult(SoulPointsOutcome.Added, items, new HashSet<InventoryKind> { item.Kind });
+    }
+
+    // Takes what is used of a stack from a character whose row the transaction has locked.
+    private static Task TakeLockedAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, uint characterId, ItemUse use,
+        CancellationToken cancellationToken) =>
+        use.Left > 0
+            ? ExecuteAsync(connection, transaction, SetQuantitySql, cancellationToken, (long)characterId, (long)use.Item.ItemUid, (int)use.Left)
+            : ExecuteAsync(connection, transaction, DropItemSql, cancellationToken, (long)characterId, (long)use.Item.ItemUid);
 
     // Makes the changes of placement to the items of a character whose row the transaction has locked.
     private static async Task ApplyLockedAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
@@ -209,7 +254,8 @@ public sealed partial class PostgresCharacterStore : IInventoryStore
             await ExecuteAsync(connection, transaction, InsertItemSql, cancellationToken,
                 (long)characterId, (short)place.Kind, (short)place.Position, (long)details.ItemId, (int)details.Quantity,
                 details.ExpiresAt is { } expiry ? (object)expiry.ToUniversalTime() : DBNull.Value,
-                (int)details.Variant1, (int)details.Variant2, (int)details.Variant3).ConfigureAwait(false);
+                (int)details.Variant1, (int)details.Variant2, (int)details.Variant3,
+                Rows.OptionTypes(details.Options), Rows.OptionValues(details.Options)).ConfigureAwait(false);
         }
     }
 
@@ -219,6 +265,29 @@ public sealed partial class PostgresCharacterStore : IInventoryStore
     {
         await using var command = Command(connection, transaction, ItemsSql, [(long)characterId]);
         return await ReadItemsAsync(command, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async ValueTask<IReadOnlyList<StoredItem>> GiveOptionsAsync(uint characterId, IReadOnlyDictionary<ulong, OptionList> options,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        if (await ScalarAsync(connection, transaction, LockItemOwnerSql, cancellationToken, (long)characterId).ConfigureAwait(false) is null)
+        {
+            return [];
+        }
+
+        foreach (var (itemUid, given) in options)
+        {
+            await ExecuteAsync(connection, transaction, GiveOptionsSql, cancellationToken,
+                (long)characterId, (long)itemUid, Rows.OptionTypes(given), Rows.OptionValues(given)).ConfigureAwait(false);
+        }
+
+        var items = await ReadLockedAsync(connection, transaction, characterId, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return items;
     }
 
     public async ValueTask<ExpiryResult> RemoveExpiredAsync(uint characterId, DateTimeOffset now, CancellationToken cancellationToken)
@@ -252,7 +321,8 @@ public sealed partial class PostgresCharacterStore : IInventoryStore
                     reader.IsDBNull(5) ? null : reader.GetFieldValue<DateTimeOffset>(5),
                     reader.UnsignedShort(6),
                     reader.UnsignedShort(7),
-                    reader.UnsignedShort(8))));
+                    reader.UnsignedShort(8),
+                    reader.Options(typesColumn: 9, valuesColumn: 10))));
         }
 
         return items;

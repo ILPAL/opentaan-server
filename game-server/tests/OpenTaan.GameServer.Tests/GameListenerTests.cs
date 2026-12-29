@@ -6,6 +6,8 @@ using OpenTaan.GameServer;
 using OpenTaan.GameServer.Channels;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Friends;
+using OpenTaan.GameServer.Guilds;
+using OpenTaan.GameServer.Rankings;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.Protocol.Characters;
 
@@ -77,7 +79,11 @@ public sealed partial class GameListenerTests
             ChannelOptions? channelOptions = null,
             Func<IPAddress>? detectAddress = null,
             IFriendStore? friendStore = null,
-            ICharacterStore? characterStore = null)
+            ICharacterStore? characterStore = null,
+            IGuildStore? guildStore = null,
+            GuildOptions? guildOptions = null,
+            CharacterOptions? characterOptions = null,
+            IRankingStore? rankingStore = null)
         {
             options.BindAddress = (bindAddress ?? IPAddress.Loopback).ToString();
             options.Port = 0;
@@ -88,7 +94,11 @@ public sealed partial class GameListenerTests
                 channelOptions: channelOptions,
                 detectAddress: detectAddress,
                 friendStore: friendStore,
-                characterStore: characterStore);
+                characterStore: characterStore,
+                guildStore: guildStore,
+                guildOptions: guildOptions,
+                characterOptions: characterOptions,
+                rankingStore: rankingStore);
             var listener = new GameListener(Options.Create(options), services, NullLogger<GameListener>.Instance);
 
             await listener.StartAsync(CancellationToken.None);

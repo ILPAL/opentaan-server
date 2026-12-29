@@ -1,5 +1,6 @@
 using OpenTaan.GameServer.Inventories;
 using OpenTaan.Protocol.Characters;
+using OpenTaan.Protocol.Items;
 
 namespace OpenTaan.GameServer.Characters;
 
@@ -119,15 +120,52 @@ public sealed partial class InMemoryCharacterStore : IInventoryStore
             _names.Remove(character.Name);
             _names.Add(name, characterId);
             _characters[characterId] = character with { Info = character.Info with { Name = name } };
-            _items[characterId] =
-            [
-                .. owned.Where(stored => stored.ItemUid != use.Item.ItemUid),
-                .. use.Left > 0 ? [use.Item with { Details = use.Item.Details with { Quantity = use.Left } }] : Array.Empty<StoredItem>(),
-            ];
+            TakeLocked(characterId, owned, use);
             return ValueTask.FromResult(new RenameResult(
                 RenameOutcome.Renamed, ItemsOf(characterId), new HashSet<InventoryKind> { item.Kind }));
         }
     }
+
+    public ValueTask<SoulPointsResult> AddSoulPointsAsync(uint characterId, UsedItem item, uint points, DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            if (!_characters.TryGetValue(characterId, out var character))
+            {
+                return ValueTask.FromResult(SoulPointsResult.Refused(SoulPointsOutcome.NoSuchCharacter));
+            }
+
+            var owned = ItemsOf(characterId);
+            if (InventoryRules.Use(owned, item) is not { } use)
+            {
+                return ValueTask.FromResult(SoulPointsResult.Refused(SoulPointsOutcome.NotAsSeen));
+            }
+
+            if (InventoryRules.HasExpired(use.Item.Details, now))
+            {
+                return ValueTask.FromResult(SoulPointsResult.Refused(SoulPointsOutcome.Expired));
+            }
+
+            if (InventoryRules.WithSoulPoints(character.Info.SoulPoints, points) is not { } balance)
+            {
+                return ValueTask.FromResult(SoulPointsResult.Refused(SoulPointsOutcome.Full));
+            }
+
+            _characters[characterId] = character with { Info = character.Info with { SoulPoints = balance } };
+            TakeLocked(characterId, owned, use);
+            return ValueTask.FromResult(new SoulPointsResult(
+                SoulPointsOutcome.Added, ItemsOf(characterId), new HashSet<InventoryKind> { item.Kind }));
+        }
+    }
+
+    // Takes what is used of one of owned, the items of an existing character.
+    private void TakeLocked(uint characterId, StoredItem[] owned, ItemUse use) =>
+        _items[characterId] =
+        [
+            .. owned.Where(stored => stored.ItemUid != use.Item.ItemUid),
+            .. use.Left > 0 ? [use.Item with { Details = use.Item.Details with { Quantity = use.Left } }] : Array.Empty<StoredItem>(),
+        ];
 
     // Makes the changes of placement to owned, the items of an existing character.
     private void Apply(uint characterId, StoredItem[] owned, Placement placement)
@@ -144,6 +182,27 @@ public sealed partial class InMemoryCharacterStore : IInventoryStore
             .. placement.Added.Select(item => new StoredItem(_nextItemUid++, item.Place, item.Details)),
         ];
         _items[characterId] = items;
+    }
+
+    public ValueTask<IReadOnlyList<StoredItem>> GiveOptionsAsync(uint characterId, IReadOnlyDictionary<ulong, OptionList> options,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        lock (_lock)
+        {
+            if (_items.TryGetValue(characterId, out var owned))
+            {
+                _items[characterId] =
+                [
+                    .. owned.Select(item => item.Details.Options is null && options.TryGetValue(item.ItemUid, out var given)
+                        ? item with { Details = item.Details with { Options = given } }
+                        : item),
+                ];
+            }
+
+            return ValueTask.FromResult<IReadOnlyList<StoredItem>>(ItemsOf(characterId));
+        }
     }
 
     public ValueTask<ExpiryResult> RemoveExpiredAsync(uint characterId, DateTimeOffset now, CancellationToken cancellationToken)
@@ -172,10 +231,19 @@ public sealed partial class InMemoryCharacterStore : IInventoryStore
     private Character Dressed(Character character)
     {
         var appearance = character.Appearance;
-        var equipment = InventoryRules.Equipment(ItemsOf(character.CharacterId));
+        var owned = ItemsOf(character.CharacterId);
+        var equipment = InventoryRules.Equipment(owned);
+        var (place, rankedExperience) = _rankings?.StandingOf(character.CharacterId) ?? default;
         return character with
         {
+            Info = character.Info with
+            {
+                GuildName = _guilds?.NameOf(character.CharacterId) ?? string.Empty,
+                RankPlacement = place,
+                RankScore = rankedExperience,
+            },
             Appearance = new(appearance.Gender, appearance.Field08, appearance.Field0C, InventoryRules.Look(appearance.Slots, equipment)),
+            Worn = InventoryRules.WornOf(owned, ItemTable),
         };
     }
 }

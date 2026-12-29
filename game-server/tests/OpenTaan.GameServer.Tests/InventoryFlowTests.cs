@@ -1,5 +1,9 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using OpenTaan.GameServer.Characters;
+using OpenTaan.GameServer.DataSub;
 using OpenTaan.GameServer.Inventories;
+using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.Protocol;
 using OpenTaan.Protocol.Characters;
@@ -7,6 +11,7 @@ using OpenTaan.Protocol.Chat;
 using OpenTaan.Protocol.Items;
 using OpenTaan.Protocol.Lobby;
 using OpenTaan.Protocol.Rooms;
+using OpenTaan.Protocol.SoulMates;
 using static OpenTaan.Tests.GameServer.Playing;
 
 namespace OpenTaan.Tests.GameServer;
@@ -131,7 +136,7 @@ public sealed class InventoryFlowTests
             var seated = seat.Occupant!;
             Assert.NotEqual(host.Appearances[0], seated.Appearance);
             var undressed = new SlotOccupant(
-                seated.PlayerId, seated.CharacterId, seated.Name, seated.GuildName, seated.Level, seated.Team, host.Appearances[0], seated.WeaponId);
+                seated.PlayerId, seated.CharacterId, seated.Name, seated.GuildName, seated.Level, seated.Team, host.Appearances[0], seated.WeaponId, seated.Options);
             Assert.Equal(
                 new PcGameSessionUpdateSlot(SlotChange.Seated, new GameSlotInfo(seat.SlotIndex, seat.Status, undressed), string.Empty),
                 await seer.ReceiveAsync<PcGameSessionUpdateSlot>(PcGameSessionUpdateSlot.TryRead));
@@ -204,7 +209,7 @@ public sealed class InventoryFlowTests
         var (store, time, services) = Server();
         await using var owner = await ArriveAsync(services, 0, "Kimi");
         var kimi = owner.CharacterIds[0];
-        var worn = Assert.Single(await GrantAsync(store, time, kimi, Item(510_001, wornAs: 6)));
+        var worn = Assert.Single(await GrantAsync(store, time, kimi, Item(510_001, wornAs: 2)));
         var equipment = InventoryTypeIds.Of(0, InventoryKind.Equipment);
 
         await owner.SendAsync(Move(await AccountOfAsync(store, kimi), worn, worn.Place, worn.Details.ItemId));
@@ -237,7 +242,7 @@ public sealed class InventoryFlowTests
             var seat = shown.Single(slot => slot.Occupant?.CharacterId == kimi);
             var seated = seat.Occupant!;
             var undressed = new SlotOccupant(
-                seated.PlayerId, seated.CharacterId, seated.Name, seated.GuildName, seated.Level, seated.Team, host.Appearances[0], seated.WeaponId);
+                seated.PlayerId, seated.CharacterId, seated.Name, seated.GuildName, seated.Level, seated.Team, host.Appearances[0], seated.WeaponId, seated.Options);
             Assert.Equal(
                 new PcGameSessionUpdateSlot(SlotChange.Seated, new GameSlotInfo(seat.SlotIndex, seat.Status, undressed), string.Empty),
                 await seer.ReceiveAsync<PcGameSessionUpdateSlot>(PcGameSessionUpdateSlot.TryRead));
@@ -247,6 +252,66 @@ public sealed class InventoryFlowTests
             new PrMoveInventoryItem(InventoryTypeIds.Of(0, InventoryKind.Equipment), InventoryTypeIds.Of(0, InventoryKind.Items)),
             await host.ReceiveAsync<PrMoveInventoryItem>(PrMoveInventoryItem.TryRead));
         await QuietAsync(host, guest);
+    }
+
+    [Fact]
+    public async Task AnItemIsNotWornAsAPartItIsNotMadeForNorTradedForOneAndMovesNothing()
+    {
+        var (store, time, services) = Server();
+        await using var player = await ArriveAsync(services, 0, "Kimi");
+        var kimi = player.CharacterIds[0];
+        var granted = await GrantAsync(store, time, kimi,
+            Item(510_001, wornAs: 2), Item(510_002), Item(SessionHarness.RingId), Item(SessionHarness.RenameItemId), Item(500_001));
+        var (worn, hat, ring, letter, unknown) = (granted[0], granted[1], granted[2], granted[3], granted[4]);
+        var account = await AccountOfAsync(store, kimi);
+
+        PqMoveInventoryItem[] refused =
+        [
+            // A hat as the part beside its own, and as the last; then a ring over the hat worn.
+            Move(account, hat, new(InventoryKind.Equipment, 3), 0),
+            Move(account, hat, new(InventoryKind.Equipment, 15), 0),
+            Move(account, ring, worn.Place, worn.Details.ItemId),
+
+            // An item that is not worn at all, and one the table does not have.
+            Move(account, letter, new(InventoryKind.Equipment, 0), 0),
+            Move(account, unknown, new(InventoryKind.Equipment, 0), 0),
+
+            // The hat worn, taken off to where the ring is, would put the ring on as a hat; and
+            // it is no more a hat on another part.
+            Move(account, worn, ring.Place, ring.Details.ItemId),
+            Move(account, worn, new(InventoryKind.Equipment, 3), 0),
+        ];
+        foreach (var request in refused)
+        {
+            await player.SendAsync(request);
+            Assert.Equal(new PrMoveInventoryItem(0, 0), await player.ReceiveAsync<PrMoveInventoryItem>(PrMoveInventoryItem.TryRead));
+        }
+
+        await QuietAsync(player);
+        Assert.Equal(granted, await store.ReadItemsAsync(kimi, Cancel));
+
+        // Taken off to where the other hat is, the two trade places.
+        await player.SendAsync(Move(account, worn, hat.Place, hat.Details.ItemId));
+        await player.ReceiveAsync<PcUpdateInventory>(PcUpdateInventory.TryRead);
+        await player.ReceiveAsync<PcUpdateInventory>(PcUpdateInventory.TryRead);
+        Assert.NotEqual(new PrMoveInventoryItem(0, 0), await player.ReceiveAsync<PrMoveInventoryItem>(PrMoveInventoryItem.TryRead));
+        Assert.Equal((hat with { Place = worn.Place }, worn with { Place = hat.Place }), ((await store.ReadItemsAsync(kimi, Cancel))[0], (await store.ReadItemsAsync(kimi, Cancel))[1]));
+    }
+
+    [Fact]
+    public async Task AnItemLeftOnAPartItIsNotMadeForCanBeTakenOff()
+    {
+        var (store, time, services) = Server();
+        await using var player = await ArriveAsync(services, 0, "Kimi");
+        var kimi = player.CharacterIds[0];
+        var worn = Assert.Single(await GrantAsync(store, time, kimi, Item(510_001, wornAs: 5)));
+
+        await player.SendAsync(Move(await AccountOfAsync(store, kimi), worn, new(InventoryKind.Items, 0), 0));
+
+        await player.ReceiveAsync<PcUpdateInventory>(PcUpdateInventory.TryRead);
+        await player.ReceiveAsync<PcUpdateInventory>(PcUpdateInventory.TryRead);
+        Assert.NotEqual(new PrMoveInventoryItem(0, 0), await player.ReceiveAsync<PrMoveInventoryItem>(PrMoveInventoryItem.TryRead));
+        Assert.Equal([worn with { Place = new(InventoryKind.Items, 0) }], await store.ReadItemsAsync(kimi, Cancel));
     }
 
     [Fact]
@@ -416,7 +481,7 @@ public sealed class InventoryFlowTests
             var seat = shown.Single(slot => slot.Occupant?.CharacterId == kimi);
             var seated = seat.Occupant!;
             var renamed = new SlotOccupant(
-                seated.PlayerId, seated.CharacterId, "Phương", seated.GuildName, seated.Level, seated.Team, seated.Appearance, seated.WeaponId);
+                seated.PlayerId, seated.CharacterId, "Phương", seated.GuildName, seated.Level, seated.Team, seated.Appearance, seated.WeaponId, seated.Options);
             Assert.Equal(
                 new PcGameSessionUpdateSlot(SlotChange.Seated, new GameSlotInfo(seat.SlotIndex, seat.Status, renamed), string.Empty),
                 await seer.ReceiveAsync<PcGameSessionUpdateSlot>(PcGameSessionUpdateSlot.TryRead));
@@ -519,6 +584,133 @@ public sealed class InventoryFlowTests
     }
 
     [Fact]
+    public async Task AnItemForSoulPointsGivesThemAndTheAnswerIsAllTheClientIsToldOfThem()
+    {
+        var (store, time, services) = Server();
+        await using var owner = await ArriveAsync(services, ChannelId, "Kimi");
+        var kimi = owner.CharacterIds[0];
+        var card = Assert.Single(await GrantAsync(store, time, kimi, Item(SessionHarness.SoulPointsItemId, quantity: 2)));
+        await EnterLobbyAsync(owner);
+        await using var watcher = await ArriveAsync(services, ChannelId, "Rong");
+        await EnterListedLobbyAsync(watcher, owner);
+
+        // Only a rename has a text, and only its answer has one.
+        await owner.SendAsync(Use(0, card, "Phương"));
+
+        var left = card with { Details = card.Details with { Quantity = 1 } };
+        Assert.Equal(
+            new PcUpdateInventory(0, Inventory(0, InventoryKind.Items, Sent(left, GameDateTime.Never))),
+            await owner.ReceiveAsync<PcUpdateInventory>(PcUpdateInventory.TryRead));
+        Assert.Equal(
+            new PrUseInventoryItem(0, SessionHarness.SoulPointsItemId, UseItemResult.Used, string.Empty),
+            await owner.ReceiveAsync<PrUseInventoryItem>(PrUseInventoryItem.TryRead));
+
+        // The client adds the points itself, so the new number of them would count them twice.
+        await QuietAsync(owner, watcher);
+        var after = (await store.FindByIdAsync(kimi, Cancel))!;
+        Assert.Equal((600u, "Kimi"), (after.Info.SoulPoints, after.Name));
+        Assert.Equal([left], await store.ReadItemsAsync(kimi, Cancel));
+    }
+
+    [Fact]
+    public async Task TheSecondAccountsCharacterIsGivenSoulPointsInItsOwnSlot()
+    {
+        var (store, time, services) = Server();
+        await using var player = await ArriveAsync(services, 0, "Kimi", "Rong");
+        var card = Assert.Single(await GrantAsync(store, time, player.CharacterIds[1], Item(SessionHarness.SoulPointsItemId)));
+
+        await player.SendAsync(Use(1, card, string.Empty));
+
+        Assert.Equal(new PcUpdateInventory(1, Inventory(1, InventoryKind.Items)), await player.ReceiveAsync<PcUpdateInventory>(PcUpdateInventory.TryRead));
+        Assert.Equal(
+            new PrUseInventoryItem(1, SessionHarness.SoulPointsItemId, UseItemResult.Used, string.Empty),
+            await player.ReceiveAsync<PrUseInventoryItem>(PrUseInventoryItem.TryRead));
+        Assert.Equal((0u, 600u),
+            ((await store.FindByIdAsync(player.CharacterIds[0], Cancel))!.Info.SoulPoints,
+            (await store.FindByIdAsync(player.CharacterIds[1], Cancel))!.Info.SoulPoints));
+    }
+
+    [Fact]
+    public async Task SoulPointsPastTheClientsLimitAreAnsweredSoAndAnItemNotOwnedOrExpiredAsFailedAndNothingChanges()
+    {
+        var (store, time, services) = Server();
+        await using var player = await ArriveAsync(services, 0, "Kimi");
+        await using var other = await ArriveAsync(services, 0, "Rong");
+        var kimi = player.CharacterIds[0];
+        var granted = await GrantAsync(store, time, kimi, Item(SessionHarness.SoulPointsItemId, quantity: 2), Item(SessionHarness.SoulPointsItemId, days: 1));
+        var others = Assert.Single(await GrantAsync(store, time, other.CharacterIds[0], Item(SessionHarness.SoulPointsItemId)));
+        var used = new UsedItem(granted[0].ItemUid, granted[0].Place.Kind, granted[0].Details.ItemId);
+        Assert.Equal(SoulPointsOutcome.Added, (await store.AddSoulPointsAsync(kimi, used, 9_401, time.GetUtcNow(), Cancel)).Outcome);
+        var before = await store.ReadItemsAsync(kimi, Cancel);
+        time.Advance(TimeSpan.FromDays(1));
+
+        foreach (var (item, result) in new[]
+        {
+            (granted[0], UseItemResult.SoulPointsFull), (granted[1], UseItemResult.Failed), (others, UseItemResult.Failed),
+        })
+        {
+            await player.SendAsync(Use(0, item, string.Empty));
+            Assert.Equal(
+                new PrUseInventoryItem(0, SessionHarness.SoulPointsItemId, result, string.Empty),
+                await player.ReceiveAsync<PrUseInventoryItem>(PrUseInventoryItem.TryRead));
+        }
+
+        await QuietAsync(player, other);
+        Assert.Equal(9_401u, (await store.FindByIdAsync(kimi, Cancel))!.Info.SoulPoints);
+        Assert.Equal(before, await store.ReadItemsAsync(kimi, Cancel));
+    }
+
+    [Fact]
+    public async Task AnItemForSoulPointsIsUsedInTheOrderOfWhatMatchesPay()
+    {
+        var store = new InMemoryCharacterStore();
+        var time = new ManualTime();
+        var payouts = new MatchPayouts(store, Options.Create(SessionHarness.ShippedRewardOptions()), time, NullLogger<MatchPayouts>.Instance);
+        var services = SessionHarness.Services(requireRegistration: false, characterStore: store, channelOptions: Channels(), time: time, payouts: payouts);
+        await using var player = await ArriveAsync(services, 0, "Kimi");
+        var kimi = player.CharacterIds[0];
+        var card = Assert.Single(await GrantAsync(store, time, kimi, Item(SessionHarness.SoulPointsItemId)));
+        var kept = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var paying = payouts.InProgressOrderAsync(async () =>
+        {
+            await kept.Task;
+            player.Connection.Session.Send(new PcSoulMateUpdateSoulPoint(kimi, 0));
+            return true;
+        }, Cancel).AsTask();
+
+        await player.SendAsync(Use(0, card, string.Empty));
+
+        // Long enough for a use that waited for nothing to be answered first.
+        await Task.Delay(TimeSpan.FromMilliseconds(200), Cancel);
+        kept.SetResult();
+        Assert.True(await paying);
+
+        // The number a match leaves comes first, and the client adds the item's to it.
+        Assert.Equal(new PcSoulMateUpdateSoulPoint(kimi, 0), await player.ReceiveAsync(PcSoulMateUpdateSoulPoint.TryRead));
+        await player.ReceiveAsync<PcUpdateInventory>(PcUpdateInventory.TryRead);
+        Assert.Equal(UseItemResult.Used, (await player.ReceiveAsync<PrUseInventoryItem>(PrUseInventoryItem.TryRead)).Result);
+    }
+
+    [Fact]
+    public async Task WithATableThatDoesNotSayHowManySoulPointsAnItemGivesItsUseIsAnsweredAsFailed()
+    {
+        var store = new InMemoryCharacterStore();
+        var time = new ManualTime();
+        var services = Services(time: time, characters: store,
+            items: new ItemTable([new ItemDefinition(SessionHarness.SoulPointsItemId, ItemType.SoulPoints)]));
+        await using var player = await ArriveAsync(services, 0, "Kimi");
+        var card = Assert.Single(await GrantAsync(store, time, player.CharacterIds[0], Item(SessionHarness.SoulPointsItemId)));
+
+        await player.SendAsync(Use(0, card, string.Empty));
+
+        Assert.Equal(
+            new PrUseInventoryItem(0, SessionHarness.SoulPointsItemId, UseItemResult.Failed, string.Empty),
+            await player.ReceiveAsync<PrUseInventoryItem>(PrUseInventoryItem.TryRead));
+        await QuietAsync(player);
+        Assert.Equal([card], await store.ReadItemsAsync(player.CharacterIds[0], Cancel));
+    }
+
+    [Fact]
     public async Task WithNoTableOfTheClientsItemsEveryUseIsAnsweredAsFailed()
     {
         var store = new InMemoryCharacterStore();
@@ -534,6 +726,40 @@ public sealed class InventoryFlowTests
             await player.ReceiveAsync<PrUseInventoryItem>(PrUseInventoryItem.TryRead));
         await QuietAsync(player);
         Assert.Equal([card], await store.ReadItemsAsync(player.CharacterIds[0], Cancel));
+    }
+
+    [Fact]
+    public async Task ARingWithoutAbilitiesIsGivenThemOnceWhenItsCharacterIsSelectedAndARoomShowsThem()
+    {
+        var (store, time, services) = Server();
+        await using var host = await ArriveAsync(services, ChannelId, "Kimi");
+        var kimi = host.CharacterIds[0];
+        await GrantAsync(store, time, kimi, Item(SessionHarness.RingId, wornAs: 14), Item(510_001), Item(SessionHarness.RingId));
+
+        await host.SendAsync(new PqSelectCharacter(host.CharacterIds));
+        var selected = await host.ReceiveAsync<PrSelectCharacter>(PrSelectCharacter.TryRead);
+        await host.SendAsync(new PqSelectCharacter(host.CharacterIds));
+        var again = await host.ReceiveAsync<PrSelectCharacter>(PrSelectCharacter.TryRead);
+
+        var worn = Assert.Single(selected.EquipmentInventories[0].Items).Options!;
+        Assert.Equal(3, worn.Options.Count);
+        Assert.Equal([false, true], selected.ItemInventories[0].Items.Select(item => item.Options is not null));
+        Assert.Equal(selected.EquipmentInventories, again.EquipmentInventories);
+        Assert.Equal(selected.ItemInventories, again.ItemInventories);
+        var kept = await store.ReadItemsAsync(kimi, Cancel);
+        Assert.Equal(worn, kept[0].Details.Options);
+
+        await MoveAsync(host, ChannelId);
+        await EnterLobbyAsync(host);
+        var room = await CreatedAsync(host);
+        Assert.Equal(worn, room.Slots.Single(slot => slot.Occupant is not null).Occupant!.Options);
+
+        await host.SendAsync(Move(await AccountOfAsync(store, kimi), kept[0], new ItemPlace(InventoryKind.Items, 5), 0));
+        var off = await host.ReceiveAsync<PcUpdateInventory>(PcUpdateInventory.TryRead);
+        Assert.Empty(off.Inventory.Items);
+        var page = await host.ReceiveAsync<PcUpdateInventory>(PcUpdateInventory.TryRead);
+        Assert.Equal(worn, page.Inventory.Items.Single(item => item.Position == 5).Options);
+        Assert.Equal(OptionList.Empty, (await host.ReceiveAsync<PcGameSessionUpdateSlot>(PcGameSessionUpdateSlot.TryRead)).Slot.Occupant!.Options);
     }
 
     // The clock starts at 12:00:01.5 UTC on 15 January 2026, a moment between two steps.
@@ -584,7 +810,7 @@ public sealed class InventoryFlowTests
 
     private static InventoryItem Sent(StoredItem item, GameDateTime expiresAt) => new(
         item.ItemUid, item.Place.Position, item.Details.ItemId, item.Details.Quantity, 0, expiresAt,
-        item.Details.Variant1, item.Details.Variant2, item.Details.Variant3);
+        item.Details.Variant1, item.Details.Variant2, item.Details.Variant3, item.Details.Options);
 
     // 19:00:04 on a day of January 2026 in the zone: the step after an item given at the
     // clock's start, some whole days later, expires.

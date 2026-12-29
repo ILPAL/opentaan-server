@@ -139,10 +139,32 @@ public sealed class ItemDefTable
 
     /// <summary>
     /// What this server uses of the items: each one by the key the client finds it by, with
-    /// the kind of item it is, in the order of their keys.
+    /// the kind of item it is, its category, what its abilities are drawn from, if it has any,
+    /// and the soul points it gives, if it is an item for that, in the order of their keys.
     /// </summary>
-    public IReadOnlyList<ItemDefinition> ToDefinitions() =>
-        [.. Items.Select(entry => new ItemDefinition(entry.Key, (ItemType)entry.Item.Type)).OrderBy(item => item.ItemId)];
+    public IReadOnlyList<ItemDefinition> ToDefinitions()
+    {
+        // A place may name a group written in an item before it.
+        var groups = Items.SelectMany(entry => entry.Item.OptionGroups)
+            .Where(place => place.Written is not null)
+            .ToDictionary(place => place.ObjectKey, place => RangesOf(place.Written!));
+        return
+        [
+            .. Items.Select(entry => new ItemDefinition(
+                entry.Key,
+                (ItemType)entry.Item.Type,
+                entry.Item.OptionGroups.Count > 0 ? [.. entry.Item.OptionGroups.Select(place => groups[place.ObjectKey])] : null,
+                (ItemCategory)entry.Item.Field10,
+                (ItemType)entry.Item.Type == ItemType.SoulPoints ? entry.Item.SoulPoints : null))
+                .OrderBy(item => item.ItemId),
+        ];
+
+        static IReadOnlyList<OptionRange> RangesOf(ItemOptionGroupDef group) =>
+        [
+            .. group.Entries.Select(entry => new OptionRange(
+                entry.Field00, BitConverter.UInt32BitsToSingle(entry.Field04), BitConverter.UInt32BitsToSingle(entry.Field08))),
+        ];
+    }
 
     /// <summary>The table's records, as the client's own file holds them.</summary>
     public byte[] ToRecords()

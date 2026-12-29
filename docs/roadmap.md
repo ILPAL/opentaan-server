@@ -1,7 +1,7 @@
 # Roadmap
 
 Where OpenTaan stands against its plan: what was decided at the start, what is
-built, and what comes next. Last updated 2026-11-27.
+built, and what comes next. Last updated 2026-12-29.
 
 ## Goals
 
@@ -23,7 +23,7 @@ built, and what comes next. Last updated 2026-11-27.
 | Database schema | Owned by `database/migrations`, applied by Flyway; services only validate it | Done |
 | Operator login | Keycloak (OpenID Connect); roles in Keycloak, permissions in code | Done |
 | Admin UI | Operator portal served by the admin server | Not started; Swagger UI shows the API meanwhile |
-| Game client files | Supplied locally and mounted at runtime | Done: `client-data/` holds a host's copies of the client's item drop table, shop table and item table, mounted read-only into the container. The server reads each as the client's own file, its XML or its JSON, and two commands identify the tables a folder holds and convert one form to another. The default server draws its item boxes from the item IDs in `appsettings.json`. |
+| Game client files | Supplied locally and mounted at runtime | Done: `client-data/` holds a host's copies of the client's item drop table, shop table, item table and bingo card table, and of its missions' files, mounted read-only into the container. The server reads each table as the client's own file, its XML or its JSON, and two commands identify the tables a folder holds and convert one form to another. The default server draws its item boxes from the item IDs in `appsettings.json`. |
 | Finance controls | Four-eyes approval, idempotency keys, append-only audit trail; double-entry ledger optional | Partly: four-eyes, idempotency and the audit trail done; ledger not planned yet |
 | Quality in CI | Testcontainers, architecture rules as tests, security scanning, metrics dashboards | Partly: Testcontainers, architecture rules, image scanning and Dependabot done; CodeQL and dashboards not started |
 
@@ -50,8 +50,8 @@ What a reviewer should be able to see and run, end to end.
 | Area | What exists |
 |---|---|
 | Repository setup | `.gitignore`, `.gitattributes`, `.editorconfig` |
-| Database | `V1` initial schema (11 tables); `V2` economy adjustments and the outbox, with the approval rules as constraints; `V3` the audit trail; `V4` and `V5` accounts and characters as the game server keeps them; `V6` the matches and what each paid; `V7` their card offers and the cards picked and paid once, with their rules as constraints; `V8` friends and `V9` soul mates, with `V10` the week a soul mate award counts in and `V11` the soul points a match paid; `V12` each character's mail; `V13` the items each character owns and `V14` what each purchase from the shop cost and gave |
-| Game server | .NET 10 solution: transport framing and the packet cipher, handshake keys that can never switch encryption off, codecs for the handshake, the account and login packets, the character packets, the channel and lobby packets and the room packets, a session per connection with connection limits, idle and send timeouts, account check, creation and login with accounts in PostgreSQL, one live connection per account, character naming, creation, selection and deletion with characters in PostgreSQL and one character per account, rooms created, entered, quick-joined and left in each channel's lobby, with mission rooms and connections playing two accounts, what players do in a waiting room (ready, team, weapon, the host's options with the maps and missions the client lists, slots, expulsions), and a match from its start to its result screen, a mission's (each level begun once, its first turn once every client is ready) or one between two teams of any size (a random map drawn at each start, the first turn once every client has loaded, a team losing once it has nobody left in play), with turns of shots every client plays back before the next, a mission's enemies taking a turn of their own after every shot, the teams taking turns, passes, walks, deaths and ghosts, giving up, leaving, the end and what it pays each character, kept once in PostgreSQL with the level its experience reaches in a table of levels, result cards that pay gold or experience once for each character that picks, and items and ghosts, a mission's as the clients decide them and between teams the boxes on the field, the server's own boxes and the items of ghosts' catches and bonuses decided on the server from the configured item ID pool, each passed on to the clients that act on it, each character's items kept in PostgreSQL and sent at selection, their expiry, the shop, and moving, wearing, throwing away and using items, the client's tables read in the client's own form, as XML or as JSON, the reference sessions replayed through the codecs and played against real connections, architecture rules |
+| Database | `V1` initial schema (11 tables); `V2` economy adjustments and the outbox, with the approval rules as constraints; `V3` the audit trail; `V4` and `V5` accounts and characters as the game server keeps them; `V6` the matches and what each paid; `V7` their card offers and the cards picked and paid once, with their rules as constraints; `V8` friends and `V9` soul mates, with `V10` the week a soul mate award counts in and `V11` the soul points a match paid; `V12` each character's mail; `V13` the items each character owns and `V14` what each purchase from the shop cost and gave; `V15` the bingo materials each character owns, `V16` its bingo cards, and `V17` the cells filled on them and what each completed card gave; `V18` the abilities each item was given for itself, and `V19` the gold a purchase gave; `V20` guilds, each with one master among its members; `V21` the ranking of characters as its last update made it, and `V22` the unused place and score of `V5` dropped |
+| Game server | .NET 10 solution: transport framing and the packet cipher, handshake keys that can never switch encryption off, codecs for the handshake, the account and login packets, the character packets, the channel and lobby packets and the room packets, a session per connection with connection limits, idle and send timeouts, account check, creation and login with accounts in PostgreSQL, one live connection per account, character naming, creation, selection and deletion with characters in PostgreSQL and one character per account, rooms created, entered, quick-joined and left in each channel's lobby, with mission rooms and connections playing two accounts, what players do in a waiting room (ready, team, weapon, the host's options with the maps and missions the client lists, slots, expulsions), and a match from its start to its result screen, a mission's (each level begun once, its first turn once every client is ready) or one between two teams of any size (a random map drawn at each start, the first turn once every client has loaded, a team losing once it has nobody left in play), with turns of shots every client plays back before the next, a mission's enemies taking a turn of their own after every shot, the teams taking turns, passes, walks, deaths and ghosts, giving up, leaving, the end and what it pays each character, kept once in PostgreSQL with the level its experience reaches in a table of levels, result cards that pay gold or experience once for each character that picks, and items and ghosts, a mission's as the clients decide them and between teams the boxes on the field, the server's own boxes and the items of ghosts' catches and bonuses decided on the server from the configured item ID pool, each passed on to the clients that act on it, each character's items kept in PostgreSQL and sent at selection, their expiry, the shop, and moving, wearing, throwing away and using items, bingo cards bought, filled and claimed for their reward, the abilities of rings, bracelets and necklaces, with the bonuses they add to what a match pays, the bonuses of the sets of clothes a character wears, each item worn only as the part the client's item table makes it for, each team's turns going to the character whose turns took the least first, guilds founded, joined by invitation, left and handed over, with grades, a notice, a chat and points from the matches their members play, a ranking of characters updated every hour and shown by page, by search and one by one, the client's tables read in the client's own form, as XML or as JSON, the reference sessions replayed through the codecs and played against real connections, architecture rules |
 | Admin server | Contract-first API, Keycloak token validation, role-to-permission mapping, read-only account data, problem-details errors |
 | Local stack | docker-compose with PostgreSQL 18, Flyway, Keycloak and both servers; secrets as files; operator script with no committed credentials |
 | CI | `game-server`, `admin-server` and `stack` workflows; the stack job signs operators in, takes an adjustment through four-eyes approval and checks the audit trail it left |
@@ -61,7 +61,7 @@ What a reviewer should be able to see and run, end to end.
 | Decisions and security | Ten decision records in `docs/adr`; a threat model with each threat's control, test and status; a case study of how correctness is checked; a test that two concurrent decisions leave exactly one |
 | Security scanning | `security` workflow: both images built, scanned with Trivy on every change and weekly, failing on fixable HIGH or CRITICAL findings, with a CycloneDX SBOM kept per image; Dockerfile checks; Dependabot for Maven, NuGet, base images, compose images and actions; every action pinned to a commit hash |
 
-Tests today: game server 1143, of which 21 need the reference sessions and skip without them, and 54 need PostgreSQL, which CI always gives them; admin server 61 unit tests and 25 integration tests.
+Tests today: game server 2452, of which 21 need the reference sessions and 16 a copy of the client's files, and skip without them, and 213 need PostgreSQL, which CI always gives them; admin server 61 unit tests and 25 integration tests.
 
 ## Next
 
@@ -76,20 +76,19 @@ In order. Each item is one pull request unless noted.
    waiting room (getting ready, changing team or weapon, the room's options, opening
    and closing slots, and expelling a player), and a match from its start to its
    result screen, turn by turn, a mission's or one between two teams of any size
-   on a map drawn at each start for a random pick, with a captain chosen for each
+   on a map drawn at each start for a random pick, each character at one of the
+   map's own places, with a captain chosen for each
    team in the modes with captains, a mission's enemies taking a turn of their own
-   after every shot, and its items and ghosts, a mission's as the clients decide them
+   after every shot, a mission lost once a level runs out of turns, and its items and
+   ghosts, a mission's as the clients decide them
    and, between teams, the item boxes on the field and the items of ghosts' catches
    and bonuses decided on the server, the result cards, and the scoreboard's
    kills, damage, support and hit rate with stats-based team pay and medals,
-   are implemented. The next pull requests cover a mission lost once a level runs
-   out of turns and the rest of the item rules between teams,
+   are implemented. The next pull requests cover the rest of the item rules between teams,
    decided on the server (the items each character holds and uses, the team
    gauge of the modes without items, and the damage poison does, which needs
    each character's health).
-2. **Shop and inventory, continued.** Gifts between characters, bingo cards with
-   the materials that fill them, and the part an item is worn as checked on the
-   server against the client's item table.
+2. **Shop and inventory, continued.** Gifts between characters.
 3. **CodeQL.** Static analysis of the Java and C# code, reported through GitHub
    code scanning.
 4. **Operator portal.** Pages served by the admin server: account lookup, requesting
@@ -97,15 +96,17 @@ In order. Each item is one pull request unless noted.
 
 ## Later
 
-- **Match details.** Where each character starts on each map and the card quiz
-  the client shows only when a room's chances are cards, which it never asks for
-  itself. Every match starts its characters in one place, as in the reference sessions.
+- **The card quiz.** The client shows it only when a room's chances are cards, which it
+  never asks for itself.
 - **Captains checked on the server.** A captain's doubled shots counted against
   the captains the start named, and items given to a captain or by a ghost checked
   against the turn and the team; the clients decide both until then.
 - **Arena rooms.** Rooms in arena channels, whose room reply and slot changes
   carry the names of the two teams. The room codecs carry those names already,
   and this server sends them empty until then.
+- **Teams of the league.** Teams that play in arena rooms, their own ranking, and
+  the line for a character's team in profiles and in the ranking of characters,
+  which stays empty until then.
 - **Control channel.** The signed connection from the admin server to the game
   server: `contracts/control-channel` schemas first, then live actions such as
   disconnecting a session, and a dispatcher that delivers approved adjustments

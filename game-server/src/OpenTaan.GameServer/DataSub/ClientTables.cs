@@ -16,6 +16,8 @@ internal static class ClientTables
         ItemDropTable.Holds(records) ? ItemDropTable.Name
         : ShopTable.Holds(records) ? ShopTable.Name
         : ItemDefTable.Holds(records) ? ItemDefTable.Name
+        : BingoCardTable.Holds(records) ? BingoCardTable.Name
+        : OptionTable.Holds(records) ? OptionTable.Name
         : null;
 
     /// <summary>Why <paramref name="records"/>, which do not hold the table <paramref name="name"/>, are refused as it.</summary>

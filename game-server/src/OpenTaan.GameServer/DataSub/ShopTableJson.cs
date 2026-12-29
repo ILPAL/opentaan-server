@@ -9,8 +9,9 @@ namespace OpenTaan.GameServer.DataSub;
 /// </summary>
 /// <remarks>
 /// It holds only what this server uses, so it does not convert back to the client's own
-/// file. An item that never expires has no <c>days</c>. Reading refuses a member it does
-/// not expect, a missing one, and a row or an item that is null.
+/// file. An item that never expires has no <c>days</c>, a row that sells no bingo card no
+/// <c>bingoCardId</c>, one any character may buy no <c>minimumLevel</c>, and one that gives
+/// no gold no <c>givenGold</c>. Reading refuses a member it does not expect, a missing one, and a row or an item that is null.
 /// </remarks>
 /// <seealso cref="ShopTable.TryGetListedRows"/>
 public static class ShopTableJson

@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using OpenTaan.GameServer;
 using OpenTaan.GameServer.Accounts;
 using OpenTaan.GameServer.Channels;
@@ -11,6 +12,8 @@ using OpenTaan.Protocol.Accounts;
 using OpenTaan.Protocol.Channels;
 using OpenTaan.Protocol.Characters;
 using OpenTaan.Protocol.Friends;
+using OpenTaan.Protocol.Guilds;
+using OpenTaan.Protocol.Items;
 using OpenTaan.Protocol.Lobby;
 using OpenTaan.Protocol.Rooms;
 
@@ -32,6 +35,9 @@ internal sealed record Player(
 
     /// <summary>The ids of its characters, in the order of its accounts.</summary>
     public IReadOnlyList<uint> CharacterIds => [.. Characters.Select(character => character.CharacterId)];
+
+    /// <summary>Whether its client was told of its guild, or that it has none, as one is on its first lobby entry only.</summary>
+    public bool ToldOfGuild { get; set; }
 
     /// <summary>Reads the next packet, failing the test if it is not one of these.</summary>
     public Task<TPacket> ReceiveAsync<TPacket>(PacketDecoder<TPacket> decode)
@@ -79,7 +85,10 @@ internal static class Playing
         MatchOptions? matches = null,
         RewardOptions? rewards = null,
         ICharacterStore? characters = null,
-        ItemTable? items = null) =>
+        ItemTable? items = null,
+        StartPlaces? startPlaces = null,
+        SetBonuses? setBonuses = null,
+        MissionTurnLimits? missionTurns = null) =>
         SessionHarness.Services(
             requireRegistration: false,
             store: new InMemoryAccountStore(0),
@@ -91,7 +100,10 @@ internal static class Playing
             matchOptions: matches,
             random: random,
             rewardOptions: rewards,
-            items: items);
+            items: items,
+            startPlaces: startPlaces,
+            setBonuses: setBonuses,
+            missionTurns: missionTurns);
 
     /// <summary>
     /// Connects, logs in with one new account for each name, creates a character with that
@@ -161,6 +173,12 @@ internal static class Playing
             await player.ReceiveAsync<PcFriendState>(PcFriendState.TryRead);
         }
 
+        if (!player.ToldOfGuild)
+        {
+            await ReceiveNoGuildAsync(player.Client, player.CharacterIds[0]);
+            player.ToldOfGuild = true;
+        }
+
         foreach (var other in alreadyThere)
         {
             var added = await other.ReceiveAsync<PcLobbyUpdateUserList>(PcLobbyUpdateUserList.TryRead);
@@ -169,6 +187,10 @@ internal static class Playing
 
         return (rooms, listed);
     }
+
+    /// <summary>Reads what a client whose first character is in no guild is told on its first lobby entry.</summary>
+    public static async Task ReceiveNoGuildAsync(LoopbackClient client, uint firstCharacterId) =>
+        Assert.Equal(new PcNotifyChange(PcNotifyChange.ForgetGuild, firstCharacterId), await client.ReceiveAsync(PcNotifyChange.TryRead));
 
     /// <summary>A request for a room, as the client's create dialog makes one, with what a test changes.</summary>
     public static GameSessionInfo Requested(
@@ -268,7 +290,8 @@ internal static class Playing
             player.Characters[position].Level,
             Seating.TeamOf(slot),
             player.Appearances[position],
-            weaponId),
+            weaponId,
+            OptionList.Empty),
         ready);
 
     /// <summary>A room's eight slots: those given, the closed ones, and every other one open.</summary>
@@ -297,5 +320,19 @@ internal static class Playing
             await player.SendAsync(new PqGetChannelList());
             await player.ReceiveAsync<PrGetChannelList>(PrGetChannelList.TryRead);
         }
+    }
+
+    /// <summary>The bodies of everything the player was sent before the answer to a request made now.</summary>
+    public static async Task<IReadOnlyList<byte[]>> UntilQuietAsync(Player player)
+    {
+        await player.SendAsync(new PqGetChannelList());
+        var bodies = new List<byte[]>();
+        while (await player.Client.ReceiveBodyAsync() is var body
+               && BinaryPrimitives.ReadUInt32LittleEndian(body) != PrGetChannelList.RegistryId)
+        {
+            bodies.Add(body);
+        }
+
+        return bodies;
     }
 }

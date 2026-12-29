@@ -1,7 +1,9 @@
 using Microsoft.Extensions.Options;
+using OpenTaan.GameServer.Bingo;
 using OpenTaan.GameServer.Channels;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Friends;
+using OpenTaan.GameServer.Guilds;
 using OpenTaan.GameServer.Mail;
 using OpenTaan.GameServer.Messenger;
 using OpenTaan.GameServer.Rooms;
@@ -24,8 +26,10 @@ public sealed partial class LobbyHandlers(
     ICharacterStore characters,
     FriendHandlers friends,
     MessengerRoutes messenger,
+    GuildSystem guilds,
     SoulMateSystem soulMates,
     MailSystem mail,
+    BingoHandlers bingo,
     IOptions<PortraitOptions> portraits,
     ILogger<LobbyHandlers> logger)
 {
@@ -77,12 +81,14 @@ public sealed partial class LobbyHandlers(
             rooms.EnterLobby(session, channelId, playing, friendList, messenger.Advertise(session));
         }, cancellationToken).ConfigureAwait(false);
 
+        await guilds.SyncAsync(session, session.SelectedCharacterIds[0], cancellationToken).ConfigureAwait(false);
         if (playing.FirstOrDefault(character => character.CharacterId == session.SelectedCharacterIds[0]) is { } primary)
         {
             await soulMates.SyncAsync(session, primary, cancellationToken).ConfigureAwait(false);
         }
 
         await mail.EnteredLobbyAsync(session, cancellationToken).ConfigureAwait(false);
+        await bingo.EnteredLobbyAsync(session, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

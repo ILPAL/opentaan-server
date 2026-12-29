@@ -23,7 +23,10 @@ public sealed class ClientClock(TimeProvider time)
     private const long TicksPerStep = GameDateTime.SecondsPerStep * TimeSpan.TicksPerSecond;
 
     /// <summary>The time now, to the step at or before it.</summary>
-    public GameDateTime Now => GameDateTime.FromDateTime(Local(time.GetUtcNow()));
+    public GameDateTime Now => At(time.GetUtcNow());
+
+    /// <summary>The time at <paramref name="instant"/>, to the step at or before it.</summary>
+    public GameDateTime At(DateTimeOffset instant) => GameDateTime.FromDateTime(Local(instant));
 
     /// <summary>When an item that expires at <paramref name="expiresAt"/> expires, to the step at or after it; never, for null.</summary>
     public GameDateTime ExpiryOf(DateTimeOffset? expiresAt)
@@ -37,6 +40,13 @@ public sealed class ClientClock(TimeProvider time)
         var local = Local(instant);
         var intoStep = local.Ticks % TicksPerStep;
         return GameDateTime.FromDateTime(intoStep == 0 ? local : local.AddTicks(TicksPerStep - intoStep));
+    }
+
+    /// <summary>The moment the client shows as <paramref name="shown"/>, a time with no zone.</summary>
+    public DateTimeOffset InstantOf(DateTime shown)
+    {
+        var local = DateTime.SpecifyKind(shown, DateTimeKind.Unspecified);
+        return new DateTimeOffset(local, time.LocalTimeZone.GetUtcOffset(local));
     }
 
     private DateTime Local(DateTimeOffset instant) => TimeZoneInfo.ConvertTime(instant, time.LocalTimeZone).DateTime;

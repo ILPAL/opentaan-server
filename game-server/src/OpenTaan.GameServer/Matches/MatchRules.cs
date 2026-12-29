@@ -1,6 +1,7 @@
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Rooms;
 using OpenTaan.Protocol.GamePlay;
+using OpenTaan.Protocol.Items;
 using OpenTaan.Protocol.Matches;
 using OpenTaan.Protocol.Results;
 using OpenTaan.Protocol.Rooms;
@@ -10,28 +11,37 @@ namespace OpenTaan.GameServer.Matches;
 /// <summary>The values a match starts with and every turn starts with, and how a result is built.</summary>
 /// <remarks>
 /// The default starting values come from the reference sessions, in missions and in
-/// matches between teams alike. Every character starts in the same place with the same
-/// health and ammunition.
+/// matches between teams alike. Every character starts with the same health and ammunition,
+/// and in the same place unless <see cref="StartPlaces"/> has the map's own.
 /// </remarks>
 public static class MatchRules
 {
+    // The per cent of a match's own pay a Super room adds, as the client's text for its necklace says.
+    private const uint SuperRoomPercent = 10;
+
     /// <summary>The team a mission's players are on: the room's first team.</summary>
     public const byte PlayersTeam = 1;
 
-    /// <summary>The team a mission's own side is on, which wins when every player is out.</summary>
+    /// <summary>The team a mission's own side is on, which wins when every player is out or a level runs out of turns.</summary>
     public const byte MissionsTeam = 2;
 
-    /// <summary>The weapon a player picks to have one chosen for it.</summary>
+    /// <summary>
+    /// The weapon a player picks to have one drawn for it at the start of each match; see
+    /// <see cref="RoomOptions.RandomWeapons"/>.
+    /// </summary>
     public const ushort RandomWeapon = 200;
 
-    /// <summary>The weapon a random pick is played as: the dragon.</summary>
-    public const ushort RandomWeaponPlayedAs = 300;
-
-    /// <summary>Where every character starts, across the map.</summary>
+    /// <summary>Where <see cref="CommonStart"/> is, across the map.</summary>
     public const int StartX = 200;
 
-    /// <summary>Where every character starts, down the map.</summary>
+    /// <summary>Where <see cref="CommonStart"/> is, down the map.</summary>
     public const int StartY = 982;
+
+    /// <summary>
+    /// Where every character starts that has no place of its map's own to start at, a
+    /// mission's among them.
+    /// </summary>
+    public static StartPoint CommonStart { get; } = new(StartX, StartY, FacesLeft: false);
 
     /// <summary>The value the end of every turn gives its character to keep, as the reference sessions carry.</summary>
     public const uint TurnSeed = 0;
@@ -55,6 +65,9 @@ public static class MatchRules
     /// </summary>
     public static TimeSpan ClientTurnLength { get; } = TimeSpan.FromMilliseconds(15_900);
 
+    /// <summary>The delay the client counts for a turn whose whole time is used, before anything it walks or shoots: a value of the client's own.</summary>
+    public const uint ClientWholeTurnDelay = 70;
+
     /// <summary>
     /// How long the client's camera rests on each character in its tour of them before a
     /// match: a value of the client's own. The client reports a match between teams loaded
@@ -74,9 +87,6 @@ public static class MatchRules
     /// <summary>The name of a result card's gold.</summary>
     public const string GoldRewardName = "Gold";
 
-    /// <summary>The weapon a character picked as it is played: a random pick becomes the dragon.</summary>
-    public static ushort WeaponPlayed(ushort picked) => picked == RandomWeapon ? RandomWeaponPlayedAs : picked;
-
     /// <summary>
     /// Whether a match played by <paramref name="gameMode"/> has a captain for each team.
     /// Only then does its start name any: the client gives a captain an extra shot with
@@ -92,22 +102,32 @@ public static class MatchRules
     /// </summary>
     public static bool GivesItems(GameMode gameMode) => gameMode is GameMode.Items or GameMode.CaptainItems;
 
-    /// <summary>How the character in slot <paramref name="slot"/>, with weapon <paramref name="weaponId"/>, starts.</summary>
-    public static GameSlotPlayInfo StartOf(byte slot, ushort weaponId, MatchOptions options)
+    /// <summary>
+    /// How the character in slot <paramref name="slot"/>, playing with weapon
+    /// <paramref name="weaponId"/>, starts at <paramref name="start"/>. Two of its
+    /// <paramref name="abilities"/> the client leaves to the server: more health for the
+    /// whole match, and a gauge of the special shot that starts partly filled, once.
+    /// </summary>
+    public static GameSlotPlayInfo StartOf(byte slot, StartPoint start, ushort weaponId, OptionList abilities, MatchOptions options)
     {
+        ArgumentNullException.ThrowIfNull(abilities);
         ArgumentNullException.ThrowIfNull(options);
+        var health = Raised(options.StartingHp, abilities.ValueOf(AbilityTypes.Health), uint.MaxValue);
         return new(
             slot,
-            StartX,
-            StartY,
-            IsAirborne: false,
-            options.StartingHp,
-            options.StartingHp,
+            start.X,
+            start.Y,
+            start.FacesLeft,
+            health,
+            health,
             Seed: 0,
-            WeaponPlayed(weaponId),
+            weaponId,
             options.MaxAmmo,
             Field3C: 0,
-            StartingAmmo: 0);
+            StartingAmmo: (ushort)Raised(0, abilities.ValueOf(AbilityTypes.SpecialGauge), options.MaxAmmo));
+
+        // By a whole number, and never lowered, as the client treats abilities that add.
+        static uint Raised(uint from, float? by, uint most) => (uint)Math.Min(from + Math.Floor(Math.Max((double)(by ?? 0), 0)), most);
     }
 
     /// <summary>
@@ -157,7 +177,7 @@ public static class MatchRules
                 InitialAngle: 0,
                 HitSlots: [],
                 Seed: 0),
-            TotalStats: 0,
+            Delay: 0,
             AmmoAddition: 0,
             Integrity: default);
     }
@@ -165,11 +185,11 @@ public static class MatchRules
     /// <summary>The end of the turn of the character in slot <paramref name="slot"/>.</summary>
     public static PcGamePlayTurnEnd TurnEndOf(byte slot) => new(slot, TurnSeed, TeamGauge: null);
 
-    /// <summary>The character in slot <paramref name="slot"/> as a ghost of its team, where it was last reported standing, <paramref name="at"/>.</summary>
-    public static PcGamePlayMakeGhost GhostOf(byte slot, (int X, int Y) at) => new(slot, at.X, at.Y, Seating.TeamOf(slot));
-
-    /// <summary>Where every character starts, until its client reports where it stands.</summary>
-    public static (int X, int Y) StartPosition => (StartX, StartY);
+    /// <summary>
+    /// The character in slot <paramref name="slot"/> as a ghost, where it was last reported
+    /// standing, <paramref name="at"/>, and facing the way it last did, <paramref name="direction"/>.
+    /// </summary>
+    public static PcGamePlayMakeGhost GhostOf(byte slot, (int X, int Y) at, byte direction) => new(slot, at.X, at.Y, direction);
 
     /// <summary>
     /// The row of a character paid <paramref name="earned"/>, in slot <paramref name="slot"/>,
@@ -213,6 +233,15 @@ public static class MatchRules
             ExpReward: earned.Experience,
             GoldReward: earned.Gold);
     }
+
+    /// <summary>The points a match earns a character's guild: none unless its player saw the match to its end.</summary>
+    internal static uint GuildPointsOf(MatchEnding ending, bool won, MedalAwards medals, RewardOptions rewards) =>
+        ending != MatchEnding.Played
+            ? 0
+            : (uint)Math.Min(
+                (won ? rewards.GuildWinPoints : rewards.GuildLossPoints)
+                + ((ulong)(medals.Force + medals.Kill + medals.Support) * rewards.GuildMedalPoints),
+                uint.MaxValue);
 
     internal static IReadOnlyList<SoulMateAward> SoulMateAwardsOf(IReadOnlyList<MatchPayment> payments, RewardOptions rewards)
     {
@@ -275,6 +304,61 @@ public static class MatchRules
             Gold = payment.Gold + bonus.Gold,
             MvpBonus = bonus,
         };
+    }
+
+    /// <summary>
+    /// Adds to each of <paramref name="payments"/> what the character's accessories pay for the
+    /// match: a share of what the match itself pays, so it is awarded before any other bonus.
+    /// </summary>
+    internal static void AwardAccessories(MatchPayment[] payments, Match match, IReadOnlyList<MatchStatistics> stats)
+    {
+        for (var index = 0; index < payments.Length; index++)
+        {
+            var payment = payments[index];
+            var medals = payment.Medals;
+            var (experience, gold) = AccessoryBonuses.Of(
+                new Earning(payment.Experience, payment.Gold),
+                match.UnexpiredOptions(payment.Slot),
+                new MatchDeeds(
+                    payment.Won,
+                    medals.Force + medals.Kill + medals.Support,
+                    match.IsMission ? 0 : stats[payment.Slot].Kills,
+                    WonAsCaptain: payment.Won && match.IsCaptain(payment.Slot),
+                    Survived: !match.IsDead(payment.Slot)));
+            var bonus = CappedBonus(payment, ResultBonus.AccessoryType, experience, gold);
+            if (bonus.Experience != 0 || bonus.Gold != 0)
+            {
+                payments[index] = payment with
+                {
+                    Experience = payment.Experience + bonus.Experience,
+                    Gold = payment.Gold + bonus.Gold,
+                    AccessoryBonus = bonus,
+                };
+            }
+        }
+    }
+
+    /// <summary>
+    /// Adds to each of <paramref name="payments"/> what a Super room pays everyone who plays in
+    /// it: a share of <paramref name="basePay"/>, what the match itself paid each, in the same order.
+    /// </summary>
+    internal static void AwardSuperRoom(MatchPayment[] payments, IReadOnlyList<Earning> basePay)
+    {
+        for (var index = 0; index < payments.Length; index++)
+        {
+            var payment = payments[index];
+            var bonus = CappedBonus(payment, ResultBonus.AccessoryType,
+                (ulong)basePay[index].Experience * SuperRoomPercent / 100, (ulong)basePay[index].Gold * SuperRoomPercent / 100);
+            if (bonus.Experience != 0 || bonus.Gold != 0)
+            {
+                payments[index] = payment with
+                {
+                    Experience = payment.Experience + bonus.Experience,
+                    Gold = payment.Gold + bonus.Gold,
+                    SuperRoomBonus = bonus,
+                };
+            }
+        }
     }
 
     internal static void AwardFriendship(MatchPayment[] payments, IReadOnlySet<(uint First, uint Second)> pairs, RewardOptions rewards)

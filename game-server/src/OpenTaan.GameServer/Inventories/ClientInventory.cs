@@ -59,6 +59,7 @@ internal static class ClientInventory
                     clock.ExpiryOf(item.Details.ExpiresAt),
                     item.Details.Variant1,
                     item.Details.Variant2,
-                    item.Details.Variant3))]);
+                    item.Details.Variant3,
+                    item.Details.Options))]);
     }
 }

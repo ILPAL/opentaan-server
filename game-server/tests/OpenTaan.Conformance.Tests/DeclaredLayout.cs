@@ -90,6 +90,7 @@ internal static class DeclaredLayout
     private static readonly HashSet<string> ComputedObjects = new(StringComparer.Ordinal)
     {
         "encode(game_session_info)",
+        "encode(row)",
     };
 
     // The classes with no usable declaration, by wire name, read as the client reads them.
@@ -135,6 +136,28 @@ internal static class DeclaredLayout
         ["PqShopBuyItem"] = ShopBuy,
         ["PcShopGiftItem"] = ShopGift,
         ["PrShopGiftItem"] = reply => reply.Number("u8", "Result"),
+        ["PcSetBingoCardList"] = list =>
+        {
+            list.Number("u8", "CharacterSlot");
+            list.Objects("Cards");
+            list.EnterEnvelope();
+            list.Objects("Details");
+        },
+        ["PcAddBingoCard"] = added =>
+        {
+            added.Number("u8", "CharacterSlot");
+            added.Object("Card");
+            added.Object("Detail");
+        },
+        ["BingoCardDetail"] = detail =>
+        {
+            detail.Number("u32", "CardId");
+            detail.Object("Reward");
+            detail.Objects("Cells");
+        },
+        ["PrFillBingoCell"] = BingoFillReply,
+        ["PrRewardBingoCard"] = BingoClaimReply,
+        ["PrDeleteBingoCard"] = BingoDeleteReply,
         ["PcFriendList"] = list => list.CountedEach("Friends", FriendRow),
         ["PcFriendState"] = FriendState,
         ["PrAddFriend"] = FriendAddReply,
@@ -145,6 +168,9 @@ internal static class DeclaredLayout
         ["PcSoulMate_TellLogInOut"] = SoulMatePresence,
         ["PcSoulMate_UpdateMateInfo"] = SoulMateUpdate,
         ["PcSoulMate_UpdateBonusSetting"] = SoulMateBonusSetting,
+        ["GuildInfo"] = GuildRecord,
+        ["PcNotifyConnect"] = MembersOnline,
+        ["PrRankUserInfo"] = UserInfoReply,
     };
 
     /// <summary>Whether the class of this wire name is read by a layout written from the client's own reader.</summary>
@@ -496,8 +522,11 @@ internal static class DeclaredLayout
             occupant.Number("u16", "WeaponId");
             if (occupant.Unpaired("u8") != 0)
             {
-                // The codecs keep only empty option lists, so there is nothing to pair.
-                occupant.EmptyObjectList("OptionList");
+                Options(occupant);
+            }
+            else
+            {
+                occupant.Absent("Options");
             }
         });
     }
@@ -517,7 +546,7 @@ internal static class DeclaredLayout
     }
 
     // An inventory: its type and two bytes, then its items, each written inline, with no id,
-    // and ending in a presence flag for options the codecs never carry.
+    // and ending in its options behind a presence flag.
     private static void InventoryRecord(Walk inventory)
     {
         inventory.Number("u32", "InventoryTypeId");
@@ -536,9 +565,31 @@ internal static class DeclaredLayout
             item.Number("u16", "Variant3");
             if (item.Unpaired("u8") != 0)
             {
-                item.Fail("carries options, which no codec reads");
+                Options(item);
+            }
+            else
+            {
+                item.Absent("Options");
             }
         });
+    }
+
+    // An item's options: an object holding the list, then each option as an object of the
+    // class its type belongs to, which the byte after the type repeats.
+    private static void Options(Walk owner)
+    {
+        owner.ClassId("OptionList");
+        owner.Into("Options", options => options.CountedEach("Options", option =>
+        {
+            var classId = option.Unpaired("u32");
+            var isBonus = option.Number("u8", "Type") >= 100;
+            if (classId != RegistryIds.Of(isBonus ? "IoBonus" : "IoAbility") || option.Unpaired("u8") != (isBonus ? 1ul : 0ul))
+            {
+                option.Fail("is not of the class its type belongs to");
+            }
+
+            option.Number("f32", "Value");
+        }));
     }
 
     // The items that have expired: the slot, then every item's id, then every item's date.
@@ -547,6 +598,49 @@ internal static class DeclaredLayout
         expired.Number("u8", "CharacterSlot");
         expired.CountedColumn("u32", "Items", "ItemId");
         expired.CountedColumn("u32", "Items", "ExpiredAt");
+    }
+
+    // The answers to the bingo requests: the slot, then a status that is 0 when it was done,
+    // and only then what it was done to.
+    private static void BingoFillReply(Walk reply)
+    {
+        reply.Number("u8", "CharacterSlot");
+        var status = reply.Unpaired("u8");
+        reply.Number("u8", "Position");
+        ObjectWhenDone(reply, status, "Card");
+    }
+
+    private static void BingoClaimReply(Walk reply)
+    {
+        reply.Number("u8", "CharacterSlot");
+        var status = reply.Unpaired("u8");
+        reply.Number("u32", "CardId");
+        ObjectWhenDone(reply, status, "Reward");
+    }
+
+    private static void BingoDeleteReply(Walk reply)
+    {
+        reply.Number("u8", "CharacterSlot");
+        if (reply.Unpaired("u8") == 0)
+        {
+            reply.Number("u32", "CardId");
+        }
+        else
+        {
+            reply.Absent("CardId");
+        }
+    }
+
+    private static void ObjectWhenDone(Walk reply, ulong status, string property)
+    {
+        if (status == 0)
+        {
+            reply.Object(property);
+        }
+        else
+        {
+            reply.Absent(property);
+        }
     }
 
     // A buy: the slot, the character, the wear flag, the row and its price, then where each
@@ -741,8 +835,8 @@ internal static class DeclaredLayout
         address.Number("u16", "Port");
     }
 
-    // The character and its appearance, each an object of its own behind a presence flag,
-    // then the guild's name and the number shown after it.
+    // A character and its appearance, each an object of its own behind a presence flag, then
+    // the name and score of the character's team.
     private static void UserInfoReply(Walk reply)
     {
         foreach (var property in (string[])["Character", "Appearance"])
@@ -757,8 +851,8 @@ internal static class DeclaredLayout
             }
         }
 
-        reply.Text("GuildName");
-        reply.Number("u32", "Field1C");
+        reply.Text("TeamName");
+        reply.Number("u32", "TeamScore");
     }
 
     private static void SoulMateList(Walk list)
@@ -803,6 +897,36 @@ internal static class DeclaredLayout
         setting.Number("u8", "Gold");
         setting.Number("u32", "TargetCharacterId");
         setting.Number("u8", "Notice");
+    }
+
+    // A guild: its id, name, notice and master, then its groups and its members, which have
+    // no id of their own.
+    private static void GuildRecord(Walk guild)
+    {
+        guild.Number("u32", "GuildId");
+        guild.Text("Name");
+        guild.Text("Notice");
+        guild.Number("u32", "MasterCharacterId");
+        guild.CountedEach("Groups", group =>
+        {
+            group.Number("u32", "GroupId");
+            group.Text("Name");
+            group.Number("u8", "Rights");
+        });
+        guild.CountedEach("Members", member =>
+        {
+            member.Number("u32", "CharacterId");
+            member.Number("u32", "GroupId");
+            member.Text("Name");
+            member.Number("u32", "Level");
+        });
+    }
+
+    // The members online: a list of their ids, then a list of where each one is.
+    private static void MembersOnline(Walk online)
+    {
+        online.CountedColumn("u32", "Members", "CharacterId");
+        online.CountedEach("Members", member => member.Text("Location"));
     }
 
     // The constructor's parameters, in order, with the values of the properties they set.
@@ -875,6 +999,19 @@ internal static class DeclaredLayout
 
         // Reads a number the decoded object keeps no property for, such as a mask or a flag.
         public ulong Unpaired(string type) => cursor.Number(type);
+
+        // The start of an envelope that is neither compressed nor scrambled: its size, its
+        // signature and flags, and a checksum. What it holds follows as it is.
+        public void EnterEnvelope()
+        {
+            var size = cursor.UInt32();
+            if (size != cursor.Remaining || cursor.Number("u8") != 'S' || cursor.Number("u8") != 0)
+            {
+                failures.Add($"{path}: the layout has a plain envelope to the end here");
+            }
+
+            cursor.UInt32();
+        }
 
         // A flag with zero for true and one for false.
         public void InvertedFlag(string property) =>
@@ -968,19 +1105,12 @@ internal static class DeclaredLayout
             }
         }
 
-        // An object of the named class whose only list is empty.
-        public void EmptyObjectList(string wireName)
+        // The id leading an object of the named class.
+        public void ClassId(string wireName)
         {
-            var id = cursor.UInt32();
-            if (classes.GetValueOrDefault(id)?.WireName != wireName)
+            if (classes.GetValueOrDefault(cursor.UInt32())?.WireName != wireName)
             {
                 failures.Add($"{path}: expected {wireName} here");
-                return;
-            }
-
-            if (cursor.UInt32() != 0)
-            {
-                failures.Add($"{path}: {wireName} holds elements no codec keeps");
             }
         }
 
@@ -997,6 +1127,8 @@ internal static class DeclaredLayout
     private sealed class Cursor(byte[] body)
     {
         public int Offset { get; private set; }
+
+        public int Remaining => body.Length - Offset;
 
         public uint UInt32() => (uint)Number("u32");
 

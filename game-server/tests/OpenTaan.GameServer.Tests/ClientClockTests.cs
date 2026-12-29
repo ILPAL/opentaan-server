@@ -16,6 +16,15 @@ public sealed class ClientClockTests
         Assert.Equal(Shown(2026, 12, 22, 17, 15, 28), clock.Now);
     }
 
+    [Fact]
+    public void AMomentIsShownOnTheDayTheHostsClockHadThen()
+    {
+        var clock = new ClientClock(new FixedTime(DateTimeOffset.UnixEpoch, Hanoi));
+
+        Assert.Equal(Shown(2026, 12, 23, 6, 59, 56), clock.At(new DateTimeOffset(2026, 12, 22, 23, 59, 59, TimeSpan.Zero)));
+        Assert.Equal(Shown(2026, 12, 23, 7, 0, 0), clock.At(new DateTimeOffset(2026, 12, 23, 0, 0, 3, 999, TimeSpan.Zero)));
+    }
+
     [Theory]
     [InlineData(29, 0, 32)]
     [InlineData(31, 999, 32)]
@@ -36,6 +45,14 @@ public sealed class ClientClockTests
         var clock = new ClientClock(new FixedTime(DateTimeOffset.UnixEpoch, Hanoi));
 
         Assert.Equal(Shown(2026, 12, 23, 0, 0, 0), clock.ExpiryOf(new DateTimeOffset(2026, 12, 22, 16, 59, 57, TimeSpan.Zero)));
+    }
+
+    [Fact]
+    public void ATimeShownIsTheMomentTheHostsClockShowsIt()
+    {
+        var clock = new ClientClock(new FixedTime(DateTimeOffset.UnixEpoch, Hanoi));
+
+        Assert.Equal(new DateTimeOffset(2026, 12, 22, 10, 15, 32, TimeSpan.Zero), clock.InstantOf(new DateTime(2026, 12, 22, 17, 15, 32)));
     }
 
     [Fact]

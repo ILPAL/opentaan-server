@@ -7,6 +7,9 @@ namespace OpenTaan.Protocol.Results;
 [WireClass("ResultBonus")]
 public sealed record ResultBonus(byte BonusType, uint Experience, uint Gold)
 {
+    /// <summary>The bonus type drawn with the accessory icon.</summary>
+    public const byte AccessoryType = 1;
+
     /// <summary>The bonus type drawn with the friendship icon.</summary>
     public const byte FriendshipType = 2;
 

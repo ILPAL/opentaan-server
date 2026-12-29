@@ -47,6 +47,37 @@ public sealed class FriendCodecTests
         Check(new PrAddFriend(AddFriendResult.Pending, Friend(isOnline: true)), reply, PrAddFriend.TryRead);
     }
 
+    [Theory]
+    [InlineData(AddFriendResult.Success, 0)]
+    [InlineData(AddFriendResult.Pending, 1)]
+    [InlineData(AddFriendResult.NoSuchCharacter, 2)]
+    [InlineData(AddFriendResult.SelfAdd, 3)]
+    [InlineData(AddFriendResult.AlreadyFriends, 4)]
+    [InlineData(AddFriendResult.ListFull, 5)]
+    [InlineData(AddFriendResult.Failed, 6)]
+    public void AReplyCarriesTheNumberTheClientHasAMessageFor(AddFriendResult result, byte number)
+    {
+        var reply = new PrAddFriend(result, Friend(isOnline: true));
+        byte[] body = [.. Encoded.UInt32(0x17FA0423), number, .. FriendRow(0)];
+
+        Check(reply, body, PrAddFriend.TryRead);
+    }
+
+    [Theory]
+    [InlineData(FriendStatus.Normal, 0)]
+    [InlineData(FriendStatus.Blocked, 4)]
+    [InlineData(FriendStatus.Pending, 6)]
+    public void AnEntryCarriesTheNumberTheClientMarksItBy(FriendStatus status, byte number)
+    {
+        // The registry id, the count, the entry's two ids, its two texts, then whether it is offline.
+        const int StatusAt = (4 * sizeof(uint)) + (sizeof(uint) + (4 * sizeof(char))) + (sizeof(uint) + (6 * sizeof(char))) + 1;
+
+        var body = Encoded.Bytes(new PcFriendList([Friend(isOnline: true) with { Status = status }]).Write);
+
+        Assert.Equal(number, body[StatusAt]);
+        Assert.Equal(status, Assert.Single(PcFriendList.TryRead(body).Packet!.Friends).Status);
+    }
+
     [Fact]
     public void AdmissionPromptAndAnswerCarryTheRequestersIdentity()
     {
@@ -94,7 +125,7 @@ public sealed class FriendCodecTests
     private static byte[] FriendRow(byte offline) =>
     [
         .. Encoded.UInt32(RecordId), .. Encoded.UInt32(CharacterId), .. Encoded.Utf16("Rồng"), .. Encoded.Utf16("Orchid"),
-        offline, 6, .. Encoded.UInt32(GroupId), .. Encoded.Utf16("Lobby"), 1, .. Encoded.UInt32(21),
+        offline, 4, .. Encoded.UInt32(GroupId), .. Encoded.Utf16("Lobby"), 1, .. Encoded.UInt32(21),
     ];
 
     private delegate PacketReadResult<T> Decode<T>(ReadOnlySpan<byte> body) where T : class;

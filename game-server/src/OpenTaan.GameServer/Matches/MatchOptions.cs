@@ -92,10 +92,13 @@ public sealed class MatchOptions
     /// </summary>
     public TimeSpan ResultWait { get; set; } = TimeSpan.FromSeconds(25);
 
-    /// <summary>The health every character starts a match with, which is also the most it can have.</summary>
+    /// <summary>
+    /// The health every character starts a match with, which is also the most it can have. A
+    /// set of clothes can add to it: see <see cref="Inventories.SetBonuses"/>.
+    /// </summary>
     public uint StartingHp { get; set; } = 1000;
 
-    /// <summary>The most ammunition every character's weapon holds.</summary>
+    /// <summary>The most ammunition every character's weapon holds: how much of it the gauge of the special shot takes to fill.</summary>
     public ushort MaxAmmo { get; set; } = 100;
 
     /// <summary>The ammunition the character whose turn starts is given.</summary>
@@ -152,6 +155,13 @@ public sealed class MatchOptions
     /// server's folder up. See <see cref="ItemDrops"/>.
     /// </summary>
     public string? ItemDropsFile { get; set; }
+
+    /// <summary>
+    /// The places where characters start on each map in a match between teams, in JSON, kept
+    /// beside the server. A relative path is looked for from the server's folder up. Unset,
+    /// every character starts at <see cref="MatchRules.CommonStart"/>. See <see cref="StartPlaces"/>.
+    /// </summary>
+    public string? StartPlacesFile { get; set; }
 
     /// <summary>What is wrong with the settings, for the message the server refuses to start with; null when nothing is.</summary>
     public string? Problem()

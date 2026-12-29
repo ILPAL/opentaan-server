@@ -12,7 +12,7 @@ public sealed class InMemoryCharacterStoreTests : CharacterStoreContract
     // Where the characters' accounts keep their cash.
     private readonly InMemoryAccountStore _accounts = new(StartingCash);
 
-    protected override Task<ICharacterStore> NewStoreAsync() => Task.FromResult<ICharacterStore>(new InMemoryCharacterStore(_accounts));
+    protected override Task<ICharacterStore> NewStoreAsync() => Task.FromResult<ICharacterStore>(new InMemoryCharacterStore(_accounts) { ItemTable = ItemTable });
 
     // Memory has no connections to open again: what it holds is what it reads.
     protected override Task<ICharacterStore> ReopenAsync(ICharacterStore store) => Task.FromResult(store);

@@ -23,12 +23,15 @@ RUN ./mvnw -B -q package -DskipTests
 # ---- runtime ----
 FROM eclipse-temurin:25-jre AS runtime
 
-# The base image can lag behind Ubuntu's security fixes; take the patched apt
-# and glibc rather than wait for the next upstream rebuild.
+# The base image can lag behind Ubuntu's security fixes; take the patched apt,
+# glibc and shadow rather than wait for the next upstream rebuild. Pebble is the
+# base image's service manager: this image starts Java itself, so it goes, and the
+# Go library built into it with it.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends --only-upgrade \
       apt libapt-pkg7.0 libc6 libc-bin libc-gconv-modules-extra locales \
- && rm -rf /var/lib/apt/lists/*
+      login.defs passwd \
+ && rm -rf /var/lib/apt/lists/* /usr/bin/pebble
 
 RUN useradd --system --uid 10001 --no-create-home opentaan
 WORKDIR /app

@@ -107,6 +107,18 @@ The expensive bugs happen when two requests arrive at the same moment.
   over. Its first turn starts once.
 - A player leaves a match between teams as the last other player reports it loaded,
   twenty times over. The first turn starts once, and after the leave.
+- Players found guilds under one name at once, and others join a guild for its last
+  places at once. As many succeed as there is room for, and only they pay. A character
+  deleted as it joins ends up in the guild or gone, never both, and a guild handed over
+  to a member who leaves at that moment still has one master.
+- Twenty-four matches that earn points for the same two guilds are kept at once, each
+  naming the characters in another order, while both guilds change their notice and
+  their members' grades. Every match is kept and every point counts.
+- The ranking is updated again and again while matches pay the characters in it, others
+  are deleted and new ones are made. Every update and every match is kept, and in the end
+  every character left has one place, with none missing between them. Eight servers that
+  ask for the same update at once make it once, so the change of place it shows is the one
+  since the update before.
 
 Each race passes whichever way it goes, so a pass only means something if both
 ways come up. Counted once over sixty rounds of each, both did: the expulsion
@@ -193,9 +205,10 @@ with real tokens:
   The claim was narrowed to what is true for every service.
 - **A vulnerable web server.** The first run of the image scan found three
   CRITICAL advisories in the Tomcat that Spring Boot 4.1.1 embeds, all fixed in a
-  newer patch release that Spring Boot did not ship yet. The admin server now
-  overrides the Tomcat version, with a comment saying when to remove the
-  override.
+  newer patch release that Spring Boot did not ship yet. The admin server
+  overrode the Tomcat version until it did. The override outlived its reason: it
+  later held Tomcat below the fix for a fourth advisory, which the same scan
+  found, and it is gone.
 - **A test runner that fails on nothing.** The .NET 10 test runner counts a
   test project with no tests as a failure, so the transport's test project
   waited for the transport instead of existing empty.
@@ -448,6 +461,18 @@ with real tokens:
   and every one carried 0. It now carries how many shots the level's players have
   fired, which every level starts again from none. A planted version that counts every
   turn, passes included, and one that never starts again, both fail the tests.
+- **A limit that was the next level's.** A shot that clears a level begins the next one
+  on the server while it is still played, so by the time the server asks whether the
+  level ran out of turns, the limit it holds is the next level's and the count is the
+  old one's. A level cleared with its last turn is then lost whenever the next allows no
+  more turns than that. The code guarded against it from the start, but a planted version
+  without the guard passed every test: the test's next level allowed more turns. It now
+  allows as many, and the planted version fails.
+- **A setting that was quietly left out.** Trying the server with the client's own files
+  of its missions, one was named for the mission's name where its number belongs. The
+  settings leave out a key that is no number, so the server started, said nothing, and
+  took the clients' word for the turns. It now refuses to start and says which key is
+  no mission's number.
 - **A ghost moved after its player left.** The start of every turn moves each ghost
   on its way until its client reports it there. A player who leaves takes its ghost
   off every field, but the ghost's target stayed behind, so every turn after would
@@ -617,6 +642,56 @@ with real tokens:
   death step for that victim in the active shot, and only a credited kill pays
   its teammates assist points. The result tests also look at the card offer
   before it is picked. That offer must use the same base pay as the scoreboard.
+- **A test that failed once in many runs.** One test read what a match paid right after
+  the result, but the server sends the result first and keeps the pay just after, so now
+  and then the test looked too early. Running it 84 times did not bring the failure back.
+  Keeping the pay 200 ms late in a scratch copy did, every time, and the test that waits
+  until the player is told of the pay passed there every time too.
+- **A new rule for turns that must leave missions alone.** The turns of a match between
+  teams go by how long each took, while a mission's players still go in slot order. A test
+  plays 2,000 random matches without delays by the old rule and the new one side by side,
+  with characters taken out at any moment, and wants the same turn from both every time.
+- **A question that vanishes with its screen.** The first plan for guild invitations sent
+  each once and answered a repeated one as sent, without asking twice. Reading what the
+  client does with the dialog, before writing the code, showed that it drops it unanswered
+  as the player changes screen, and that it would show it during a match as well. The
+  player would never have been asked again until it logged out. So the server keeps the
+  invitations and asks again on each new screen, and a test follows one player through a
+  match, its room and the lobby twice, and counts every question.
+- **Two promises of guild chat no test could tell from being broken.** Of 10 mistakes
+  planted in it, two passed every test: sending the other members the speaker's private
+  login id, and letting a messenger speak for a character it was not opened for. The first
+  can only differ over a real messenger connection, which no test of guild chat had used.
+  One now founds, invites, joins and talks over real sockets, another speaks through a
+  messenger opened for someone else, and both mistakes fail.
+- **Friends marked the wrong way round.** A friend list gives each friend a number for how
+  the two stand. The server gave a request still to be answered the client's number for a
+  blocked friend, and a blocked friend the number for a request. Every test passed, since
+  each compared the server's own names for the numbers with themselves. What the client
+  draws for each number told them apart, and showed more: it offers to unblock only a friend
+  marked as blocked, so one blocked on an earlier visit could never be let free. Three
+  answers to a friend request had the number of another message in the same way. The tests
+  now hold each of these numbers next to its name.
+- **An item for sale that nobody could use.** The shop sold three items that give soul
+  points, all for cash, while the server refused every item a player uses but the one for a
+  new name. The shop's table and the table of items were each checked, but never one
+  against the other. Where the client's own files are there, a test now asks of every item
+  for sale whether it is worn, fills a bingo card, or does something the server knows.
+- **A guild where a team belongs.** A profile showed its character's guild twice, the second
+  time with the guild's place among the guilds after it. The layout has a name and a number
+  there, and says nothing of what they are, so the guild was a guess, marked as one. The
+  ranking settled it: the client heads the same two values there as the character's team in
+  the league, and fills the same line of its own player's panel with the player's team and
+  its score. The packets now name them so, and a test holds the line empty.
+- **Limits that would have gone with a column.** Two columns the ranking replaced were named
+  in the one check that keeps a character's gold, experience, record and medals within what
+  the client can be sent. PostgreSQL drops a check along with any column it names, without a
+  word, so dropping the two would have taken the limits off the other nine. The migration
+  makes the check again, and a test tries a value too low and one too high in each.
+- **A check that checked nothing.** Of 14 mistakes planted in the updates of the ranking, one
+  passed every test: letting the time between two updates be longer than a day. No test was
+  missing. Such a time is refused already, since a day does not hold a whole number of them,
+  so the check on its length could never decide anything, and was removed.
 
 ## The game server: bytes, not types
 
@@ -704,9 +779,10 @@ reconnects with is expected ahead of that answer, with no limit. And the lobby's
 player list, and the changes to its room list, are not compared at all: the
 recordings list every lobby's players as empty and never add or remove anyone or
 change a room, where this server lists who is there and tells them of each player
-who comes or goes and each room that opens, changes or closes. These are checked
-through real connections instead, player by player and change by change. A few
-recorded values are placeholders, such as a room's team names, or the closed slots a recorded mission start lists
+who comes or goes and each room that opens, changes or closes. Nor is a player's being
+told on its first lobby entry that it is in no guild, which the recordings never say.
+These are checked through real connections instead, change by change. A few
+recorded values are placeholders, such as a room's team names, a new character's place in the ranking, or the closed slots a recorded mission start lists
 for the mission's own side; each is set to what this server sends before
 comparing, and the replay names every one of them. Three kinds of recorded step
 end their session by design: a recorded mission reports a level ready before it

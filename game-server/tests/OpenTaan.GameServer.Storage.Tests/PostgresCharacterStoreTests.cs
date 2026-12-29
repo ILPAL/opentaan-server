@@ -1,4 +1,5 @@
 using Npgsql;
+using OpenTaan.GameServer.Bingo;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.DataSub;
 using OpenTaan.GameServer.Inventories;
@@ -6,6 +7,7 @@ using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Shop;
 using OpenTaan.GameServer.Storage;
 using OpenTaan.Protocol.Accounts;
+using OpenTaan.Protocol.Bingo;
 using OpenTaan.Protocol.Characters;
 using OpenTaan.Tests.GameServer;
 
@@ -138,6 +140,29 @@ public sealed class PostgresCharacterStoreTests(PostgresServer server) : Charact
         Assert.Equal(constraint, refusal.ConstraintName);
     }
 
+    [Theory]
+    [InlineData("'{7}'", "NULL")]
+    [InlineData("NULL", "'{1}'")]
+    [InlineData("'{7}'", "'{1,2}'")]
+    [InlineData("'{-1}'", "'{1}'")]
+    [InlineData("'{256}'", "'{1}'")]
+    [InlineData("'{NULL}'", "'{1}'")]
+    [InlineData("'{7}'", "'{NULL}'")]
+    [InlineData("'{7}'", "'{NaN}'")]
+    [InlineData("'{7}'", "'{Infinity}'")]
+    [InlineData("'{7}'", "'{-Infinity}'")]
+    public async Task TheDatabaseRefusesAbilitiesTheClientCouldNotBeSent(string types, string values)
+    {
+        var store = await NewStoreAsync();
+        var (kimi, _) = await TwoCharactersAsync(store);
+        await ((IInventoryStore)store).GrantAsync(kimi, [new(525_001, 1, null, null, 0, 0, 0)], DateTimeOffset.UnixEpoch, Cancel);
+
+        var refused = await Assert.ThrowsAsync<PostgresException>(() =>
+            _database!.ExecuteAsync($"UPDATE character_items SET option_types = {types}, option_values = {values} WHERE character_id = {kimi}", Cancel));
+
+        Assert.Equal("options_fit_the_client", refused.ConstraintName);
+    }
+
     [Fact]
     public async Task TwoItemsSwapPositionsInOneStatement()
     {
@@ -201,6 +226,28 @@ public sealed class PostgresCharacterStoreTests(PostgresServer server) : Charact
     }
 
     [Fact]
+    public async Task SoulPointsFromAnItemWaitForAChangeUnderWayAndAddToWhatItLeaves()
+    {
+        var store = await NewStoreAsync();
+        var (kimi, rong) = await TwoCharactersAsync(store);
+        var items = (IInventoryStore)store;
+        var card = Assert.Single((await items.GrantAsync(kimi, [new(591_001, 2, null, null, 0, 0, 0)], DateTimeOffset.UnixEpoch, Cancel)).Items);
+        var gone = Assert.Single((await items.GrantAsync(rong, [new(591_001, 1, null, null, 0, 0, 0)], DateTimeOffset.UnixEpoch, Cancel)).Items);
+
+        // As a match pays a pair of soul mates, and as the item is used at another connection.
+        var added = await WhileUnderWayAsync(
+            [$"UPDATE characters SET soul_points = 9000 WHERE character_id = {kimi}"],
+            () => items.AddSoulPointsAsync(kimi, new(card.ItemUid, card.Place.Kind, card.Details.ItemId), 600, DateTimeOffset.UnixEpoch, Cancel).AsTask());
+        var full = await items.AddSoulPointsAsync(kimi, new(card.ItemUid, card.Place.Kind, card.Details.ItemId), 600, DateTimeOffset.UnixEpoch, Cancel);
+        var late = await WhileUnderWayAsync(
+            [$"SELECT 1 FROM characters WHERE character_id = {rong} FOR UPDATE", $"DELETE FROM character_items WHERE item_uid = {gone.ItemUid}"],
+            () => items.AddSoulPointsAsync(rong, new(gone.ItemUid, gone.Place.Kind, gone.Details.ItemId), 600, DateTimeOffset.UnixEpoch, Cancel).AsTask());
+
+        Assert.Equal((SoulPointsOutcome.Added, SoulPointsOutcome.Full, SoulPointsOutcome.NotAsSeen), (added.Outcome, full.Outcome, late.Outcome));
+        Assert.Equal((9_600u, 0u), ((await store.FindByIdAsync(kimi, Cancel))!.Info.SoulPoints, (await store.FindByIdAsync(rong, Cancel))!.Info.SoulPoints));
+    }
+
+    [Fact]
     public async Task ARenameToANameAnotherCharacterIsTakingWaitsForItAndIsRefusedOnceItIsTaken()
     {
         var store = await NewStoreAsync();
@@ -224,21 +271,85 @@ public sealed class PostgresCharacterStoreTests(PostgresServer server) : Charact
         var store = await NewStoreAsync();
         await GivenAccountsAsync(1001);
         var kimi = (await store.CreateAsync(1001, "Kimi", id => NewCharacter(id, 1001, "Kimi"), Cancel)).Character!.CharacterId;
-        var row = new ShopRow(7005, ShopCurrency.Cash, 1_250, [new ShopRowItem(520_004, 1, Days: 7), new ShopRowItem(530_002, 2)]);
+        var row = new ShopRow(7005, ShopCurrency.Cash, 1_250, [new ShopRowItem(520_004, 1, Days: 7), new ShopRowItem(530_002, 2)], GivenGold: 37_500);
         ItemGrant[] grants = [new(520_004, 1, 7, null, 0, 0, 0), new(530_002, 2, null, null, 0, 0, 0)];
 
-        var bought = await ((IShopStore)store).BuyAsync(kimi, row, grants, new DateTimeOffset(2026, 12, 22, 10, 15, 30, TimeSpan.FromHours(7)), Cancel);
+        var bought = await ((IShopStore)store).BuyAsync(kimi, row, grants, null, new DateTimeOffset(2026, 12, 22, 10, 15, 30, TimeSpan.FromHours(7)), Cancel);
         Assert.True(await store.DeleteAsync(1001, kimi, Cancel));
 
         Assert.Equal(PurchaseOutcome.Bought, bought.Outcome);
         Assert.Equal(
-            $"1001 {kimi} 7005 cash 1250 {StartingCash - 1_250} 2026-12-22 03:15:30",
-            await TextAsync("SELECT concat_ws(' ', account_id, character_id, shop_item_id, currency, price, balance_after, " +
+            $"1001 {kimi} 7005 cash 1250 {StartingCash - 1_250} 37500 2026-12-22 03:15:30",
+            await TextAsync("SELECT concat_ws(' ', account_id, character_id, shop_item_id, currency, price, balance_after, given_gold, " +
                 "to_char(bought_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')) FROM character_purchases"));
         Assert.Equal(
             "0 520004 1 7, 1 530002 2 never",
             await TextAsync("SELECT string_agg(concat_ws(' ', line, item_id, quantity, coalesce(days::text, 'never')), ', ' ORDER BY line) " +
                 "FROM character_purchase_items"));
+    }
+
+    [Fact]
+    public async Task APurchaseIsRecordedWithTheBingoCardItSoldAndTheCardGoesWithItsCharacter()
+    {
+        var store = await NewStoreAsync();
+        await GivenAccountsAsync(1001);
+        var kimi = (await store.CreateAsync(1001, "Kimi", id => NewCharacter(id, 1001, "Kimi"), Cancel)).Character!.CharacterId;
+        var row = new ShopRow(7010, ShopCurrency.Cash, 100, [], BingoCardId: 81);
+        await ((IShopStore)store).BuyAsync(
+            kimi, row, [], new BingoRewardDefinition(BingoRewardKind.Gold, 9_000, 1, 0, 0, 0, 0), DateTimeOffset.UnixEpoch, Cancel);
+        Assert.Equal(1, await CountAsync("SELECT count(*) FROM character_bingo_cards"));
+
+        Assert.True(await store.DeleteAsync(1001, kimi, Cancel));
+
+        Assert.Equal(0, await CountAsync("SELECT count(*) FROM character_bingo_cards"));
+        Assert.Equal("7010 81", await TextAsync("SELECT concat_ws(' ', shop_item_id, bingo_card_def_id) FROM character_purchases"));
+    }
+
+    [Fact]
+    public async Task AClaimIsRecordedAndStaysOnceItsCharacterIsGone()
+    {
+        var store = await NewStoreAsync();
+        await GivenAccountsAsync(1001);
+        var kimi = (await store.CreateAsync(1001, "Kimi", id => NewCharacter(id, 1001, "Kimi"), Cancel)).Character!.CharacterId;
+        var card = (await ((IShopStore)store).BuyAsync(
+            kimi, new ShopRow(7010, ShopCurrency.Cash, 100, [], BingoCardId: 81), [],
+            new BingoRewardDefinition(BingoRewardKind.Gold, 9_000, 1, 0, 0, 0, 0), DateTimeOffset.UnixEpoch, Cancel)).Card!;
+        await _database!.ExecuteAsync(
+            $"INSERT INTO character_bingo_cells (card_id, position, filled_at) SELECT {card.CardId}, position, now() FROM generate_series(0, 2) AS position", Cancel);
+        var definition = new BingoCardDefinition(81, 3, 1,
+            [.. Enumerable.Range(0, 9).Select(position => new BingoCellDefinition((byte)position, BingoCellKind.Material, 1, 500_001, 1))], [card.Reward]);
+
+        var claim = await ((IBingoStore)store).ClaimAsync(kimi, card.CardId, definition, [], DateTimeOffset.UnixEpoch, Cancel);
+
+        Assert.Equal(BingoClaimOutcome.Claimed, claim.Outcome);
+        Assert.Equal(0, await CountAsync("SELECT count(*) FROM character_bingo_cells"));
+        Assert.True(await store.DeleteAsync(1001, kimi, Cancel));
+        Assert.Equal($"1001 {kimi} {card.CardId} 81 2 9000 0 0", await TextAsync(
+            "SELECT concat_ws(' ', account_id, character_id, card_id, card_def_id, reward_kind, reward_item_or_amount, reward_quantity, " +
+            "extract(epoch FROM claimed_at)::int) FROM character_bingo_claims"));
+    }
+
+    [Theory]
+    [InlineData("0, 1, 1, 1, 1, 0, NULL, NULL", "card_fits_the_client")]
+    [InlineData("81, 4, 1, 1, 1, 0, NULL, NULL", "reward_kind_is_known")]
+    [InlineData("81, 1, 0, 1, 1, 0, NULL, NULL", "reward_fits_the_client")]
+    [InlineData("81, 1, 1, 0, 1, 0, NULL, NULL", "reward_fits_the_client")]
+    [InlineData("81, 1, 1, 1, 4294967296, 0, NULL, NULL", "reward_fits_the_client")]
+    [InlineData("81, 1, 1, 1, 1, 4294967296, NULL, NULL", "reward_fits_the_client")]
+    [InlineData("81, 1, 1, 1, 1, 0, 0, NULL", "reward_fits_the_client")]
+    [InlineData("81, 1, 1, 1, 1, 0, NULL, '2079-06-06 00:00:00'", "reward_fits_the_client")]
+    public async Task TheDatabaseRefusesABingoCardTheClientCouldNotBeShownWhoeverWritesIt(string values, string constraint)
+    {
+        var store = await NewStoreAsync();
+        var (kimi, _) = await TwoCharactersAsync(store);
+
+        var refusal = await Assert.ThrowsAsync<PostgresException>(() => _database!.ExecuteAsync(
+            "INSERT INTO character_bingo_cards (character_id, bought_at, reward_variant2, reward_variant3, card_def_id, reward_kind, " +
+            "reward_item_or_amount, reward_weight, reward_quantity, reward_variant1, reward_days, reward_expires) " +
+            $"VALUES ({kimi}, now(), 0, 0, {values})",
+            Cancel));
+
+        Assert.Equal(constraint, refusal.ConstraintName);
     }
 
     [Fact]
@@ -254,8 +365,8 @@ public sealed class PostgresCharacterStoreTests(PostgresServer server) : Charact
             [.. Enumerable.Range(0, InventoryCapacity.Of(InventoryKind.Items)).Select(index => new ItemGrant((uint)(500_100 + index), 1, null, null, 0, 0, 0))],
             DateTimeOffset.UnixEpoch, Cancel);
 
-        var tooDear = await shop.BuyAsync(kimi, dear, [new(520_001, 1, null, null, 0, 0, 0)], DateTimeOffset.UnixEpoch, Cancel);
-        var full = await shop.BuyAsync(kimi, free, [new(520_002, 1, null, null, 0, 0, 0)], DateTimeOffset.UnixEpoch, Cancel);
+        var tooDear = await shop.BuyAsync(kimi, dear, [new(520_001, 1, null, null, 0, 0, 0)], null, DateTimeOffset.UnixEpoch, Cancel);
+        var full = await shop.BuyAsync(kimi, free, [new(520_002, 1, null, null, 0, 0, 0)], null, DateTimeOffset.UnixEpoch, Cancel);
 
         Assert.Equal((PurchaseOutcome.NotEnoughMoney, PurchaseOutcome.InventoryFull), (tooDear.Outcome, full.Outcome));
         Assert.Equal(0, await CountAsync("SELECT count(*) FROM character_purchases"));
@@ -358,7 +469,7 @@ public sealed class PostgresCharacterStoreTests(PostgresServer server) : Charact
     private static Func<uint, Character> Kimi(Func<Character, Character> change) => id => change(NewCharacter(id, 1001, "Kimi"));
 
     private PostgresCharacterStore Store() =>
-        new(_database!.Open());
+        new(_database!.Open(), ItemTable);
 
     private async Task<string?> TextAsync(string sql)
     {

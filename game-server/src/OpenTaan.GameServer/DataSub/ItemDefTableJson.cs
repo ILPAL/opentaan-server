@@ -42,6 +42,11 @@ public static class ItemDefTableJson
                 throw new JsonException("An item is null.");
             }
 
+            if (file.Items.Any(item => item.OptionGroups?.Any(group => group is null || group.Any(range => range is null)) == true))
+            {
+                throw new JsonException("An option group, or a range in one, is null.");
+            }
+
             items = file.Items;
             return null;
         }

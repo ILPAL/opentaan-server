@@ -164,8 +164,10 @@ closes only the messenger. Friend requests, accept or decline, delete, block, an
 unblock go through the messenger.
 The client sends no other friend request until one is answered, and only an answer
 or a restart ends that wait, so every friend request is answered, as failed when
-it cannot be carried out. The game connection carries the initial friend roster
-and subsequent presence updates.
+it cannot be carried out. The client has messages for a name no character has and for
+a friend the player has already, but none for a request the other player refuses:
+that one is told as failed too, with whom it was made to. The game connection
+carries the initial friend roster and subsequent presence updates.
 
 The state button on the friend panel hides a player from friends, also through the
 messenger. Every character of that login then shows as offline to its friends,
@@ -182,8 +184,9 @@ time and sends no other request until the answer arrives, so every request is
 answered once, as not found when there is no such character or it cannot be read.
 The answer goes on the game connection, which the client takes it from as well, so
 it arrives even if the messenger is lost meanwhile. Each answer opens or closes the
-client's view of the player, so none is sent unasked. There are no guilds yet, so
-the guild line stays empty; guilds will fill it.
+client's view of the player, so none is sent unasked. It names the character's guild,
+and shows its place in the [ranking](#ranking) from level 71. The line for a team of
+the league stays empty, as there are no teams.
 
 Mail is kept per selected character. Player letters can reach offline characters.
 Postage is 100 gold for a normal letter and 200 for a love or battle letter.
@@ -196,8 +199,10 @@ commit together, as do accepting a gold letter and crediting its gold.
 Soulmate invitations, replies and removal also use `messenger`. Each character
 can have two soulmates. Invitations expire after two minutes and both sides of
 an accepted relationship are stored together. The lobby restores saved soulmates,
-their presence, and persisted soul-point balances and bonus preferences. The game
-connection accepts changes to the EXP and gold bonus preferences.
+their presence, and persisted soul-point balances and bonus preferences. The day two
+characters became soulmates is shown in the time zone of the host, as
+[every other time](#items-and-the-shop) is. The game connection accepts changes to the
+EXP and gold bonus preferences.
 
 When both soulmates finish on the same team, their shared total and weekly
 counters gain `Rewards:SoulMateWinPoints` for a win or `Rewards:SoulMateLossPoints`
@@ -243,24 +248,72 @@ in it.
   row's. Several of an item that never expires join a stack of that item on the items
   page. A bingo material a row gives, such as the gems most rows paid in cash give with
   their item, goes in the bingo inventory, whatever inventory the client names for it,
-  and joins the stack of the same material. The item table (`Items:DefinitionsFile`)
+  and joins the stack of the same material. A row may also give gold at once, as most rows
+  paid in cash do: it is the character's, in the same transaction as the purchase, and a
+  buyer who wears a necklace that has not expired gets a tenth more of it on a cash
+  purchase. The item table (`Items:DefinitionsFile`)
   says which items are bingo materials, so the shop needs it. With no shop table
-  (`Shop:CatalogFile`) the shop sells nothing.
+  (`Shop:CatalogFile`) the shop sells nothing. A row for characters of some level and
+  up is refused to a lower one.
+- **Bingo cards.** A row may sell a bingo card, which the client's bingo card table
+  (`Bingo:CardsFile`) describes; without that table the shop leaves those rows out. A
+  character has 10 cards at most. What a card gives is drawn when it is bought and kept
+  with it, as the client shows it before the player claims it. The player picks a gem or
+  a ring, the client picks an empty cell that takes it, and the server fills that cell
+  with all it requires, taken from one stack. A card is complete once it has as many full
+  lines as it takes and every ring cell is full. Claiming gives the reward, takes the
+  card and records both, in one transaction: an item goes on the items page, or in the
+  bingo inventory if it is a bingo material. With no room for the item the card stays, to
+  be claimed later. The client shows no message for a refused fill or claim, so the
+  server's log is where the reason is.
+- **Rings, bracelets and necklaces.** An item the shop sells or a bingo card gives comes
+  with abilities if the item table (`Items:DefinitionsFile`) has groups of abilities for
+  it: it is given one of each group, and for an empty group one more of its own, never
+  the same one twice. Every ability of a group and every value in its range is as likely
+  as another. They are kept with the item and never drawn again. An item that has none,
+  given before the server drew them, is given them once, when its character is next
+  selected. The server sends them with the item, and those of what a character wears with
+  its slot in a room, so that every other player's client has them.
+  - A ring's are drawn from many, such as more damage or a better form of one weapon, and
+    the client applies them itself. Two of them only shorten what its wearer's turns take,
+    by which the server orders the turns; see [Matches](#matches).
+  - A bracelet or a watch always has the same ones: a bonus to what a match pays, which
+    the client only describes and the server pays. See "What accessories pay" under
+    [Matches](#matches).
+  - A necklace gives its wearer a fourth item slot in a match, which the client adds
+    itself, and doubles the gold of its result card. It also adds a tenth to the gold a
+    cash purchase gives. The better necklace makes its wearer's room a Super room; see
+    [In a room](#in-a-room).
+- **Sets of clothes.** The item table says of each piece of clothing whether it is normal
+  or premium, and wearing several of one kind gives bonuses, which the client's item
+  option table (`Items:SetBonusesFile`) holds. As the client counts them, each of a normal
+  set's six bonuses takes one piece more, from one to six, and a premium set's take 1, 2,
+  2, 3, 4 and 4 pieces. Of two bonuses that change the same thing only the first counts, a
+  normal set's before a premium one's.
+  - The shooter's client adds what its own set does to its shots. Everything else, such as
+    how far a character walks, the clients read off the character's slot in the room, so
+    the server sends the set's bonuses there, before the abilities of the items.
+  - The client leaves two to the server, which gives them as a match starts, a mission too:
+    more health than `Matches:StartingHp`, and a gauge of the special shot that starts
+    partly filled, once.
+  - With no option table the server gives none of these.
 - **Moving and throwing away.** The player drags items between the items page and the
   parts they are worn as, puts them on and takes them off, and throws a whole stack
-  away. Everyone who sees the character is shown what it wears now.
-- **Using an item.** The one item that does something when used renames its owner's
-  character: the new name follows the rules of a new character's, and the item is used,
-  one of its stack, only if no other character has the name. The client then says the
-  name has changed and quits when the player presses OK, so the player logs in again
-  under the new name. Which item is which comes from the client's item table
-  (`Items:DefinitionsFile`). Without it every item a player uses is refused, as is an
-  item that has expired.
+  away. Everyone who sees the character is shown what it wears now. An item is worn only
+  as the part the item table makes it for: a move that would put one on another part,
+  either item of a swap, or a purchase to wear it there, is refused. One that was worn so
+  before the server checked stays until it is taken off, and gives nothing. With no item
+  table the server takes the client's word.
+- **Using an item.** Two kinds of items do something when used, which takes one of their
+  stack. One renames its owner's character: the new name follows the rules of a new
+  character's, and the item is used only if no other character has the name. The client
+  then says the name has changed and quits when the player presses OK, so the player
+  logs in again under the new name. The other gives the character Soul Points, as many as
+  the item says, unless the character would then have more than 10,000. Which item is
+  which comes from the client's item table (`Items:DefinitionsFile`). Without it every
+  item a player uses is refused, as is an item that has expired.
 
-The client decides which part of the appearance an item is worn as, both when it moves
-an item and when it buys one to wear, and the server takes its word for it until it
-checks it against the item table. Gifts, bingo cards and lottery tickets are not there
-yet: gems wait in the bingo inventory for the bingo cards they fill.
+Gifts and lottery tickets are not there yet.
 
 The times the client is shown, such as when an item expires, are in the time zone of
 the host the server runs on: the client shows them as they are sent, and the protocol
@@ -271,8 +324,102 @@ makes an item expire early; until the client connects again, only the times it s
 are off.
 
 [`client-data/README.md`](../client-data/README.md) explains how to give the server the
-three tables it reads from the client's files, and the commands that identify and
-convert them.
+five tables it reads from the client's files, the files of the client's missions, and the
+commands that identify and convert them.
+
+## Guilds
+
+A player founds a guild from the client's guild panel, invites others into it, and
+sees who is in it, who is online and where. A guild is its first character's: the
+client has no guild for the second character of a connection, so that one can be
+seen in a guild it joined before, but not invited into one.
+
+**Founding and joining.** Founding takes a level (`Guilds:MinimumLevel`) and gold
+(`Guilds:FoundingCost`), which is taken with the guild made or not at all. A name has
+4 to 18 characters, from those of character names, and two names that differ only in
+case are one name. A guild holds at most `Guilds:MostMembers`. A character that leaves
+by its own choice waits `Guilds:RejoinWait` before it can join another; one that was
+expelled need not, and either may found one at once. The client's messages state the
+shipped level, gold and three days, and go on doing so when the settings differ.
+
+**Grades.** The client lists the members under three groups, whose names are settings
+(`Guilds:GroupNames`):
+
+| Grade | May |
+|---|---|
+| Master, exactly one | Everything: invite, expel, change grades, change the notice, and hand the guild over |
+| Officer | Invite, expel members, change the notice |
+| Member | Nothing of these |
+
+Expelling and changing a grade also need a higher grade than the other member's. A
+master who hands the guild over becomes an officer. A master cannot leave the other
+members before that, and is answered with the client's message that a master cannot be
+expelled, the nearest it has. The guild closes when its last member leaves.
+
+**Invitations.** The client asks its player about an invitation in a dialog, and drops
+the dialog unanswered when it changes screen. So the server keeps each player's
+invitations, one for each guild, until the player answers or logs out. It asks about
+the first alone, and again in every lobby or room the player comes to. During a match
+and on its result screen it asks nothing, and tells a player nothing in a dialog but the
+answers to its own requests: the panel shows the rest, and an expelled player's guild is
+gone from it. Whether the guild has room, and whether the player left another too
+lately, is found when it accepts, and both sides are told.
+
+**What members are told.** A member is sent its guild on its first lobby entry, and
+from then on whatever changes: members, grades, names, levels, the notice, the guild's
+place and points, and who is online, in the lobby, a room or a match. A player who hides
+from friends is not hidden from its guild. The client fails on some of these while it has
+no guild, so they are sent only to connections shown one, all on the game connection and
+in order. A player in no guild is told so on its first lobby entry, as the client would go
+on showing the guild of a character played before. A guild's name shows in profiles,
+lobbies and rooms. The client shows no guild names in the friend list, so none is sent.
+
+**Chat.** A line typed to the guild goes to every other member online. The client shows
+its player's own line as it is typed, in a guild or not, so the speaker is sent no copy,
+and one who is in no guild is sent the client's general error, as nobody got the line.
+
+**Requests.** Everything a player asks about guilds goes through the messenger. The client
+sends one request at a time and waits for its answer, so each is answered once, whatever
+fails, on the game connection.
+
+Guilds earn points from matches; see [Matches](#matches).
+
+## Ranking
+
+A player opens the ranking from the lobby, with its button or the K key. The client has
+both only when its own server file turns the ranking on.
+
+**The order.** The higher level comes first, then the more experience, force medals, kill
+medals and support medals, in that order, and of two characters with as many of each the
+older. The level follows from the experience, so medals decide only between characters
+with exactly the same experience. Every character is ranked, from level 1.
+
+**Updates.** The characters are ranked again every hour, on the hour
+(`Ranking:UpdateEvery`). Until the next update a character's place, level and experience
+in the ranking stay as they were found, so the order always agrees with the numbers beside
+it. The change of place is the one since the update before. A character made since has no
+place yet, and one that is deleted leaves its place empty. A server that starts makes the
+update that was due last, unless it was made already, and one that fails is logged and
+tried again a minute later. The client's page says that characters are ranked at 3 in the
+morning every day: that text is the client's own, and does not follow the setting.
+
+**The page.** It opens with the player's own place, on the page that place is on, ten
+characters to a page. The client asks for pages past the end, from its button for the last
+page and from the one that goes on, and is shown the last. How many pages there are is
+sent with each, as an update can change it while the page is open. A search, by name or by
+place, shows the page the character is on and marks its row; the page is sent first, since
+the client marks the row without checking that it has it. A character that is picked is
+shown with the level, experience and place it was ranked with, and its medals, looks and
+guild as they are now.
+
+**Teams.** The client can rank the teams of a league as well, on a tab it has only when its
+server file turns the league on. There are no teams, so it is told of none, and a search
+for one finds nothing.
+
+The client asks on the messenger, and is answered on the game connection. A ranking that
+cannot be read is logged and answered with nothing to show. Below level 71 the client says
+"not ranked" in profiles and in the player's own panel, whatever place the character has;
+its ranking page has no such limit.
 
 ## Channels and the lobby
 
@@ -359,6 +506,14 @@ not allow is dropped, and logged. Each change is one step under the rooms' lock,
 everyone is told the same changes in the same order, and a player entering at that
 moment sees each change exactly once: in the room it is sent, or after it.
 
+- **Super room:** a room whose host wears the better necklace, on any of its characters,
+  is a Super room: the lobby lists it above the others with its own icon, and the room has
+  another background. It follows its host: it changes for everyone when the host puts the
+  necklace on or takes it off, or another player becomes the host, and a necklace that has
+  expired does not count. A match keeps the grade its room had when it started, and in a
+  Super room, missions included, it pays everyone who plays to the end a tenth more of its
+  own experience and gold, rounded down. The result shows that as an accessory bonus, as
+  the client has no picture for a Super room.
 - **Ready:** a guest is ready to start, or no longer, with all of its characters.
   The host starts the match instead, so it is never ready.
 - **Team:** a player moves to the other team when that team has an open slot for
@@ -366,8 +521,8 @@ moment sees each change exactly once: in the room it is sent, or after it.
   players are all on one side, and not while ready.
 - **Weapon:** a player picks the weapon each of its own characters takes into the
   match. Any weapon is kept as the client sends it, its random pick included: the
-  weapons come from the client's own files, and the match decides what a random
-  pick becomes.
+  weapons come from the client's own files, and each match draws what a random
+  pick is played as.
 - **Options:** the host changes the room's game mode, chances and map, or a mission's
   difficulty, within what the client's options dialog offers: in a room of teams a
   map the client lists for the channel's mode (`Rooms:MapsByChannelMode`), its
@@ -449,11 +604,11 @@ A mission's enemies never attack, but take a turn of their own after every shot.
 
 - **Starting:** the host starts once every guest is ready. Everyone in the room is
   told how each character starts, and only the characters. A random weapon is
-  played as the dragon. The start names a captain for each team in the modes with
-  captains, and none in the others, as above. The lobby shows the room playing, and
-  no one enters it until
-  it waits again. A start the rules do not allow is not answered: the client waits
-  on none.
+  played as one drawn evenly at every start, for each character on its own, from
+  `Rooms:RandomWeapons`; the room still shows the pick. The start names a captain for
+  each team in the modes with captains, and none in the others, as above. The lobby
+  shows the room playing, and no one enters it until it waits again. A start the
+  rules do not allow is not answered: the client waits on none.
   - A mission room's host alone may start. The mission is laid out from a seed drawn
     for this match, from which every client lays it out alike. A mission the client
     might not have is never started: it would leave every client in the room without
@@ -468,6 +623,11 @@ A mission's enemies never attack, but take a turn of their own after every shot.
     the maps of the channel's mode (`Rooms:RandomMaps`) and the extras every pick
     may draw (`Rooms:RandomMapExtras`). The room still shows the pick, and its next
     match draws again.
+    Each character starts at a place drawn for it from the map's own, its team's before
+    those for either team, facing the middle of the map. The server knows the places from
+    `Matches:StartPlacesFile`; without that file everyone starts in one place, as a
+    mission's characters always do. See
+    [The start places](../client-data/README.md#the-start-places).
 - **Loading:** a client reports a match between teams loaded once its camera has
   toured every character, two seconds each, and a turn reaching it before that sets
   its tour going again over the turn. So the match's first turn waits until every
@@ -494,12 +654,16 @@ A mission's enemies never attack, but take a turn of their own after every shot.
   `Matches:LevelReadyWait` at most, so one stuck client cannot hold up the rest. The
   first level's goes to the lowest character still in the match, a later level's to
   the next character after the one whose shot finished the level before.
-- **Turns:** the teams take turns, each going through its characters still in the
-  match in slot order, round again from its lowest: two against two in slots 0 and 1
-  against 2 and 3 play 0, 2, 1, 3. A team with nobody left in play is passed over,
-  so a mission's players, all on one team, go in slot order. The turn's character may walk and be
-  placed, which goes to the others, then shoot once or pass. A shot is taken only
-  for the turn's character, from its own client: any other would play on every other
+- **Turns:** the teams take turns, each going round its characters still in the match:
+  everyone has one turn before anyone has another. The first round goes in slot order: two
+  against two in slots 0 and 1 against 2 and 3 play 0, 2, 1, 3. In every later round the
+  character whose turns have taken the least so far goes first, and the lowest slot of
+  several. The client counts what a turn takes, from the time and the walk it used and the
+  shot, less what a ring takes off, and reports it with the shot or the pass; a turn the
+  server passes counts as its whole time. A team with nobody left in play is passed over. A
+  mission's players, all on one team, always go in slot order. The turn's character may
+  walk and be placed, which goes to the others, then shoot once or pass. A shot is taken
+  only for the turn's character, from its own client: any other would play on every other
   screen while no turn was its. It goes to the others, and the turn ends once every
   client in the room has reported it played back, since the start of a turn does not
   wait for a shot a client is still playing. Each client reports a shot twice, and
@@ -513,14 +677,26 @@ A mission's enemies never attack, but take a turn of their own after every shot.
   two after a shot, as below. In a mission, the start of every turn also carries
   the level's turn count, which the client shows against the level's turn limit: it
   goes up by one with every shot a player fires, a pass adds nothing, and every level
-  starts again from none. Losing a level that runs out of turns comes later: the
-  client ends nothing itself when it does.
+  starts again from none.
+- **Running out of turns:** a mission is lost once every client has played back the shot
+  that used a level's last turn, unless that shot cleared the level or the mission: each
+  client asks for the next level just before it reports the shot played back, so the
+  request is always in time. A last shot that no client reports within
+  `Matches:LongestShot` loses the mission too. The enemies take no turn after it, and the
+  pay is that of any lost mission. The client only shows the limit and ends nothing itself. How many
+  turns a level allows is what the client's own file of the mission says, where
+  `Rooms:MissionFiles` names it: turns of the level's own, and turns for each character
+  that started the match, up to four, both scaled by the difficulty and rounded down each
+  by itself. For a mission with no file it is the number in the request that began the
+  level, which every client works out the same way; a request that gives none, or 0, sets
+  no limit. With the file, a client that says another number is logged, and the file's
+  counts. See [The missions' files](../client-data/README.md#the-missions-files).
 - **Enemies' turns:** a mission's enemies never attack. After every shot in a level
   whose enemies take turns, as the request that began the level says and every
   level the client ships does, the shooter's turn ends once every client has played
   the shot back, then the enemies take their turn: not after a pass or a turn the
-  server passes, and not after a shot that begins the next level or clears the
-  mission. Each client moves its own copy of the enemies: most walk a little only if
+  server passes, and not after a shot that begins the next level or clears or loses
+  the mission. Each client moves its own copy of the enemies: most walk a little only if
   a shot hit them since their last turn, some walk every turn, each by an amount
   drawn from the match's seed. It also places the level's next wave of enemies, if
   it has one for that turn, and applies the damage over time the enemies carry.
@@ -625,7 +801,8 @@ A mission's enemies never attack, but take a turn of their own after every shot.
   death steps count once per enemy per level. The scoreboard shows the assist count
   in its support field. Each assist earns `Rewards:AssistSupportPoints` toward a
   Support medal. A ghost or captain gift earns `Rewards:ItemGiftSupportPoints`
-  when its giver, team and turn match, once per item slot that giver uses on that turn.
+  when its giver, team and turn match, once per item slot that giver uses on that turn:
+  one of three, or of four for a giver who wears a necklace.
 - **What a match pays.** The result shows, for each character still in the room,
   the experience and gold the match pays it: its experience bar from where it stood
   to where the pay takes it, a level gained included, which the client also puts in
@@ -655,6 +832,32 @@ A mission's enemies never attack, but take a turn of their own after every shot.
   earns no medals or match pay and counts the match lost on the server. The client
   adds wins, losses and medals
   from the result and takes experience and gold from the balance updates after it.
+- **What a match earns a guild.** Each character whose player saw the match to its end
+  earns points for the guild it is in when the match is paid: `Rewards:GuildWinPoints`
+  for a win or a cleared mission, `Rewards:GuildLossPoints` for a loss, and
+  `Rewards:GuildMedalPoints` for each medal the match awarded it. They are kept with the
+  match's pay, all or none, and once. The player who earned them is told how many in a
+  chat line, and every member online of a guild whose place or points changed sees where
+  it stands. Of guilds with as many points, the older comes first. The client shows
+  points and places only when its own server file turns guild points on.
+- **What accessories pay.** The abilities of a bracelet or a watch are per cent of the
+  match's base pay, for experience and gold apart, whether the match is between teams or
+  a mission. They are added together, then a fraction is dropped, and the result shows
+  them in one row with the accessory icon. They are for a character that plays the match
+  to its end:
+
+  | Bonus | Paid |
+  | --- | --- |
+  | For playing | Always |
+  | For winning, for losing | When its team won, or lost |
+  | For each medal | Once for each medal the match awards it, so never in a mission |
+  | For each kill | Once for each kill between teams; a mission's kills pay nothing |
+  | For winning as the captain | When it is the captain of the team that won |
+  | For staying alive | When it is alive at the end, not a ghost |
+
+  What a character wears when the match starts is what counts. An expired item stays
+  worn until its client asks about it, but one that had expired by the start pays
+  nothing.
 - **Keeping it:** the result is sent at once, as the client times its result screen
   from it, and what the match paid is kept after, away from the rooms' lock, in one
   transaction: the match, and a payment row for each character that started it,
@@ -675,7 +878,11 @@ A mission's enemies never attack, but take a turn of their own after every shot.
   have weights `Rewards:CardGoldWeight` and `Rewards:CardExperienceWeight`; each
   amount is drawn evenly between `Rewards:CardMinimumPercent` and
   `Rewards:CardMaximumPercent` of that pay, with a floor for its kind. A
-  character whose match paid nothing can still draw the floor. Eight non-null
+  character whose match paid nothing can still draw the floor. A gold card of a
+  character that wears a necklace is worth double: the client shows half of what it is
+  sent for one, with a badge, so the server sends and pays the doubled gold. The client
+  does so for as long as the necklace is worn, expired or not, and so does the server.
+  Eight non-null
   rewards are sent, one per room slot; an empty slot has a zero-gold card.
   Each character turns over one card of the first eight, which then belongs to
   no one else. The picked position only decides which card opens: the reward
@@ -826,7 +1033,7 @@ reach: this machine's own, the local network's, or a VPN's. Stop the server with
 Players who reach the host over a VPN, whatever its software, dial the host's
 address on that network. Leave `Channels:Server:PublicAddress` unset. Each player
 is then told that the messenger is at the address their own game connection
-arrived at. Friends, whispers and soulmates go through the messenger. Players over
+arrived at. Friends, whispers, soulmates, guilds and the ranking go through the messenger. Players over
 the VPN, on the host's local network and on the host itself can all use them at
 the same time.
 
@@ -882,6 +1089,11 @@ dotnet run --project src/OpenTaan.GameServer -- --GameServer:Port=2181 --PlayTim
 | `Accounts:PasswordIterations` | `600000` | PBKDF2 rounds for each new password hash. The server refuses to start with fewer; raising it hashes each account again at its next login with the right password. |
 | `Accounts:GameMasters` | none | Addresses of the accounts that log in as game masters. |
 | `Characters:Start` | gold and counters `0` | What a new character starts with. Every character starts at level 1 with no experience, its bar that of the table of levels. |
+| `Guilds:MinimumLevel`, `Guilds:FoundingCost` | `11`, `2000` | The level a character needs to found a guild, and the gold it takes. The client's messages state the shipped values. |
+| `Guilds:MostMembers` | `50` | The most members a guild may have, its master included, from 1 to 500. A guild that has more keeps them. |
+| `Guilds:RejoinWait` | `3.00:00:00` | How long a character that left a guild by its own choice waits before it can join another. `00:00:00` for no wait. |
+| `Guilds:GroupNames` | `Chủ guild`, `Phó guild`, `Thành viên` | What the client lists the members under, by grade: `Master`, `Officer` and `Member`, each of 1 to 32 characters. |
+| `Ranking:UpdateEvery` | `01:00:00` | How often the characters are ranked again, counted from midnight on the host's clock. At least a minute, and a day must hold a whole number of them. Once a day is `1.00:00:00`; `24:00:00` means 24 days, and is refused. |
 | `Accounts:Start:Cash` | `0` | The cash a new account starts with. |
 | `Channels:Server:Name`, `Channels:Server:Type` | `Alpha`, `1` | The group the channels are listed under. The client uses the type only to pick the group it shows first, by level. |
 | `Channels:Server:PublicAddress`, `Channels:Server:PublicPort` | none, `GameServer:Port` | The IPv4 address and port the client is told the channels and the messenger are at. With no address set, the channels use the one worked out at start-up and the messenger each connection's own; see above. |
@@ -892,7 +1104,9 @@ dotnet run --project src/OpenTaan.GameServer -- --GameServer:Port=2181 --PlayTim
 | `Rooms:MapsByChannelMode` | mode `6`: maps `1` to `21` and the random picks `200` to `203` | The maps the host of a room of teams may pick, by the mode of the room's channel: those the client's own map list offers in that mode. Every mode `Channels:List` uses needs a list, or the server refuses to start. |
 | `Rooms:RandomMaps` | `200`: maps `1` to `21`; `201`: `7, 8, 12, 14, 19, 20`; `202`: maps `1` to `21` but `3, 6, 12, 15`; `203`: `3, 6, 12, 13, 15, 21` | For each of the client's random picks, its group of maps, as the client's own map table has them: a match on the pick is played on a map drawn evenly from the group's maps that the channel's mode offers, and the extras. The server refuses to start if a random pick a mode offers has no map to draw from there, if a map that is no random pick has a group, or if a group or the extras hold a random pick. |
 | `Rooms:RandomMapExtras` | `300, 500` | Maps every random pick may also be played on: maps the client can load but never offers a host. |
-| `Rooms:Missions` | mission `0`, of `4` levels | The missions a mission room may play, by number, each with its number of levels: those the client's own mission list offers. Must hold mission `0`, which every new mission room plays until its host picks another, and give each mission 1 to 254 levels. |
+| `Rooms:RandomWeapons` | `0` to `11`, `100`, `300` | The weapons a random pick of weapon is played as, by the ids of the client's own weapon table: one of them, drawn evenly for each character at every start, so one listed twice is drawn twice as often. The shipped ones are the twelve a player may pick and two the client never lists: `100`, the nuclear, whose special shot fires nothing, and `300`, the dragon. The server refuses to start with none, or with `200`, the random pick itself, among them; it does not check that the client has the others, and a character given a weapon it does not have starts with none. |
+| `Rooms:Missions` | mission `0`, of `4` levels, and `1`, of `5` | The missions a mission room may play, by number, each with its number of levels: those the client's own mission list offers. Must hold mission `0`, which every new mission room plays until its host picks another, and give each mission 1 to 254 levels. |
+| `Rooms:MissionFiles` | none | Optional path to the client's own file of each mission, by the mission's number, such as `Rooms:MissionFiles:0`. The server takes from it how many turns the mission's levels allow. A mission with none goes by what the clients say. The server refuses to start with a file that is missing or is no mission, one of another number of levels than `Rooms:Missions` gives the mission, or one named for anything but the number of a mission listed there. See [`client-data/README.md`](../client-data/README.md#the-missions-files). |
 | `Matches:LevelReadyWait` | `00:00:10` | How long a mission level's first turn waits for every client to report the level's opening over. |
 | `Matches:LoadWait` | `00:00:05` | How long the first turn of a match between teams waits, once the first client has reported the match loaded, for every other client to report it too. |
 | `Matches:LongestLoad` | `00:00:30` | How long the first turn of a match between teams may wait in all, from the start, in case no client reports the match loaded. Must be longer than the client's tour of a full room's characters, 16 seconds, or the server refuses to start: every full match would start before any client had loaded it. |
@@ -902,8 +1116,9 @@ dotnet run --project src/OpenTaan.GameServer -- --GameServer:Port=2181 --PlayTim
 | `Matches:EnemyTurnWait` | `00:00:05` | How long a mission's enemies' turn waits, once the first client has reported it over, for every other client to report it too. |
 | `Matches:LongestEnemyTurn` | `00:00:30` | How long a mission's enemies' turn may wait in all, from the moment it is sent, in case no client reports it over. |
 | `Matches:ResultWait` | `00:00:25` | How long after a match's end its room waits for every player's result card before it waits for players again. |
-| `Matches:StartingHp` | `1000` | Each character's starting and maximum health. Must be positive. |
-| `Matches:MaxAmmo` | `100` | Maximum ammunition for each character's weapon. Must be positive. |
+| `Matches:StartPlacesFile` | none | Optional path to a JSON file of the places where characters start on each of the client's maps. When set, each character of a match between teams starts at a place drawn from its map's own. Unset, and on a map the file does not list, every character starts at the same place, 200 across and 982 down; set to a file that is missing or does not hold such places, the server refuses to start. See [`client-data/README.md`](../client-data/README.md#the-start-places). |
+| `Matches:StartingHp` | `1000` | Each character's starting and maximum health, before what a set of clothes adds (`Items:SetBonusesFile`). Must be positive. |
+| `Matches:MaxAmmo` | `100` | Maximum ammunition for each character's weapon, which is how much the gauge of its special shot takes to fill. Must be positive. |
 | `Matches:TurnAmmo` | `10` | Ammunition granted at the start of a character's turn. Must be at most `Matches:MaxAmmo`. |
 | `Matches:TurnWindMin`, `Matches:TurnWindMax` | `-100`, `100` | Inclusive bounds for the wind drawn uniformly at the start of each player turn. Bounds must be ordered and within `-100` to `100`. The client shows the magnitude divided by ten, with an arrow for direction. |
 | `Matches:TurnWind` | none | Optional fixed wind within `-100` to `100`. Takes precedence over the range when set. |
@@ -926,7 +1141,8 @@ dotnet run --project src/OpenTaan.GameServer -- --GameServer:Port=2181 --PlayTim
 | `Rewards:MvpBonusExperience`, `Rewards:MvpBonusGold` | `100`, `100` | Extra EXP and gold for the MVP of a match between teams. Set both to `0` to omit the bonus. |
 | `Rewards:FriendshipBonusExperience`, `Rewards:FriendshipBonusGold` | `10`, `30` | Extra EXP and gold per confirmed friend who finishes the match on the same team. Set both to `0` to omit the bonus. |
 | `Rewards:SoulMateWinPoints`, `Rewards:SoulMateLossPoints` | `100`, `50` | Soul Points for each qualifying soulmate pair on a win or loss. Set either to `0` to omit the corresponding award. |
-| `Rewards:MissionExperience` | `0`: `40`, `50`, `60` | For each mission `Rooms:Missions` lists, and only those, the experience clearing it pays at each difficulty, easiest first, one for each. The server refuses to start otherwise. |
+| `Rewards:GuildWinPoints`, `Rewards:GuildLossPoints`, `Rewards:GuildMedalPoints` | `10`, `5`, `2` | The points a character that played a match to its end earns its guild for a win or a cleared mission, for a loss, and for each medal on top. |
+| `Rewards:MissionExperience` | `0`: `40`, `50`, `60`; `1`: `80`, `100`, `120` | For each mission `Rooms:Missions` lists, and only those, the experience clearing it pays at each difficulty, easiest first, one for each. The server refuses to start otherwise. |
 | `Rewards:MissionLostShare` | `0.25` | The share of a clear's experience a lost mission pays, from 0 to 1. |
 | `Rewards:MissionGoldPerExperience` | `1.5` | The gold a mission pays for each unit of experience it pays. From 0 up. |
 | `Rewards:CardGoldWeight`, `Rewards:CardExperienceWeight` | `60`, `30` | The relative chances of a gold or experience result card; both together must be above 0. Item and quest cards are not offered yet. |
@@ -935,5 +1151,7 @@ dotnet run --project src/OpenTaan.GameServer -- --GameServer:Port=2181 --PlayTim
 | `Rewards:PayoutAttempts`, `Rewards:PayoutRetryDelay` | `3`, `00:00:02` | How many times the server tries to keep a match payment or a picked card, and how long it waits between tries, before it gives up and logs the payment as lost. |
 | `Portraits:Folder` | none | Where the pictures clients send of their characters are kept. A relative path is taken from the content root. |
 | `Characters:CreatorParts` | `1, 3, 5, 8` | The appearance parts the client's character creator offers; a new character keeps only these. |
-| `Shop:CatalogFile` | none | Optional path to a local copy of the client's shop table: the client's own file, its XML or the JSON of its rows, told apart by their content. The client's buy requests name a row and the price it shows, so the server needs the same rows. It needs `Items:DefinitionsFile` too, which says which items the rows give are bingo materials: those go in the bingo inventory. Unset, the shop sells nothing; set to a file that is missing or not the shop's table, or without `Items:DefinitionsFile`, the server refuses to start. See [`client-data/README.md`](../client-data/README.md). |
-| `Items:DefinitionsFile` | none | Optional path to a local copy of the client's item table: the client's own file, its XML or the JSON of its items, told apart by their content. It says what kind of item each one is. A request to use an item names only the item, so the server needs the same table to know what using it does; today that is renaming the character, and the shop puts the bingo materials it sells in the bingo inventory. Unset, every item a player uses is refused; set to a file that is missing or not the item table, the server refuses to start. See [`client-data/README.md`](../client-data/README.md). |
+| `Shop:CatalogFile` | none | Optional path to a local copy of the client's shop table: the client's own file, its XML or the JSON of its rows, told apart by their content. The client's buy requests name a row and the price it shows, so the server needs the same rows. It needs `Items:DefinitionsFile` too, which says which items the rows give are bingo materials: those go in the bingo inventory. Unset, the shop sells nothing; set to a file that is missing or not the shop's table, or without `Items:DefinitionsFile`, the server refuses to start. The rows that sell a bingo card are left out unless `Bingo:CardsFile` is set. See [`client-data/README.md`](../client-data/README.md). |
+| `Items:DefinitionsFile` | none | Optional path to a local copy of the client's item table: the client's own file, its XML or the JSON of its items, told apart by their content. It says what kind of item each one is. A request to use an item names only the item, so the server needs the same table to know what using it does; today that is renaming the character or giving it Soul Points, and the shop puts the bingo materials it sells in the bingo inventory, rings, bracelets and necklaces are given their abilities, and an item is worn only as the part it is made for. Unset, every item a player uses is refused, no item is given abilities and the server takes the client's word for the part; set to a file that is missing or not the item table, the server refuses to start. See [`client-data/README.md`](../client-data/README.md). |
+| `Items:SetBonusesFile` | none | Optional path to a local copy of the client's item option table: the client's own file, its XML or the JSON of its sets, told apart by their content. It says what wearing several normal or premium clothes gives. It needs `Items:DefinitionsFile` too, which says which clothes are which. Unset, the server gives no set bonuses, and a set gives only what its wearer's client adds to its own shots; set to a file that is missing or not the option table, or without `Items:DefinitionsFile`, the server refuses to start. See [`client-data/README.md`](../client-data/README.md). |
+| `Bingo:CardsFile` | none | Optional path to a local copy of the client's bingo card table: the client's own file, its XML or the JSON of its cards, told apart by their content. A row of the shop names only the card it sells, so the server needs the same table to know what fills the card and what it gives. It needs `Items:DefinitionsFile` too, which says which rewards are bingo materials. Unset, there are no bingo cards and the shop leaves out the rows that sell one; set to a file that is missing or not the bingo card table, or that holds a card that cannot be played, or without `Items:DefinitionsFile`, the server refuses to start. See [`client-data/README.md`](../client-data/README.md). |

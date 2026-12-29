@@ -1,5 +1,6 @@
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Friends;
+using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Storage;
 using OpenTaan.Protocol.Accounts;
 using OpenTaan.Protocol.Characters;
@@ -194,7 +195,7 @@ public sealed class PostgresFriendStoreTests(PostgresServer server) : FriendStor
     {
         _database = await server.NewDatabaseAsync(TestContext.Current.CancellationToken);
         var source = _database.Open();
-        return (new PostgresCharacterStore(source), new PostgresFriendStore(source));
+        return (new PostgresCharacterStore(source, ItemTable.None), new PostgresFriendStore(source));
     }
 
     protected override async Task GivenAccountsAsync(params uint[] accountIds)

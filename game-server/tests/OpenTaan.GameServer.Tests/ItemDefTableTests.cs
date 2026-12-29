@@ -261,26 +261,52 @@ public sealed class ItemDefTableTests
     }
 
     [Fact]
-    public void TheServerFilesEachItemUnderTheKeyTheClientFindsItByWithItsTypeInTheOrderOfTheKeys()
+    public void TheServerFilesEachItemUnderTheKeyTheClientFindsItByWithItsTypeAndCategoryInTheOrderOfTheKeys()
     {
         const string Expected = """
             {
               "items": [
                 {
                   "itemId": 7,
-                  "type": 40
+                  "type": 40,
+                  "category": 0
                 },
                 {
                   "itemId": 530001,
-                  "type": 22
+                  "type": 22,
+                  "optionGroups": [
+                    []
+                  ],
+                  "category": 0
                 },
                 {
                   "itemId": 540001,
-                  "type": 26
+                  "type": 26,
+                  "optionGroups": [
+                    [
+                      {
+                        "type": 255,
+                        "from": -3.4028235E+38,
+                        "to": 0
+                      }
+                    ]
+                  ],
+                  "category": 0
                 },
                 {
                   "itemId": 600000,
-                  "type": 12
+                  "type": 12,
+                  "optionGroups": [
+                    [
+                      {
+                        "type": 255,
+                        "from": -3.4028235E+38,
+                        "to": 0
+                      }
+                    ],
+                    []
+                  ],
+                  "category": 255
                 }
               ]
             }
@@ -288,7 +314,7 @@ public sealed class ItemDefTableTests
 
         var items = Varied().ToDefinitions();
 
-        Assert.Equal(new ItemDefinition(7, ItemType.Rename), items[0]);
+        Assert.Equal(new ItemDefinition(7, ItemType.Rename, Category: 0), items[0]);
         Assert.Equal(Expected, Encoding.UTF8.GetString(ItemDefTableJson.Write(items)));
     }
 
@@ -555,7 +581,7 @@ public sealed class ItemDefTableTests
         var cap = new ItemDefPart(
             Item(510_001, type: 12, field10: byte.MaxValue, optionGroups:
             [
-                new ObjectPlace<ItemOptionGroupDef>(2, new ItemOptionGroupDef([new ItemOptionGroupEntry(byte.MaxValue, uint.MaxValue, 0)])),
+                new ObjectPlace<ItemOptionGroupDef>(2, new ItemOptionGroupDef([new ItemOptionGroupEntry(byte.MaxValue, 0xFF7FFFFF, 0)])),
                 new ObjectPlace<ItemOptionGroupDef>(3, new ItemOptionGroupDef([])),
             ],
             tree: new TreePlace(3, new DataNode("costume", string.Empty, [new NamedValue("exp", "1 & <2>")], [name]))),

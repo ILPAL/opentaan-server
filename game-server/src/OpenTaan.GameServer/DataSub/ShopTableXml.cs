@@ -107,7 +107,7 @@ public static class ShopTableXml
                 Field(nameof(StockDef.Field1C), stock.Field1C),
                 Field(nameof(StockDef.Field20), stock.Field20),
                 Field(nameof(StockDef.Field24), stock.Field24),
-                Field(nameof(StockDef.Field28), stock.Field28),
+                Field(nameof(StockDef.MinimumLevel), stock.MinimumLevel),
                 Field(nameof(StockDef.Field2A), stock.Field2A));
             element.Add(stock.Rows.Select(row => Row(row, place.ObjectKey, key: null)).ToList());
             return element;
@@ -135,7 +135,7 @@ public static class ShopTableXml
                 Field(nameof(StockInst.SecondQuantity), row.SecondQuantity),
                 Field(nameof(StockInst.SecondDays), row.SecondDays),
                 Field(nameof(StockInst.BingoCardId), row.BingoCardId),
-                Field(nameof(StockInst.Field24), row.Field24),
+                Field(nameof(StockInst.GivenGold), row.GivenGold),
                 Field(nameof(StockInst.Currency), row.Currency),
                 Field(nameof(StockInst.Price), row.Price),
                 Field(nameof(StockInst.Field30), row.Field30),
@@ -198,7 +198,7 @@ public static class ShopTableXml
                 Field1C: fields.Text(Name(nameof(StockDef.Field1C))),
                 Field20: fields.Text(Name(nameof(StockDef.Field20))),
                 Field24: fields.Text(Name(nameof(StockDef.Field24))),
-                Field28: fields.Number<ushort>(Name(nameof(StockDef.Field28))),
+                MinimumLevel: fields.Number<ushort>(Name(nameof(StockDef.MinimumLevel))),
                 Field2A: fields.Number<byte>(Name(nameof(StockDef.Field2A))),
                 Rows: rows);
             fields.NoOthers();
@@ -233,7 +233,7 @@ public static class ShopTableXml
                 SecondQuantity: fields.Number<ushort>(Name(nameof(StockInst.SecondQuantity))),
                 SecondDays: fields.Number<ushort>(Name(nameof(StockInst.SecondDays))),
                 BingoCardId: fields.Number<uint>(Name(nameof(StockInst.BingoCardId))),
-                Field24: fields.Number<uint>(Name(nameof(StockInst.Field24))),
+                GivenGold: fields.Number<uint>(Name(nameof(StockInst.GivenGold))),
                 Currency: fields.Number<byte>(Name(nameof(StockInst.Currency))),
                 Price: fields.Number<uint>(Name(nameof(StockInst.Price))),
                 Field30: fields.Number<byte>(Name(nameof(StockInst.Field30))),

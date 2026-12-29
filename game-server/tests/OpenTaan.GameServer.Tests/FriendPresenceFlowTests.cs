@@ -59,7 +59,7 @@ public sealed class FriendPresenceFlowTests
         Assert.True(ownerRow.IsOnline);
         Assert.Equal("Server", ownerRow.Location);
         var pendingRow = Assert.Single(await EnterWithFriendsAsync(pending));
-        Assert.Equal(FriendStatus.PendingOutgoing, pendingRow.Status);
+        Assert.Equal(FriendStatus.Pending, pendingRow.Status);
 
         var otherRows = await EnterWithFriendsAsync(other);
         Assert.Contains(otherRows, row => row.CharacterId == ownerId && row.IsOnline && row.Location == "Lobby");
@@ -78,6 +78,30 @@ public sealed class FriendPresenceFlowTests
 
         Assert.Equal(new PcFriendState(otherId, false, string.Empty), await owner.ReceiveAsync<PcFriendState>(PcFriendState.TryRead));
         await QuietAsync(owner, pending);
+    }
+
+    [Fact]
+    public async Task ARequestIsMarkedAsWaitingInBothListsAndABlockedFriendOnlyInTheListOfTheOneWhoBlocked()
+    {
+        var (services, friends) = ServicesWithFriends();
+        await using var owner = await ArriveAsync(services, 1, "Kimi");
+        await using var blocked = await ArriveAsync(services, 2, "Rồng");
+        await using var asked = await ArriveAsync(services, 3, "Linh");
+        var ownerId = Assert.Single(owner.CharacterIds);
+        var blockedId = Assert.Single(blocked.CharacterIds);
+        var askedId = Assert.Single(asked.CharacterIds);
+        await BefriendAsync(friends, owner, blocked);
+        var record = Assert.Single(await friends.ListAsync(ownerId, Cancel));
+        Assert.Equal(FriendOutcome.BlockChanged, (await friends.SetBlockedAsync(ownerId, blockedId, record.RecordId, true, Cancel)).Outcome);
+        Assert.Equal(FriendOutcome.Requested, (await friends.RequestAsync(ownerId, "Linh", Cancel)).Outcome);
+
+        var rows = (await EnterWithFriendsAsync(owner)).ToDictionary(row => row.CharacterId);
+
+        Assert.Equal((FriendStatus.Blocked, true), (rows[blockedId].Status, rows[blockedId].IsBlocked));
+        Assert.Equal((FriendStatus.Pending, false), (rows[askedId].Status, rows[askedId].IsBlocked));
+        var incoming = Assert.Single(await EnterWithFriendsAsync(asked));
+        Assert.Equal((ownerId, FriendStatus.Pending), (incoming.CharacterId, incoming.Status));
+        Assert.Equal(FriendStatus.Normal, Assert.Single(await EnterWithFriendsAsync(blocked)).Status);
     }
 
     [Fact]
@@ -200,6 +224,12 @@ public sealed class FriendPresenceFlowTests
         if (hidden)
         {
             Assert.Equal(new PrMyStateChange(true), await player.ReceiveAsync(PrMyStateChange.TryRead));
+        }
+
+        if (!player.ToldOfGuild)
+        {
+            await Playing.ReceiveNoGuildAsync(player.Client, player.CharacterIds[0]);
+            player.ToldOfGuild = true;
         }
 
         return friends;

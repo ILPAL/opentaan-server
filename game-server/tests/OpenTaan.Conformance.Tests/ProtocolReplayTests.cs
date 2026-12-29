@@ -5,18 +5,21 @@ using System.Reflection;
 using OpenTaan.Protocol;
 using OpenTaan.Protocol.Accounts;
 using OpenTaan.Protocol.Agents;
+using OpenTaan.Protocol.Bingo;
 using OpenTaan.Protocol.Channels;
 using OpenTaan.Protocol.Characters;
 using OpenTaan.Protocol.Chat;
 using OpenTaan.Protocol.Connection;
 using OpenTaan.Protocol.Friends;
 using OpenTaan.Protocol.GamePlay;
+using OpenTaan.Protocol.Guilds;
 using OpenTaan.Protocol.Handshake;
 using OpenTaan.Protocol.Items;
 using OpenTaan.Protocol.Lobby;
 using OpenTaan.Protocol.Mail;
 using OpenTaan.Protocol.Matches;
 using OpenTaan.Protocol.PlayTime;
+using OpenTaan.Protocol.Rankings;
 using OpenTaan.Protocol.Results;
 using OpenTaan.Protocol.Rooms;
 using OpenTaan.Protocol.Shop;
@@ -81,6 +84,14 @@ public sealed class ProtocolReplayTests
         [PrShopBuyItem.RegistryId] = body => Replay.Of(PrShopBuyItem.TryRead(body), packet => packet.Write),
         [PcShopGiftItem.RegistryId] = body => Replay.Of(PcShopGiftItem.TryRead(body), packet => packet.Write),
         [PrShopGiftItem.RegistryId] = body => Replay.Of(PrShopGiftItem.TryRead(body), packet => packet.Write),
+        [PcSetBingoCardList.RegistryId] = body => Replay.Of(PcSetBingoCardList.TryRead(body), packet => packet.Write),
+        [PcAddBingoCard.RegistryId] = body => Replay.Of(PcAddBingoCard.TryRead(body), packet => packet.Write),
+        [PqFillBingoCell.RegistryId] = body => Replay.Of(PqFillBingoCell.TryRead(body), packet => packet.Write),
+        [PrFillBingoCell.RegistryId] = body => Replay.Of(PrFillBingoCell.TryRead(body), packet => packet.Write),
+        [PqRewardBingoCard.RegistryId] = body => Replay.Of(PqRewardBingoCard.TryRead(body), packet => packet.Write),
+        [PrRewardBingoCard.RegistryId] = body => Replay.Of(PrRewardBingoCard.TryRead(body), packet => packet.Write),
+        [PqDeleteBingoCard.RegistryId] = body => Replay.Of(PqDeleteBingoCard.TryRead(body), packet => packet.Write),
+        [PrDeleteBingoCard.RegistryId] = body => Replay.Of(PrDeleteBingoCard.TryRead(body), packet => packet.Write),
         [PcUpdateExp.RegistryId] = body => Replay.Of(PcUpdateExp.TryRead(body), packet => packet.Write),
         [PcUpdateMoney.RegistryId] = body => Replay.Of(PcUpdateMoney.TryRead(body), packet => packet.Write),
         [PqGetChannelList.RegistryId] = body => Replay.Of(PqGetChannelList.TryRead(body), packet => packet.Write),
@@ -127,6 +138,39 @@ public sealed class ProtocolReplayTests
         [PcSoulMateUpdateMateInfo.RegistryId] = body => Replay.Of(PcSoulMateUpdateMateInfo.TryRead(body), packet => packet.Write),
         [PcSoulMateUpdateBonusSetting.RegistryId] = body => Replay.Of(PcSoulMateUpdateBonusSetting.TryRead(body), packet => packet.Write),
         [PcSoulMateUpdateSoulPoint.RegistryId] = body => Replay.Of(PcSoulMateUpdateSoulPoint.TryRead(body), packet => packet.Write),
+        [PqMakeGuild.RegistryId] = body => Replay.Of(PqMakeGuild.TryRead(body), packet => packet.Write),
+        [PrMakeGuild.RegistryId] = body => Replay.Of(PrMakeGuild.TryRead(body), packet => packet.Write),
+        [PqInvitingGuild.RegistryId] = body => Replay.Of(PqInvitingGuild.TryRead(body), packet => packet.Write),
+        [PrInvitingGuild.RegistryId] = body => Replay.Of(PrInvitingGuild.TryRead(body), packet => packet.Write),
+        [PcInvitingGuild.RegistryId] = body => Replay.Of(PcInvitingGuild.TryRead(body), packet => packet.Write),
+        [PaInvitingGuild.RegistryId] = body => Replay.Of(PaInvitingGuild.TryRead(body), packet => packet.Write),
+        [PcInvitedGuild.RegistryId] = body => Replay.Of(PcInvitedGuild.TryRead(body), packet => packet.Write),
+        [PqQuitGuild.RegistryId] = body => Replay.Of(PqQuitGuild.TryRead(body), packet => packet.Write),
+        [PrQuitGuild.RegistryId] = body => Replay.Of(PrQuitGuild.TryRead(body), packet => packet.Write),
+        [PqSetGuildMaster.RegistryId] = body => Replay.Of(PqSetGuildMaster.TryRead(body), packet => packet.Write),
+        [PrSetGuildMaster.RegistryId] = body => Replay.Of(PrSetGuildMaster.TryRead(body), packet => packet.Write),
+        [PqGuildMemberGrade.RegistryId] = body => Replay.Of(PqGuildMemberGrade.TryRead(body), packet => packet.Write),
+        [PrGuildMemberGrade.RegistryId] = body => Replay.Of(PrGuildMemberGrade.TryRead(body), packet => packet.Write),
+        [PqSetGuildMessage.RegistryId] = body => Replay.Of(PqSetGuildMessage.TryRead(body), packet => packet.Write),
+        [PrSetGuildMessage.RegistryId] = body => Replay.Of(PrSetGuildMessage.TryRead(body), packet => packet.Write),
+        [PcUpdateGuild.RegistryId] = body => Replay.Of(PcUpdateGuild.TryRead(body), packet => packet.Write),
+        [PcUpdateGuildMessage.RegistryId] = body => Replay.Of(PcUpdateGuildMessage.TryRead(body), packet => packet.Write),
+        [PcUpdateGuildRank.RegistryId] = body => Replay.Of(PcUpdateGuildRank.TryRead(body), packet => packet.Write),
+        [PcNotifyConnect.RegistryId] = body => Replay.Of(PcNotifyConnect.TryRead(body), packet => packet.Write),
+        [PcNotifyChange.RegistryId] = body => Replay.Of(PcNotifyChange.TryRead(body), packet => packet.Write),
+        [PcAffectGP.RegistryId] = body => Replay.Of(PcAffectGP.TryRead(body), packet => packet.Write),
+        [PcFriendLevelUpdate.RegistryId] = body => Replay.Of(PcFriendLevelUpdate.TryRead(body), packet => packet.Write),
+        [PqRankingTotal.RegistryId] = body => Replay.Of(PqRankingTotal.TryRead(body), packet => packet.Write),
+        [PrRankingTotal.RegistryId] = body => Replay.Of(PrRankingTotal.TryRead(body), packet => packet.Write),
+        [PqGetUserRank.RegistryId] = body => Replay.Of(PqGetUserRank.TryRead(body), packet => packet.Write),
+        [PrGetUserRank.RegistryId] = body => Replay.Of(PrGetUserRank.TryRead(body), packet => packet.Write),
+        [PqGetUserRanking.RegistryId] = body => Replay.Of(PqGetUserRanking.TryRead(body), packet => packet.Write),
+        [PrGetUserRanking.RegistryId] = body => Replay.Of(PrGetUserRanking.TryRead(body), packet => packet.Write),
+        [PqUserRankingSearch.RegistryId] = body => Replay.Of(PqUserRankingSearch.TryRead(body), packet => packet.Write),
+        [PrUserRankingSearch.RegistryId] = body => Replay.Of(PrUserRankingSearch.TryRead(body), packet => packet.Write),
+        [PrTeamRankingSearch.RegistryId] = body => Replay.Of(PrTeamRankingSearch.TryRead(body), packet => packet.Write),
+        [PqRankUserInfo.RegistryId] = body => Replay.Of(PqRankUserInfo.TryRead(body), packet => packet.Write),
+        [PrRankUserInfo.RegistryId] = body => Replay.Of(PrRankUserInfo.TryRead(body), packet => packet.Write),
         [PcTutorialFinished.RegistryId] = body => Replay.Of(PcTutorialFinished.TryRead(body), packet => packet.Write),
         [PcGamePlayNotifyEatItem.RegistryId] = body => Replay.Of(PcGamePlayNotifyEatItem.TryRead(body), packet => packet.Write),
         [PcGamePlaySetGhostPos.RegistryId] = body => Replay.Of(PcGamePlaySetGhostPos.TryRead(body), packet => packet.Write),
@@ -149,6 +193,7 @@ public sealed class ProtocolReplayTests
         [PqGameSessionChangeTeam.RegistryId] = body => Replay.Of(PqGameSessionChangeTeam.TryRead(body), packet => packet.Write),
         [PcGameSessionChangeTeam.RegistryId] = body => Replay.Of(PcGameSessionChangeTeam.TryRead(body), packet => packet.Write),
         [PqGameSessionChangeWeapon.RegistryId] = body => Replay.Of(PqGameSessionChangeWeapon.TryRead(body), packet => packet.Write),
+        [PcGameSessionUpdateRoomGrade.RegistryId] = body => Replay.Of(PcGameSessionUpdateRoomGrade.TryRead(body), packet => packet.Write),
         [PcGameSessionChangeWeapon.RegistryId] = body => Replay.Of(PcGameSessionChangeWeapon.TryRead(body), packet => packet.Write),
         [PqGameSessionChangeGameOption.RegistryId] = body => Replay.Of(PqGameSessionChangeGameOption.TryRead(body), packet => packet.Write),
         [PcGameSessionChangeGameOption.RegistryId] = body => Replay.Of(PcGameSessionChangeGameOption.TryRead(body), packet => packet.Write),
@@ -209,15 +254,33 @@ public sealed class ProtocolReplayTests
 
     private static readonly IntegrityReport InventedIntegrity = new(0x11223344, 0x55667788, 0x99, 0xAABBCCDD, 0x0E0F1011, 0x12131415);
 
-    // An inventory holding two items, one of them never to expire, and an item attached to
+    // An inventory holding two items, one with an ability and a bonus and never to expire, and an item attached to
     // a letter, from invented values whose bytes differ field to field.
     private static readonly Inventory InventedInventory = new(0x41424344, 0x45, 0x46,
     [
         new InventoryItem(0x0102030405060708, 0x09, 0x0A0B0C0D, 0x0E0F, 0x10, new GameDateTime(0x1112_1314), 0x1516, 0x1718, 0x191A),
-        new InventoryItem(0x2122232425262728, 0x29, 0x2A2B2C2D, 0x2E2F, 0x30, GameDateTime.Never, 0x3132, 0x3334, 0x3536),
+        new InventoryItem(0x2122232425262728, 0x29, 0x2A2B2C2D, 0x2E2F, 0x30, GameDateTime.Never, 0x3132, 0x3334, 0x3536,
+            new OptionList([new ItemOption(0x21, 7.5f), new ItemOption(0x65, -2.25f)])),
     ]);
 
     private static readonly MailAttachItem InventedItemAttachment = new(0x21222324, 0x25262728, 0x292A2B2C, 0x2D2E, 0x2F30, 0x3132, 0x3334, 0x3536);
+
+    // A bingo card with two cells, from invented values whose bytes differ field to field.
+    private static readonly BingoRewardDef InventedBingoReward = new(
+        BingoRewardKind.Experience, 0x11121314, 0x15161718, 0x191A1B1C, 0x1D1E1F20, 0x21222324, 0x25262728, 0x292A, new GameDateTime(0x2B2C2D2E));
+
+    private static readonly BingoCardDetail InventedBingoDetail = new(0x01020304, InventedBingoReward,
+    [
+        new BingoCell(0x3132333435363738, 0x01, 0x393A3B3C, 0x3D3E3F40, 0x41, 0x42, false),
+        new BingoCell(0x5152535455565758, 0x02, 0x595A5B5C, 0x5D5E5F60, 0x61, 0x62, true),
+    ]);
+
+    // Classes the client registers that the contract's table leaves out, by name, each with
+    // the id its name gives, written out so that a changed name still shows.
+    private static readonly Dictionary<string, uint> MissingFromTheContract = new()
+    {
+        ["PcGameSession_UpdateRoomGrade"] = 0xA7D20B53,
+    };
 
     // Codecs for packets no recorded session carries, built from the client's own reader.
     // Each has a body written from invented values, whose bytes differ field to field, so
@@ -227,6 +290,7 @@ public sealed class ProtocolReplayTests
         [PcUpdateMail.RegistryId] = Written(new PcUpdateMail(1, 1, 1,
             [new MailInfo(0x01020304, 0x05060708, "System", MailKind.System, "Gold", "Reward", 1, MailState.Unread,
                 [new MailAttachGold(0x11121314, 0, 0x15161718), InventedItemAttachment])])),
+        [PcAddBingoCard.RegistryId] = Written(new PcAddBingoCard(0x01, new BingoCard(0x02030405, 0x06070809), InventedBingoDetail)),
         [PrFirstPacket.RegistryId] = Written(new PrFirstPacket(0x11, new GameDateTime(0x44332211), 0x01)),
         [PcUpdateInventory.RegistryId] = Written(new PcUpdateInventory(0x01, InventedInventory)),
         [PcUploadWebImage.RegistryId] = Written(new PcUploadWebImage(0x44332211, [0x55, 0x66, 0x77])),
@@ -236,11 +300,15 @@ public sealed class ProtocolReplayTests
         [PcSoulMateRequestedAddSoulMate.RegistryId] = Written(new PcSoulMateRequestedAddSoulMate(0x44332211, "Rồng")),
         [PcSoulMateTellLogInOut.RegistryId] = Written(new PcSoulMateTellLogInOut(0x44332211, "Lobby", "Aux", true)),
         [PcSoulMateUpdateMateInfo.RegistryId] = Written(new PcSoulMateUpdateMateInfo(
-            new SoulMateInfo(0x01020304, 0x0506, "Kimi", 0x0708090A, 0x11121314, 0x15161718, "Stage"), "Lobby", 2)),
+            new SoulMateInfo(0x01020304, 0x0506, "Kimi", new GameDateTime(0x0708090A), 0x11121314, 0x15161718, "Stage"), "Lobby", 2)),
         [PcSoulMateUpdateSoulPoint.RegistryId] = Written(new PcSoulMateUpdateSoulPoint(0x44332211, 0x88776655)),
+        [PcAffectGP.RegistryId] = Written(new PcAffectGP(0x11, 0x55443322)),
+        [PcFriendLevelUpdate.RegistryId] = Written(new PcFriendLevelUpdate(0x44332211, 0x88776655, LevelUpdateList.Guild)),
+        [PrTeamRankingSearch.RegistryId] = Written(new PrTeamRankingSearch(RankingSearchResult.NotFound, 0x11)),
         [PrGameSessionCreateFail.RegistryId] = Written(new PrGameSessionCreateFail(CreateRefusal.Refused)),
         [PrGameSessionEnterFail.RegistryId] = Written(new PrGameSessionEnterFail(EnterRefusal.WrongPassword)),
         [PrGameSessionQuickJoinFail.RegistryId] = Written(new PrGameSessionQuickJoinFail()),
+        [PcGameSessionUpdateRoomGrade.RegistryId] = Written(new PcGameSessionUpdateRoomGrade(0x11)),
         [PcGameSessionUpdateOption.RegistryId] = Written(new PcGameSessionUpdateOption(new GameSessionOption(0x44332211, 0x88776655))),
         [PcLobbyUpdateRoomList.RegistryId] = Written(new PcLobbyUpdateRoomList(
             [GameSessionInfoPack.Listing(InventedRoom), GameSessionInfoPack.Removal(0x1112), GameSessionInfoPack.Listing(InventedRoom with { Password = null })])),
@@ -255,6 +323,23 @@ public sealed class ProtocolReplayTests
     // character, so no swap inside one could show.
     private static readonly byte[][] UnrecordedShapes =
     [
+        // Every recorded guild has one member to a group, and every recorded member's level is 0.
+        Written(new PcUpdateGuild(new GuildInfo(0x01020304, "Sao", "Chào", 0x05060708,
+            [new GuildGroup(0x090A0B0C, "Chủ guild", GuildRights.HandOver | GuildRights.Invite), new GuildGroup(0x0D0E0F10, "Thành viên", GuildRights.Expel)],
+            [new GuildMember(0x05060708, 0x090A0B0C, "Rồng", 0x11121314), new GuildMember(0x15161718, 0x0D0E0F10, "Kimi", 0x191A1B1C),
+                new GuildMember(0x1D1E1F20, 0x0D0E0F10, "Mây", 0x21222324)]))),
+
+        // The one recorded ranking has one character, whose place and level are both 1, with every
+        // page and every change of place 0, and the one recorded search is by name and finds row 0.
+        Written(new PrRankingTotal(RankingKind.Teams, 0x01020304)),
+        Written(new PrGetUserRank(0x01020304, new UserRank(0x05060708, "Rồng", -0x090A0B0C, 0x0D0E0F10, 0x11121314, 0x15161718), 0x191A1B1C)),
+        Written(new PqGetUserRanking(PqGetUserRanking.LastPage)),
+        Written(new PrGetUserRanking(0x01020304,
+            [new UserRank(0x05060708, "Rồng", -0x090A0B0C, 0x0D0E0F10, 0x11121314, 0x15161718), new UserRank(0x191A1B1C, "Kimi", 0x1D1E1F20, 0x21222324, 0x25262728, 0x292A2B2C)])),
+        Written(new PqUserRankingSearch(RankingSearchBy.TeamPlace, 0x01020304, "Rồng")),
+        Written(new PrUserRankingSearch(RankingSearchResult.NoSuchPlace, 0x09)),
+        Written(new PrRankUserInfo(null, null, "Rồng", 0x41424344)),
+
         Written(new PqAcceptMail(1, 0x01020304, [new MailAttachGold(0x05060708, 0, 0x11121314)])),
 
         // Every recorded inventory is empty, nothing recorded has expired, every recorded
@@ -283,6 +368,17 @@ public sealed class ProtocolReplayTests
             new GiftItem(0x31323334, 0x35363738, 0x393A3B3C, 0x3D3E, 0x3F40, 0x4142),
         ])),
         Written(new PrShopGiftItem(GiftResult.LeagueItem)),
+
+        // Every recorded fill and claim is refused, and every recorded card is for slot 0.
+        Written(new PcSetBingoCardList(0x01, [new BingoCard(0x02030405, 0x06070809), new BingoCard(0x0A0B0C0D, 0x0E0F1011)], [InventedBingoDetail, InventedBingoDetail with { CardId = 0x71727374 }])),
+        Written(new PqFillBingoCell(0x01, 0x02030405, 0x060708090A0B0C0D, 0x0E, 0x0F10111213141516, 0x1718191A, 0x1B1C1D1E)),
+        Written(new PrFillBingoCell(0x01, 0x02, InventedBingoDetail)),
+        Written(new PrFillBingoCell(0x01, 0x02, null)),
+        Written(new PqRewardBingoCard(0x01, 0x02030405)),
+        Written(new PrRewardBingoCard(0x01, 0x02030405, InventedBingoReward)),
+        Written(new PqDeleteBingoCard(0x01, 0x02030405, true)),
+        Written(new PrDeleteBingoCard(0x01, 0x02030405)),
+        Written(new PrDeleteBingoCard(0x01, null)),
         Written(new PcLobbyInitRoomList([GameSessionInfoPack.Listing(InventedRoom), GameSessionInfoPack.Listing(InventedRoom with { RoomNumber = 0x1112, Password = null })])),
         Written(new PcFriendList(
         [
@@ -407,8 +503,12 @@ public sealed class ProtocolReplayTests
     {
         Assert.SkipUnless(WireContract.Available, WireContract.Absence);
 
+        // Once the contract has one, it is checked like the rest and leaves the list.
+        Assert.DoesNotContain(MissingFromTheContract.Keys, WireContract.Registry.Ids.ContainsKey);
+
         var wrong = ImplementedClasses()
-            .Where(implemented => !WireContract.Registry.Ids.TryGetValue(implemented.WireName, out var id)
+            .Where(implemented => !(WireContract.Registry.Ids.TryGetValue(implemented.WireName, out var id)
+                                    || MissingFromTheContract.TryGetValue(implemented.WireName, out id))
                                   || id != implemented.RegistryId)
             .Select(implemented => implemented.WireName)
             .ToArray();
@@ -451,7 +551,13 @@ public sealed class ProtocolReplayTests
                 failures.Add($"{origin}: {NameOf(id)} took bytes the client never writes");
             }
 
-            var sent = ScriptedRequests.AsTheClientSendsIt(body);
+            // So is a scripted answer, and read as the client reads it.
+            if (ScriptedAnswers.IsScripted(body) && replay(body).Error != PacketError.WrongRegistryId)
+            {
+                failures.Add($"{origin}: {NameOf(id)} took an object the client does not read there");
+            }
+
+            var sent = ScriptedAnswers.AsTheClientReadsIt(ScriptedRequests.AsTheClientSendsIt(body));
             var result = replay(sent);
 
             if (result.Error != PacketError.None)
@@ -486,9 +592,10 @@ public sealed class ProtocolReplayTests
         var failures = new List<string>();
         var written = Unrecorded.Values.Concat(UnrecordedShapes).Select(body => ("a written body", body));
 
-        foreach (var (origin, recorded) in Bodies().Concat(written))
+        var bodies = Bodies()
+            .Select(recorded => (recorded.Origin, ScriptedAnswers.AsTheClientReadsIt(ScriptedRequests.AsTheClientSendsIt(recorded.Body))));
+        foreach (var (origin, body) in bodies.Concat(written))
         {
-            var body = ScriptedRequests.AsTheClientSendsIt(recorded);
             var id = LeadingId(body);
             if (!Codecs.ContainsKey(id) || classes.GetValueOrDefault(id) is not { } spec
                 || !(spec.Fields.Count > 0 || DeclaredLayout.HasClientLayout(spec.WireName)))
@@ -589,6 +696,14 @@ public sealed class ProtocolReplayTests
         [PrShopBuyItem.RegistryId] = body => PrShopBuyItem.TryRead(body).Packet,
         [PcShopGiftItem.RegistryId] = body => PcShopGiftItem.TryRead(body).Packet,
         [PrShopGiftItem.RegistryId] = body => PrShopGiftItem.TryRead(body).Packet,
+        [PcSetBingoCardList.RegistryId] = body => PcSetBingoCardList.TryRead(body).Packet,
+        [PcAddBingoCard.RegistryId] = body => PcAddBingoCard.TryRead(body).Packet,
+        [PqFillBingoCell.RegistryId] = body => PqFillBingoCell.TryRead(body).Packet,
+        [PrFillBingoCell.RegistryId] = body => PrFillBingoCell.TryRead(body).Packet,
+        [PqRewardBingoCard.RegistryId] = body => PqRewardBingoCard.TryRead(body).Packet,
+        [PrRewardBingoCard.RegistryId] = body => PrRewardBingoCard.TryRead(body).Packet,
+        [PqDeleteBingoCard.RegistryId] = body => PqDeleteBingoCard.TryRead(body).Packet,
+        [PrDeleteBingoCard.RegistryId] = body => PrDeleteBingoCard.TryRead(body).Packet,
         [PcUpdateExp.RegistryId] = body => PcUpdateExp.TryRead(body).Packet,
         [PcUpdateMoney.RegistryId] = body => PcUpdateMoney.TryRead(body).Packet,
         [PrLobbyEnter.RegistryId] = body => PrLobbyEnter.TryRead(body).Packet,
@@ -626,6 +741,39 @@ public sealed class ProtocolReplayTests
         [PcSoulMateUpdateMateInfo.RegistryId] = body => PcSoulMateUpdateMateInfo.TryRead(body).Packet,
         [PcSoulMateUpdateBonusSetting.RegistryId] = body => PcSoulMateUpdateBonusSetting.TryRead(body).Packet,
         [PcSoulMateUpdateSoulPoint.RegistryId] = body => PcSoulMateUpdateSoulPoint.TryRead(body).Packet,
+        [PqMakeGuild.RegistryId] = body => PqMakeGuild.TryRead(body).Packet,
+        [PrMakeGuild.RegistryId] = body => PrMakeGuild.TryRead(body).Packet,
+        [PqInvitingGuild.RegistryId] = body => PqInvitingGuild.TryRead(body).Packet,
+        [PrInvitingGuild.RegistryId] = body => PrInvitingGuild.TryRead(body).Packet,
+        [PcInvitingGuild.RegistryId] = body => PcInvitingGuild.TryRead(body).Packet,
+        [PaInvitingGuild.RegistryId] = body => PaInvitingGuild.TryRead(body).Packet,
+        [PcInvitedGuild.RegistryId] = body => PcInvitedGuild.TryRead(body).Packet,
+        [PqQuitGuild.RegistryId] = body => PqQuitGuild.TryRead(body).Packet,
+        [PrQuitGuild.RegistryId] = body => PrQuitGuild.TryRead(body).Packet,
+        [PqSetGuildMaster.RegistryId] = body => PqSetGuildMaster.TryRead(body).Packet,
+        [PrSetGuildMaster.RegistryId] = body => PrSetGuildMaster.TryRead(body).Packet,
+        [PqGuildMemberGrade.RegistryId] = body => PqGuildMemberGrade.TryRead(body).Packet,
+        [PrGuildMemberGrade.RegistryId] = body => PrGuildMemberGrade.TryRead(body).Packet,
+        [PqSetGuildMessage.RegistryId] = body => PqSetGuildMessage.TryRead(body).Packet,
+        [PrSetGuildMessage.RegistryId] = body => PrSetGuildMessage.TryRead(body).Packet,
+        [PcUpdateGuild.RegistryId] = body => PcUpdateGuild.TryRead(body).Packet,
+        [PcUpdateGuildMessage.RegistryId] = body => PcUpdateGuildMessage.TryRead(body).Packet,
+        [PcUpdateGuildRank.RegistryId] = body => PcUpdateGuildRank.TryRead(body).Packet,
+        [PcNotifyConnect.RegistryId] = body => PcNotifyConnect.TryRead(body).Packet,
+        [PcNotifyChange.RegistryId] = body => PcNotifyChange.TryRead(body).Packet,
+        [PcAffectGP.RegistryId] = body => PcAffectGP.TryRead(body).Packet,
+        [PcFriendLevelUpdate.RegistryId] = body => PcFriendLevelUpdate.TryRead(body).Packet,
+        [PqRankingTotal.RegistryId] = body => PqRankingTotal.TryRead(body).Packet,
+        [PrRankingTotal.RegistryId] = body => PrRankingTotal.TryRead(body).Packet,
+        [PqGetUserRank.RegistryId] = body => PqGetUserRank.TryRead(body).Packet,
+        [PrGetUserRank.RegistryId] = body => PrGetUserRank.TryRead(body).Packet,
+        [PqGetUserRanking.RegistryId] = body => PqGetUserRanking.TryRead(body).Packet,
+        [PrGetUserRanking.RegistryId] = body => PrGetUserRanking.TryRead(body).Packet,
+        [PqUserRankingSearch.RegistryId] = body => PqUserRankingSearch.TryRead(body).Packet,
+        [PrUserRankingSearch.RegistryId] = body => PrUserRankingSearch.TryRead(body).Packet,
+        [PrTeamRankingSearch.RegistryId] = body => PrTeamRankingSearch.TryRead(body).Packet,
+        [PqRankUserInfo.RegistryId] = body => PqRankUserInfo.TryRead(body).Packet,
+        [PrRankUserInfo.RegistryId] = body => PrRankUserInfo.TryRead(body).Packet,
         [PrLobbyLeave.RegistryId] = body => PrLobbyLeave.TryRead(body).Packet,
         [PqGameSessionCreate.RegistryId] = body => PqGameSessionCreate.TryRead(body).Packet,
         [PqGameSessionEnter.RegistryId] = body => PqGameSessionEnter.TryRead(body).Packet,
@@ -640,6 +788,7 @@ public sealed class ProtocolReplayTests
         [PcGameSessionReady.RegistryId] = body => PcGameSessionReady.TryRead(body).Packet,
         [PqGameSessionUserExpel.RegistryId] = body => PqGameSessionUserExpel.TryRead(body).Packet,
         [PcGameSessionChangeTeam.RegistryId] = body => PcGameSessionChangeTeam.TryRead(body).Packet,
+        [PcGameSessionUpdateRoomGrade.RegistryId] = body => PcGameSessionUpdateRoomGrade.TryRead(body).Packet,
         [PcGameSessionChangeWeapon.RegistryId] = body => PcGameSessionChangeWeapon.TryRead(body).Packet,
         [PcGameSessionChangeGameOption.RegistryId] = body => PcGameSessionChangeGameOption.TryRead(body).Packet,
         [PcGameSessionOpenCloseSlot.RegistryId] = body => PcGameSessionOpenCloseSlot.TryRead(body).Packet,

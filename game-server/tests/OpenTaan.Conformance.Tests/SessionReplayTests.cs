@@ -9,10 +9,12 @@ using OpenTaan.GameServer.Sessions;
 using OpenTaan.Protocol;
 using OpenTaan.Protocol.Accounts;
 using OpenTaan.Protocol.Agents;
+using OpenTaan.Protocol.Bingo;
 using OpenTaan.Protocol.Channels;
 using OpenTaan.Protocol.Characters;
 using OpenTaan.Protocol.Data;
 using OpenTaan.Protocol.GamePlay;
+using OpenTaan.Protocol.Guilds;
 using OpenTaan.Protocol.Items;
 using OpenTaan.Protocol.Lobby;
 using OpenTaan.Protocol.Matches;
@@ -65,12 +67,21 @@ namespace OpenTaan.Tests.Conformance;
 /// lobby is entered with is compared: every recorded one is empty, as no room exists yet.
 /// </para>
 /// <para>
+/// The list of a character's bingo cards is not compared either. The recordings give every
+/// character a card and fill its place for the reward with something else, where this
+/// server gives no card for nothing. Nor is a player's being told to forget its guild, which
+/// the recordings never say on entering a lobby, where this server says it once to a player
+/// in no guild, as its client may still show the guild of a character played before.
+/// </para>
+/// <para>
 /// A few kinds of recorded value are adjusted before comparing, and only those:
 /// <list type="bullet">
 ///   <item>A character's appearance carries its account's gender, where the recordings
 ///   carry 0, a placeholder of the server they were recorded from; the client draws a
 ///   character's default parts by that gender. So does every new character's, and every
 ///   character's in a room's slots, which the recordings carry the same way.</item>
+///   <item>A character has no place in the ranking and no number there, as it is new, where
+///   the recordings give every one 1 for both, a placeholder.</item>
 ///   <item>A purchase this server refuses is answered with the client's message for an
 ///   error it does not explain, where the recordings answer every refusal with its message
 ///   for an item sold only in a PC room.</item>
@@ -141,8 +152,6 @@ public sealed class SessionReplayTests
         Start = new CharacterStart
         {
             Gold = 1_000_000,
-            RankPlacement = 1,
-            RankScore = 1,
             LeagueMoney = 1,
             Wins = 1,
             Losses = 1,
@@ -173,6 +182,8 @@ public sealed class SessionReplayTests
         PcLobbyInitUserList.RegistryId,
         PcLobbyUpdateUserList.RegistryId,
         PcLobbyUpdateRoomList.RegistryId,
+        PcSetBingoCardList.RegistryId,
+        PcNotifyChange.RegistryId,
     ];
 
     [Fact]
@@ -494,11 +505,16 @@ public sealed class SessionReplayTests
                 case var id when id == PrNewCharacter.RegistryId
                                  && PrNewCharacter.TryRead(recorded).Packet is { Catalog: { } catalog } answer:
                     // Each new character's appearance gets its account's gender, which the
-                    // character's own description carries.
+                    // character's own description carries, and the character no place in the ranking.
                     var appearances = catalog.Appearances
                         .Select((appearance, position) => appearance with { Gender = catalog.Characters[position].Gender })
                         .ToArray();
-                    (answer with { Catalog = new CharacterCatalog(catalog.Characters, appearances) }).Write(adjusted);
+                    (answer with { Catalog = new CharacterCatalog([.. catalog.Characters.Select(Unranked)], appearances) }).Write(adjusted);
+                    break;
+
+                case var id when id == PrSelectCharacter.RegistryId
+                                 && PrSelectCharacter.TryRead(recorded).Packet is { } selected:
+                    (selected with { Characters = [.. selected.Characters.Select(Unranked)] }).Write(adjusted);
                     break;
 
                 // A refused purchase is answered with the client's message for an error it
@@ -554,6 +570,8 @@ public sealed class SessionReplayTests
             return adjusted.WrittenSpan.ToArray();
         }
 
+        private static CharacterInfo Unranked(CharacterInfo character) => character with { RankPlacement = 0, RankScore = 0 };
+
         private void LearnGenders(CharacterCatalog catalog)
         {
             foreach (var character in catalog.Characters)
@@ -581,7 +599,8 @@ public sealed class SessionReplayTests
                     occupant.Level,
                     occupant.Team,
                     occupant.Appearance with { Gender = gender },
-                    occupant.WeaponId));
+                    occupant.WeaponId,
+                    occupant.Options));
         }
     }
 

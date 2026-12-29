@@ -12,9 +12,15 @@ public sealed class ClientDataCommandTests : IDisposable
 {
     private static readonly EnvelopeWrapping Wrapping = new(Compressed: true, ScrambleKey: 0x0BADF00D);
 
+    // A mission of one level, as the client's own file of it lays it out.
+    private const string Mission = """
+        <?xml version="1.0" encoding="UTF-16" ?>
+        <mission><level><index>1</index><baseturn>10</baseturn><playerturn>2</playerturn></level></mission>
+        """;
+
     private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("client-data-command-");
 
-    public static TheoryData<int> EachTable => [0, 1, 2];
+    public static TheoryData<int> EachTable => [0, 1, 2, 3, 4];
 
     [Theory]
     [InlineData(true, "identify")]
@@ -39,10 +45,17 @@ public sealed class ClientDataCommandTests : IDisposable
         Write("data/e", Damaged(OriginalFile.Write(Items().ToRecords(), Wrapping)));
         Write("data/f", "<Maps />"u8.ToArray());
         Write("data/g", "<Maps>"u8.ToArray());
-        Write("data/h", """{ "maps": [] }"""u8.ToArray());
+        Write("data/h", """{ "notes": [] }"""u8.ToArray());
         Write("data/i", "notes"u8.ToArray());
         Write("data/j", OriginalFile.Write(Shop().ToRecords()[..^1], Wrapping));
         _root.CreateSubdirectory("data/k");
+        Write("data/l", OriginalFile.Write(Cards().ToRecords(), Wrapping));
+        Write("data/m", """{ "maps": [ { "mapId": 901, "places": [ { "x": 120, "y": 640 } ] } ] }"""u8.ToArray());
+
+        Write("data/n", [0xFF, 0xFE, .. Encoding.Unicode.GetBytes(Mission)]);
+        Write("data/o", "<mission><level /></mission>"u8.ToArray());
+        Write("data/p", OriginalFile.Write(ItemOptions().ToRecords(), Wrapping));
+        Write("data/q", OptionTableJson.Write(ItemOptions().ToDefinitions()));
 
         var (code, output, error) = Run("identify", "data");
 
@@ -58,6 +71,12 @@ public sealed class ClientDataCommandTests : IDisposable
             $"{Path.Combine(data.FullName, "h")}: JSON of no table this server reads",
             $"{Path.Combine(data.FullName, "i")}: it is not the client's own file, nor XML, nor JSON",
             $"{Path.Combine(data.FullName, "j")}: the client's own file, refused: its records cannot be read as the client's shop table: ",
+            $"{Path.Combine(data.FullName, "l")}: the client's own file of the client's bingo card table",
+            $"{Path.Combine(data.FullName, "m")}: JSON of the places where characters start on the client's maps",
+            $"{Path.Combine(data.FullName, "n")}: XML of a mission of 1 level, the client's own file of it",
+            $"{Path.Combine(data.FullName, "o")}: XML, refused: line 1: level has no index",
+            $"{Path.Combine(data.FullName, "p")}: the client's own file of the client's item option table",
+            $"{Path.Combine(data.FullName, "q")}: JSON of what the server uses of the client's item option table",
         ];
         var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal((ClientDataCommand.Done, string.Empty, expected.Length), (code, error, lines.Length));
@@ -120,7 +139,11 @@ public sealed class ClientDataCommandTests : IDisposable
         Write("items.json", ItemDefTableJson.Write(Items().ToDefinitions()));
         Write("shop.xml", ShopTableXml.Write(Shop(), Wrapping));
         Write("other", "notes"u8.ToArray());
+        Write("mission.xml", [0xFF, 0xFE, .. Encoding.Unicode.GetBytes(Mission)]);
 
+        Assert.Equal(
+            (ClientDataCommand.Refused, "mission.xml is not converted: it is a mission, which the server reads as it is and converts to no other form\n"),
+            Refusal(Run("convert", "mission.xml", "mission.json", "--to", "json")));
         Assert.Equal(
             (ClientDataCommand.Refused, "items.json is not converted: it is JSON, which holds only what the server uses, so it converts to no other form\n"),
             Refusal(Run("convert", "items.json", "items.xml", "--to", "xml")));
@@ -129,7 +152,7 @@ public sealed class ClientDataCommandTests : IDisposable
         Assert.Equal(
             (ClientDataCommand.Refused, "other is not converted: it is not the client's own file, nor XML, nor JSON\n"),
             Refusal(Run("convert", "other", "other.xml", "--to", "xml")));
-        Assert.Equal(["items.json", "other", "shop.xml"], _root.EnumerateFiles().Select(file => file.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["items.json", "mission.xml", "other", "shop.xml"], _root.EnumerateFiles().Select(file => file.Name).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -148,6 +171,32 @@ public sealed class ClientDataCommandTests : IDisposable
             (ClientDataCommand.Refused, "shop is not converted: there is no folder nowhere to write it in\n"),
             Refusal(Run("convert", "shop", "nowhere/shop.xml", "--to", "xml")));
         Assert.Equal("mine", File.ReadAllText(taken));
+    }
+
+    [Fact]
+    public void ConvertRefusesJsonOfAnAbilityWhoseValueIsNoNumberAndWritesNothing()
+    {
+        var group = new ItemOptionGroupDef([new ItemOptionGroupEntry(7, 0, uint.MaxValue)]);
+        var items = new ItemDefTable([new ItemEntry(590_001, 0, Item(590_001, null) with { OptionGroups = [new ObjectPlace<ItemOptionGroupDef>(1, group)] })]);
+        Write("own", OriginalFile.Write(items.ToRecords(), Wrapping));
+
+        var (code, error) = Refusal(Run("convert", "own", "own.json", "--to", "json"));
+
+        Assert.Equal(ClientDataCommand.Refused, code);
+        Assert.Contains("an ability of the item 590001 has a value that is not a number", error, StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(_root.FullName, "own.json")));
+    }
+
+    [Fact]
+    public void ConvertRefusesTheJsonOfASetWhoseValueIsNoNumber()
+    {
+        Write("own", OriginalFile.Write(ItemOptions(float.NaN).ToRecords(), Wrapping));
+
+        var (code, _, error) = Run("convert", "own", "sets.json", "--to", "json");
+
+        Assert.Equal(ClientDataCommand.Refused, code);
+        Assert.Contains("a bonus of the set of category 1 has a value that is not a number", error, StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(_root.FullName, "sets.json")));
     }
 
     [Fact]
@@ -202,10 +251,18 @@ public sealed class ClientDataCommandTests : IDisposable
         [
             new KeyedPlace<StockDef>(7000, new ObjectPlace<StockDef>(0, new StockDef(7000, 10, "Rose", "rose", "A rose", 1, 0,
             [
-                new ObjectPlace<StockInst>(1, new StockInst(7001, new ObjectPlace<StockDef>(0, null), 520_001, 1, 7, 0, 0, 0, BingoCardId: 0, Field24: 0, Currency: 0, Price: 1500, Field30: 0, Field34: string.Empty, Field38: 1)),
+                new ObjectPlace<StockInst>(1, new StockInst(7001, new ObjectPlace<StockDef>(0, null), 520_001, 1, 7, 0, 0, 0, BingoCardId: 0, GivenGold: 0, Currency: 0, Price: 1500, Field30: 0, Field34: string.Empty, Field38: 1)),
             ]))),
         ],
         [new KeyedPlace<StockInst>(7001, new ObjectPlace<StockInst>(1, null))]);
+
+    private static BingoCardTable Cards() => new(
+        [new BingoCardDef(7, 0, 7, "Ring", 1, 3, 1, "ring", 0, [], [new BingoCellDef(1, 0, 0, 5, 530_001, 1)], [new BingoRewardDef(2, 1, 540_001, 1, 1, 0, 0, 0, 0, 0x5451FFFF)])]);
+
+    private static OptionTable ItemOptions(float value = -15) => new(
+        [new ItemOptionDef(7, 0, 7, "Reach for an item box %+3.f", 0, 5, 25), new ItemOptionDef(8, 3, 8, "Reach for an item box as a ghost %+3.f", 0, 5, 25)],
+        [],
+        [new OptionSetDef(1, 1, [new OptionSetAbility(2, 3, 0, value)])]);
 
     private static ItemDefTable Items() => new([new ItemEntry(590_001, 0, Item(590_001, null))]);
 
@@ -237,6 +294,11 @@ public sealed class ClientDataCommandTests : IDisposable
             case 1:
                 Assert.Null(Shop().TryGetListedRows(out var rows));
                 return ("the client's shop table", Shop().ToRecords(), ShopTableJson.Write(rows));
+            case 2:
+                Assert.Null(Cards().TryGetDefinitions(out var cards));
+                return ("the client's bingo card table", Cards().ToRecords(), BingoCardTableJson.Write(cards));
+            case 3:
+                return ("the client's item option table", ItemOptions().ToRecords(), OptionTableJson.Write(ItemOptions().ToDefinitions()));
             default:
                 return ("the client's item table", Items().ToRecords(), ItemDefTableJson.Write(Items().ToDefinitions()));
         }

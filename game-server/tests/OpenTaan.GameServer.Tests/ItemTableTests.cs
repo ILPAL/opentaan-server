@@ -74,7 +74,12 @@ public sealed class ItemTableTests : IDisposable
     [InlineData("""{ "items": [ { "itemId": 1, "type": "Rename" } ] }""")]
     [InlineData("""{ "items": [ { "itemId": 1, "type": 12, "name": "Hat" } ] }""")]
     [InlineData("""{ "items": [ { "itemId": 1, "type": 12 }, { "itemId": 1, "type": 40 } ] }""")]
+    [InlineData("""{ "items": [ { "itemId": 1, "type": 12, "category": 256 } ] }""")]
     [InlineData("""{ "items": [ null ] }""")]
+    [InlineData("""{ "items": [ { "itemId": 1, "type": 25, "optionGroups": [ null ] } ] }""")]
+    [InlineData("""{ "items": [ { "itemId": 1, "type": 25, "optionGroups": [ [ null ] ] } ] }""")]
+    [InlineData("""{ "items": [ { "itemId": 1, "type": 25, "optionGroups": [ [ { "type": 7, "from": 5 } ] ] } ] }""")]
+    [InlineData("""{ "items": [ { "itemId": 1, "type": 25, "optionGroups": [ [ { "type": 256, "from": 5, "to": 6 } ] ] } ] }""")]
     public void AFileThatIsNoTableOfItemsIsRefusedNamingIt(string contents)
     {
         var path = Path.Combine(_root.FullName, "items.json");
@@ -90,7 +95,7 @@ public sealed class ItemTableTests : IDisposable
         var records = new ItemDefTable(
         [
             new ItemEntry(590_001, 0, Item(590_001, ItemType.Rename)),
-            new ItemEntry(7, 1, new ItemDefPart(Item(510_001, (ItemType)12), 1, 0, 0, 0)),
+            new ItemEntry(7, 1, new ItemDefPart(Item(510_001, (ItemType)12) with { Field10 = 2 }, 1, 0, 0, 0)),
         ]);
         var wrapping = new EnvelopeWrapping(Compressed: true, ScrambleKey: 0x0BADF00D);
         File.WriteAllBytes(Path.Combine(_root.FullName, "items"), OriginalFile.Write(records.ToRecords(), wrapping));
@@ -102,10 +107,129 @@ public sealed class ItemTableTests : IDisposable
 
             Assert.Null(problem);
             Assert.Equal(2, items!.Count);
-            Assert.Equal(new ItemDefinition(590_001, ItemType.Rename), items.Find(590_001));
-            Assert.Equal(new ItemDefinition(7, (ItemType)12), items.Find(7));
+            Assert.Equal(new ItemDefinition(590_001, ItemType.Rename, Category: 0), items.Find(590_001));
+            Assert.Equal(new ItemDefinition(7, (ItemType)12, Category: ItemCategory.Premium), items.Find(7));
             Assert.Null(items.Find(510_001));
+            Assert.True(items.KnowsCategories);
         }
+    }
+
+    [Theory]
+    [InlineData(ValidFile, false)]
+    [InlineData("""{ "items": [ { "itemId": 1, "type": 12 }, { "itemId": 2, "type": 28, "category": 0 } ] }""", true)]
+    public void JsonConvertedBeforeTheServerUsedTheCategoriesIsReadAndSaysNone(string contents, bool known)
+    {
+        File.WriteAllText(Path.Combine(_root.FullName, "items.json"), contents);
+
+        var items = ItemTable.LoadConfigured(ItemsWith("items.json"), _root.FullName, out _, out var problem);
+
+        Assert.Null(problem);
+        Assert.Equal(known, items!.KnowsCategories);
+    }
+
+    [Fact]
+    public void EachKindOfItemIsWornAsOnePartAloneOrNotAtAll()
+    {
+        // The kinds 10 to 18 and 20 to 26, by the part the client wears each as.
+        var parts = new Dictionary<int, byte>
+        {
+            [10] = 0, [11] = 1, [12] = 2, [13] = 3, [14] = 4, [15] = 5, [16] = 6, [17] = 7, [18] = 8,
+            [20] = 9, [21] = 10, [22] = 11, [23] = 12, [24] = 13, [25] = 14, [26] = 15,
+        };
+        var items = new ItemTable([.. Enumerable.Range(1, 60).Select(type => new ItemDefinition((uint)type, (ItemType)type)), new ItemDefinition(99, (ItemType)ushort.MaxValue)]);
+
+        foreach (var type in Enumerable.Range(1, 60).Append(99).Append(100))
+        {
+            var worn = Enumerable.Range(0, byte.MaxValue + 1).Where(part => items.IsWornAs((uint)type, (byte)part)).ToArray();
+
+            Assert.Equal(parts.TryGetValue(type, out var expected) ? [expected] : [], worn);
+        }
+    }
+
+    [Fact]
+    public void AServerThatKnowsNoItemsTakesTheClientsWordForThePart()
+    {
+        Assert.All(Enumerable.Range(0, 16), part => Assert.True(ItemTable.None.IsWornAs(510_001, (byte)part)));
+    }
+
+    [Fact]
+    public void AnItemsAbilitiesComeWithItInEveryFormatAlsoFromAGroupWrittenInAnItemBeforeIt()
+    {
+        ItemOptionGroupEntry Entry(byte type, float from, float to) =>
+            new(type, BitConverter.SingleToUInt32Bits(from), BitConverter.SingleToUInt32Bits(to));
+        var shared = new ObjectPlace<ItemOptionGroupDef>(10, new ItemOptionGroupDef([Entry(7, 5, 25), Entry(9, -5, -12.5f)]));
+        var empty = new ObjectPlace<ItemOptionGroupDef>(11, new ItemOptionGroupDef([]));
+        var records = new ItemDefTable(
+        [
+            new ItemEntry(1, 0, Item(1, (ItemType)23) with { OptionGroups = [shared] }),
+            new ItemEntry(2, 1, Item(2, (ItemType)25) with { OptionGroups = [shared with { Written = null }, empty] }),
+            new ItemEntry(3, 2, Item(3, (ItemType)25)),
+        ]);
+        var wrapping = new EnvelopeWrapping(Compressed: true, ScrambleKey: 0x0BADF00D);
+        byte[][] files =
+        [
+            OriginalFile.Write(records.ToRecords(), wrapping),
+            ItemDefTableXml.Write(records, wrapping),
+            ItemDefTableJson.Write(records.ToDefinitions()),
+        ];
+
+        foreach (var file in files)
+        {
+            Assert.Null(ItemDefTable.TryReadDefinitions(file, out var items));
+            Assert.Equal([[new OptionRange(7, 5, 25), new OptionRange(9, -5, -12.5f)]], items[0].OptionGroups);
+            Assert.Equal([[new OptionRange(7, 5, 25), new OptionRange(9, -5, -12.5f)], []], items[1].OptionGroups);
+            Assert.Null(items[2].OptionGroups);
+        }
+    }
+
+    [Fact]
+    public void AnItemForSoulPointsComesWithHowManyInEveryFormatAndNoOtherItemWithAny()
+    {
+        var records = new ItemDefTable(
+        [
+            new ItemEntry(1, 0, Item(1, ItemType.SoulPoints) with { SoulPoints = 600 }),
+            new ItemEntry(2, 1, Item(2, ItemType.Rename) with { SoulPoints = 70 }),
+        ]);
+        var wrapping = new EnvelopeWrapping(Compressed: true, ScrambleKey: 0x0BADF00D);
+        byte[][] files =
+        [
+            OriginalFile.Write(records.ToRecords(), wrapping),
+            ItemDefTableXml.Write(records, wrapping),
+            ItemDefTableJson.Write(records.ToDefinitions()),
+        ];
+
+        foreach (var file in files)
+        {
+            Assert.Null(ItemDefTable.TryReadDefinitions(file, out var items));
+            Assert.Equal([600u, null], items.Select(item => item.SoulPoints));
+            Assert.True(new ItemTable(items).KnowsSoulPoints);
+        }
+
+        Assert.DoesNotContain("70", Encoding.UTF8.GetString(files[2]), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(ValidFile, true)]
+    [InlineData("""{ "items": [ { "itemId": 1, "type": 41, "soulPoints": 600 }, { "itemId": 2, "type": 40 } ] }""", true)]
+    [InlineData("""{ "items": [ { "itemId": 1, "type": 41, "soulPoints": 600 }, { "itemId": 2, "type": 41 } ] }""", false)]
+    public void JsonConvertedBeforeTheServerUsedSoulPointsIsReadAndDoesNotSayHowMany(string contents, bool known)
+    {
+        File.WriteAllText(Path.Combine(_root.FullName, "items.json"), contents);
+
+        var items = ItemTable.LoadConfigured(ItemsWith("items.json"), _root.FullName, out _, out var problem);
+
+        Assert.Null(problem);
+        Assert.Equal(known, items!.KnowsSoulPoints);
+    }
+
+    [Theory]
+    [InlineData(float.NaN, 5)]
+    [InlineData(5, float.PositiveInfinity)]
+    public void AnAbilityWhoseValueIsNoNumberIsRefused(float from, float to)
+    {
+        var refused = Assert.Throws<ArgumentException>(() => new ItemTable([new ItemDefinition(9, (ItemType)25, [[new OptionRange(7, from, to)]])]));
+
+        Assert.Contains("the item 9", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]

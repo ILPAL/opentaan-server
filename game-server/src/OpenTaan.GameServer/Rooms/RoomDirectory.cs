@@ -4,6 +4,8 @@ using System.Text;
 using Microsoft.Extensions.Options;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Friends;
+using OpenTaan.GameServer.Guilds;
+using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Lobby;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Sessions;
@@ -50,11 +52,15 @@ public enum RoomCreation
 /// <param name="options">The room settings.</param>
 /// <param name="matchOptions">The match settings.</param>
 /// <param name="time">The clock a match's waits run on.</param>
-/// <param name="random">Where a match's seed, a result card picked for a player, and the server's item boxes and items come from.</param>
+/// <param name="random">Where a match's seed, what a random pick is played as, where characters start, a result card picked for a player, and the server's item boxes and items come from.</param>
 /// <param name="itemDrops">The items a box or a bonus gives in a match between teams.</param>
+/// <param name="startPlaces">The places where characters start on each map in a match between teams.</param>
+/// <param name="setBonuses">What a character has for wearing a set of clothes.</param>
+/// <param name="missionTurns">How many turns the levels of a mission allow, where the server has the mission's file.</param>
 /// <param name="rewards">What a match pays each character.</param>
 /// <param name="payouts">Keeps what each match paid, away from this lock.</param>
 /// <param name="friends">Keeps the location shown to online friends.</param>
+/// <param name="guilds">Reports committed level changes to guilds.</param>
 /// <param name="soulMates">Reports committed level changes to soulmates.</param>
 /// <param name="logger">The log.</param>
 public sealed partial class RoomDirectory(
@@ -64,9 +70,13 @@ public sealed partial class RoomDirectory(
     TimeProvider time,
     Random random,
     ItemDrops itemDrops,
+    StartPlaces startPlaces,
+    SetBonuses setBonuses,
+    MissionTurnLimits missionTurns,
     IOptions<RewardOptions> rewards,
     MatchPayouts payouts,
     FriendSystem friends,
+    GuildSystem guilds,
     SoulMateSystem soulMates,
     ILogger<RoomDirectory> logger)
 {
@@ -112,7 +122,7 @@ public sealed partial class RoomDirectory(
                 return RoomCreation.NoNumberLeft;
             }
 
-            var room = new Room(number, requested, host);
+            var room = new Room(number, requested, host, setBonuses);
 
             // An empty room always has the first team's slots for a connection's one or two characters.
             if (Seating.Choose(room.Uses(), host.Characters.Count, out var slots) is { } refusal)
@@ -546,11 +556,13 @@ public sealed partial class RoomDirectory(
     /// <summary>
     /// Puts <paramref name="character"/>, as it is kept now, in place of the character of
     /// the same id that <paramref name="session"/> plays, and shows it to everyone who sees
-    /// it: those in its room, or else those in its lobby, the player itself included.
+    /// it: those in its room, or else those in its lobby, the player itself included, and,
+    /// for a new level, its guild.
     /// </summary>
     /// <remarks>
     /// A room that waits for a match sends everyone in it the character's slot again; the
-    /// client draws a slot it is sent over the one it shows. During a match only the room's
+    /// client draws a slot it is sent over the one it shows. What a host wears may also make
+    /// its room a Super room, or no longer one. During a match only the room's
     /// copy changes, so anyone who enters the room after it sees the character as it is.
     /// </remarks>
     public void Refresh(ClientSession session, Character character)
@@ -560,6 +572,7 @@ public sealed partial class RoomDirectory(
 
         lock (_lock)
         {
+            guilds.LevelChanged(character.CharacterId, character.Info.Level);
             if (!_roomOf.TryGetValue(session, out var room))
             {
                 lobbies.Refresh(session, character);
@@ -570,6 +583,10 @@ public sealed partial class RoomDirectory(
             {
                 SendToRoomLocked(room,
                     recipient => new PcGameSessionUpdateSlot(SlotChange.Seated, room.SlotInfo(slot, recipient), TeamName: string.Empty));
+                if (RegradeLocked(room))
+                {
+                    lobbies.Tell(room.ChannelId, new PcLobbyUpdateRoomList([room.Listing()]));
+                }
             }
         }
     }
@@ -681,8 +698,23 @@ public sealed partial class RoomDirectory(
             LogHandedOver(logger, room.Number, host.Session.Id);
         }
 
+        RegradeLocked(room);
         lobbies.Tell(room.ChannelId, new PcLobbyUpdateRoomList([room.Listing()]));
         AfterLeavingMatchLocked(room);
+        return true;
+    }
+
+    // Grades a waiting room afresh, by its host and what the host wears now, and tells everyone
+    // in it when that changes its grade; the lobby is the caller's to tell. A room that plays a
+    // match keeps its grade until it waits again, so the match pays what the room showed.
+    private bool RegradeLocked(Room room, ClientSession? except = null)
+    {
+        if (room.Status != RoomStatus.Waiting || !room.Regrade(time.GetUtcNow()))
+        {
+            return false;
+        }
+
+        SendToRoomLocked(room, new PcGameSessionUpdateRoomGrade(room.Grade), except);
         return true;
     }
 
@@ -699,6 +731,7 @@ public sealed partial class RoomDirectory(
     {
         room.Seat(member, slots);
         _roomOf[member.Session] = room;
+        RegradeLocked(room, except: member.Session);
         lobbies.Leave(member.Session);
 
         foreach (var slot in slots)

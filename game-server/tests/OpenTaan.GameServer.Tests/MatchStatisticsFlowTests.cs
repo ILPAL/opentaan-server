@@ -1,9 +1,12 @@
+using OpenTaan.GameServer.Accounts;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Friends;
+using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.Protocol.Characters;
 using OpenTaan.Protocol.Friends;
 using OpenTaan.Protocol.GamePlay;
+using OpenTaan.Protocol.Items;
 using OpenTaan.Protocol.Matches;
 using OpenTaan.Protocol.Results;
 using OpenTaan.Protocol.Rooms;
@@ -46,7 +49,7 @@ public sealed class MatchStatisticsFlowTests
         await first.SendAsync(new PqGamePlayMakeGhost(2));
         await QuietAsync(first, second);
         await second.SendAsync(new PqGamePlayMakeGhost(2));
-        await EveryoneToldAsync(new PcGamePlayMakeGhost(2, MatchRules.StartX, MatchRules.StartY, 2), PcGamePlayMakeGhost.TryRead, first, second);
+        await EveryoneToldAsync(new PcGamePlayMakeGhost(2, MatchRules.StartX, MatchRules.StartY, 1), PcGamePlayMakeGhost.TryRead, first, second);
         await second.SendAsync(new PqGamePlayMakeGhost(2));
         await QuietAsync(second, first);
         await FinishedAsync(1, first, second);
@@ -69,7 +72,7 @@ public sealed class MatchStatisticsFlowTests
             await second.SendAsync(new PqGamePlayMakeGhost(3));
         }
 
-        await EveryoneToldAsync(new PcGamePlayMakeGhost(3, 0x0102, 0x0304, 2), PcGamePlayMakeGhost.TryRead, first, second);
+        await EveryoneToldAsync(new PcGamePlayMakeGhost(3, 0x0102, 0x0304, 1), PcGamePlayMakeGhost.TryRead, first, second);
         await FinishedAsync(0, first, second);
 
         var (_, result) = await ResultToldAsync(first, second);
@@ -112,8 +115,8 @@ public sealed class MatchStatisticsFlowTests
         await TeamTurnPassedAsync(2, 1, first, second);
 
         await FireAsync(first, ShotWith(1, Damage(2, 1), Death(2), Damage(3, 1), Death(3)), second);
-        await GhostToldAsync(second, 2, team: 2, first, second);
-        await GhostToldAsync(second, 3, team: 2, first, second);
+        await GhostToldAsync(second, 2, direction: 1, first, second);
+        await GhostToldAsync(second, 3, direction: 0, first, second);
         await FinishedAsync(1, first, second);
 
         var (_, result) = await ResultToldAsync(first, second);
@@ -168,9 +171,9 @@ public sealed class MatchStatisticsFlowTests
         await TeamTurnToldAsync(0, everyone);
 
         await FireAsync(host, ShotWith(0, Damage(2, 1000), Death(2), Damage(3, 1000), Death(3), Damage(6, 1000), Death(6)), enemies, allies, enemy);
-        await GhostToldAsync(enemies, 2, team: 2, everyone);
-        await GhostToldAsync(enemies, 3, team: 2, everyone);
-        await GhostToldAsync(enemy, 6, team: 2, everyone);
+        await GhostToldAsync(enemies, 2, direction: 0, everyone);
+        await GhostToldAsync(enemies, 3, direction: 0, everyone);
+        await GhostToldAsync(enemy, 6, direction: 0, everyone);
         await FinishedAsync(0, everyone);
 
         var (offers, result) = await ResultToldAsync(everyone);
@@ -242,9 +245,9 @@ public sealed class MatchStatisticsFlowTests
         await TeamTurnToldAsync(0, everyone);
         await FireAsync(host, ShotWith(0, Damage(2, 1000), Death(2), Damage(3, 1000), Death(3), Damage(6, 1000), Death(6)),
             enemies, allies, enemy);
-        await GhostToldAsync(enemies, 2, team: 2, everyone);
-        await GhostToldAsync(enemies, 3, team: 2, everyone);
-        await GhostToldAsync(enemy, 6, team: 2, everyone);
+        await GhostToldAsync(enemies, 2, direction: 0, everyone);
+        await GhostToldAsync(enemies, 3, direction: 0, everyone);
+        await GhostToldAsync(enemy, 6, direction: 0, everyone);
         await FinishedAsync(0, everyone);
 
         var (_, result) = await ResultToldAsync(everyone);
@@ -267,6 +270,122 @@ public sealed class MatchStatisticsFlowTests
         await PayToldAsync(enemy, 0, 40, 120);
         var paid = (await characters.FindByIdAsync(owner.CharacterId, cancel))!.Info;
         Assert.Equal((experience, gold), (paid.CurrentExperience, paid.Gold));
+    }
+
+    [Fact]
+    public async Task AccessoriesPayAShareOfTheMatchsOwnPayForWhatTheirWearerDidUnlessTheyHadExpired()
+    {
+        var rewards = SessionHarness.ShippedRewardOptions();
+        rewards.KillMedalKillsThreshold = 2;
+        var time = new ManualTime();
+        var characters = new InMemoryCharacterStore(new InMemoryAccountStore(0));
+        var services = Services(time: time, random: new ScriptedChance(0), rewards: rewards, characters: characters);
+        await using var host = await ArriveAsync(services, ChannelId, "Kimi");
+        await using var enemy = await ArriveAsync(services, ChannelId, "Rồng");
+        await using var ally = await ArriveAsync(services, ChannelId, "Linh");
+        await using var otherEnemy = await ArriveAsync(services, ChannelId, "Dung");
+        Player[] everyone = [host, enemy, ally, otherEnemy];
+        foreach (var player in everyone)
+        {
+            await WearBraceletAsync(characters, player, time.GetUtcNow().AddDays(player == otherEnemy ? -7 : 0));
+        }
+
+        await TeamRoomAsync(GameMode.CaptainItems, host, enemy, ally, otherEnemy);
+        var start = await StartedAsync(host, everyone);
+        Assert.Equal([0, 2], start.CaptainSlots.Skip(1));
+        await host.SendAsync(Loading(0));
+        await enemy.SendAsync(Loading(2));
+        await ally.SendAsync(Loading(1));
+        await otherEnemy.SendAsync(Loading(3));
+        await TeamTurnToldAsync(0, everyone);
+        await FireAsync(host, ShotWith(0, Damage(2, 1000), Death(2), Damage(3, 1000), Death(3)), enemy, ally, otherEnemy);
+        await GhostToldAsync(enemy, 2, direction: 0, everyone);
+        await GhostToldAsync(otherEnemy, 3, direction: 0, everyone);
+        await FinishedAsync(0, everyone);
+
+        // The captain that won, alive, with a medal and two kills: 10 + 20 + 80 + 2 x 160 + 1000 + 2000
+        // per cent of 165 experience, and half of that of 435 gold. The MVP's bonus is not shared in,
+        // and the card is drawn from the match's own pay.
+        var (offers, result) = await ResultToldAsync(everyone);
+        Assert.Equal([new ResultBonus(ResultBonus.AccessoryType, 5_659, 7_460), new ResultBonus(ResultBonus.MedalType, 100, 100)], result.Slots[0].Bonuses);
+        Assert.Equal((165u + 5_659 + 100, 435u + 7_460 + 100), (result.Slots[0].ExpReward, result.Slots[0].GoldReward));
+        Assert.Equal(435u * 40 / 100, Assert.IsType<GameRewardGold>(offers.Rewards[0]).Amount);
+
+        // One that won, alive: 10 + 20 + 2000 per cent. A captain that lost, as a ghost: 10 + 40.
+        Assert.Equal([new ResultBonus(ResultBonus.AccessoryType, 1_218, 1_827)], result.Slots[1].Bonuses);
+        Assert.Equal([new ResultBonus(ResultBonus.AccessoryType, 20, 30)], result.Slots[2].Bonuses);
+        Assert.Empty(result.Slots[3].Bonuses);
+        await PayToldAsync(enemy, 0, 60, 150);
+        await PayToldAsync(otherEnemy, 0, 40, 120);
+        await host.ReceiveAsync<PcUpdateExp>(PcUpdateExp.TryRead);
+        Assert.Equal(PcUpdateMoney.GoldOf(0, 7_995), await host.ReceiveAsync<PcUpdateMoney>(PcUpdateMoney.TryRead));
+        var paid = (await characters.FindByIdAsync(host.CharacterIds[0], TestContext.Current.CancellationToken))!.Info;
+        Assert.Equal((5_924u, 7_995u), (paid.CurrentExperience, paid.Gold));
+    }
+
+    [Fact]
+    public async Task AccessoriesPayForAMissionClearedAliveButNotForItsKills()
+    {
+        var rooms = SessionHarness.ShippedRoomOptions();
+        rooms.Missions = new Dictionary<ushort, byte> { [0] = 1 };
+        var time = new ManualTime();
+        var characters = new InMemoryCharacterStore(new InMemoryAccountStore(0));
+        var services = Services(rooms: rooms, time: time, characters: characters);
+        await using var host = await ArriveAsync(services, ChannelId, "Kimi");
+        await WearBraceletAsync(characters, host, time.GetUtcNow());
+        await MissionRoomAsync(host);
+        await StartedAsync(host, host);
+        await LevelBegunAsync(1, host);
+        await FirstTurnAsync(1, 0, host);
+        await FireAsync(host, ShotWith(0, Damage(100, 5_000), Death(100)));
+        await host.SendAsync(Asking(PqGameSessionStartMissionLevel.NoNextLevel));
+        await FinishedAsync(0, host);
+
+        // 10 + 20 + 2000 per cent of 40 experience, and half of that of 60 gold.
+        var (_, result) = await ResultToldAsync(host);
+        Assert.Equal((byte)1, result.Slots[0].KillStat);
+        Assert.Equal([new ResultBonus(ResultBonus.AccessoryType, 812, 609)], result.Slots[0].Bonuses);
+        Assert.Equal((852u, 669u), (result.Slots[0].ExpReward, result.Slots[0].GoldReward));
+    }
+
+    [Theory]
+    [InlineData(false, 150u, (byte)1)]
+    [InlineData(false, 200u, (byte)0)]
+    [InlineData(true, 200u, (byte)1)]
+    [InlineData(true, 250u, (byte)0)]
+    public async Task AGiftFromAFourthItemSlotCountsOnlyForAWearerOfTheAbilityThatGivesOne(bool wearsNecklace, uint supportThreshold, byte medalAward)
+    {
+        var rewards = SessionHarness.ShippedRewardOptions();
+        rewards.ItemGiftSupportPoints = 50;
+        rewards.SupportMedalPointsThreshold = supportThreshold;
+        var characters = new InMemoryCharacterStore(new InMemoryAccountStore(0));
+        var services = Services(time: new ManualTime(), random: new ScriptedChance(0), rewards: rewards, characters: characters);
+        await using var host = await ArriveAsync(services, ChannelId, "Kimi");
+        await using var enemy = await ArriveAsync(services, ChannelId, "Rồng");
+        await using var ally = await ArriveAsync(services, ChannelId, "Linh");
+        if (wearsNecklace)
+        {
+            await characters.GrantAsync(ally.CharacterIds[0],
+                [new ItemGrant(SessionHarness.NecklaceId, 1, Days: null, WornAs: 12, 0, 0, 0) { Options = new OptionList([new ItemOption(AbilityTypes.Necklace, 1)]) }],
+                DateTimeOffset.UnixEpoch, TestContext.Current.CancellationToken);
+        }
+
+        Player[] everyone = [host, enemy, ally];
+        await TeamRoomAsync(GameMode.CaptainItems, host, enemy, ally);
+        await StartedAsync(host, everyone);
+        await host.SendAsync(Loading(0));
+        await enemy.SendAsync(Loading(2));
+        await ally.SendAsync(Loading(1));
+        await TeamTurnToldAsync(0, everyone);
+
+        for (byte item = 0; item < 5; item++)
+        {
+            await ItemRelayedAsync(ally, new PcGamePlayUseItem(1, 1, GhostGift: 0, CaptainGift: 1, item, ItemId: 0x0A01), everyone);
+        }
+
+        await enemy.SendAsync(new PcGamePlayGiveUp());
+        var (_, result) = await ResultToldAsync(everyone);
+        Assert.Equal(medalAward, result.Slots[1].SupportMedalAward);
     }
 
     [Theory]
@@ -308,7 +427,7 @@ public sealed class MatchStatisticsFlowTests
         await ItemRelayedAsync(ally, captainGift with { ItemId = 0x0A02 }, everyone);
         await TeamPassedAsync(host, 0, 2, everyone);
         await FireAsync(enemy, ShotWith(2, Damage(1, 1000), Death(1)), host, ally);
-        await GhostToldAsync(ally, 1, team: 1, everyone);
+        await GhostToldAsync(ally, 1, direction: 0, everyone);
         await FinishedAsync(2, everyone);
         await TeamTurnPassedAsync(2, 0, everyone);
 
@@ -411,16 +530,31 @@ public sealed class MatchStatisticsFlowTests
     private static PcGamePlayScenario ShotWith(byte slot, params GameScenarioCommand[] steps) =>
         new(1, slot, new GameScenario(slot, 2, [.. steps, new GameScenarioCommand(slot, 8, 2000, 0)], [], [], 0, 0, [], 0), 0, 0, Report);
 
+    // Puts a bracelet that lasts a day from when it is given on a player's character, with
+    // every ability that pays: each its own share of the experience, and half of it of the gold.
+    private static async Task WearBraceletAsync(InMemoryCharacterStore characters, Player player, DateTimeOffset given)
+    {
+        (byte Type, float Percent)[] experience =
+        [
+            (AbilityTypes.MatchExperience, 10), (AbilityTypes.WinExperience, 20), (AbilityTypes.LossExperience, 40), (AbilityTypes.MedalExperience, 80),
+            (AbilityTypes.KillExperience, 160), (AbilityTypes.CaptainWinExperience, 1000), (AbilityTypes.SurvivalExperience, 2000),
+        ];
+        var options = experience.SelectMany(kind => new[] { new ItemOption(kind.Type, kind.Percent), new ItemOption((byte)(kind.Type + 1), kind.Percent / 2) });
+        await characters.GrantAsync(player.CharacterIds[0],
+            [new ItemGrant(524_001, 1, Days: 1, WornAs: 13, 0, 0, 0) { Options = new OptionList([.. options]) }],
+            given, TestContext.Current.CancellationToken);
+    }
+
     private static async Task FireAsync(Player shooter, PcGamePlayScenario shot, params Player[] others)
     {
         await shooter.SendAsync(shot);
         await EveryoneToldAsync(shot, PcGamePlayScenario.TryRead, others);
     }
 
-    private static async Task GhostToldAsync(Player victim, byte slot, byte team, params Player[] everyone)
+    private static async Task GhostToldAsync(Player victim, byte slot, byte direction, params Player[] everyone)
     {
         await victim.SendAsync(new PqGamePlayMakeGhost(slot));
-        await EveryoneToldAsync(new PcGamePlayMakeGhost(slot, MatchRules.StartX, MatchRules.StartY, team), PcGamePlayMakeGhost.TryRead, everyone);
+        await EveryoneToldAsync(new PcGamePlayMakeGhost(slot, MatchRules.StartX, MatchRules.StartY, direction), PcGamePlayMakeGhost.TryRead, everyone);
     }
 
     private static async Task ItemRelayedAsync(Player giver, PcGamePlayUseItem item, Player[] everyone)

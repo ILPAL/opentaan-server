@@ -1,5 +1,7 @@
+using OpenTaan.GameServer.Inventories;
 using OpenTaan.Protocol.Accounts;
 using OpenTaan.Protocol.Characters;
+using OpenTaan.Protocol.Items;
 
 namespace OpenTaan.GameServer.Characters;
 
@@ -29,6 +31,12 @@ public sealed record Character(uint AccountId, CharacterInfo Info, CharacterAppe
     /// coming back at every selection.
     /// </summary>
     public bool HasFinishedTutorial { get; init; }
+
+    /// <summary>What the character wears, each item as the part it is made for.</summary>
+    public WornEquipment Worn { get; init; } = WornEquipment.None;
+
+    /// <summary>The abilities of every item the character wears, as <see cref="WornEquipment.Options"/> puts them together.</summary>
+    public OptionList WornOptions => Worn.Options;
 
     /// <summary>
     /// How a character with <paramref name="parts"/> looks: with its account's gender, and the

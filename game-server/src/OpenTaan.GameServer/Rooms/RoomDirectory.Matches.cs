@@ -60,8 +60,9 @@ public sealed partial class RoomDirectory
     /// alike. In a mode with captains, each team's is drawn as it starts, and a team with no
     /// character has none; see <see cref="ChooseCaptains"/>. A room on one of the client's
     /// random picks is played on a map drawn for the match from the pick's maps among
-    /// <paramref name="maps"/>; see <see cref="RoomOptions.RandomMaps"/>. Its first turn
-    /// waits for every client to load it; see <see cref="ReportLoaded"/>.
+    /// <paramref name="maps"/>; see <see cref="RoomOptions.RandomMaps"/>. Each character
+    /// starts at a place drawn for it from the map's own; see <see cref="StartPlaces"/>. The
+    /// first turn waits for every client to load the match; see <see cref="ReportLoaded"/>.
     /// </para>
     /// </remarks>
     /// <param name="session">The connection asking.</param>
@@ -172,16 +173,18 @@ public sealed partial class RoomDirectory
     /// <para>
     /// A level that begins waits for its first turn until every client in the match reports
     /// it ready, or for <see cref="MatchOptions.LevelReadyWait"/> at most. Whether its enemies
-    /// take turns is the request's say; see <see cref="FinishEnemyTurn"/>.
+    /// take turns is the request's say, see <see cref="FinishEnemyTurn"/>, and so is how many
+    /// turns it allows, see <see cref="Match.OutOfTurns"/>, unless the server has the mission's
+    /// file: then the file's number counts, and a request with another is logged.
     /// </para>
     /// </remarks>
     /// <param name="session">The connection asking.</param>
-    /// <param name="level">The level asked for, or <see cref="PqGameSessionStartMissionLevel.NoNextLevel"/> for the clear.</param>
-    /// <param name="wantsEnemyTurns">Whether the level's enemies take a turn after every shot, as the request says.</param>
+    /// <param name="request">The request for a level, or for the clear with <see cref="PqGameSessionStartMissionLevel.NoNextLevel"/>.</param>
     /// <returns>Null once done; otherwise why the request changed nothing, for the log.</returns>
-    public string? AskForLevel(ClientSession session, byte level, bool wantsEnemyTurns)
+    public string? AskForLevel(ClientSession session, PqGameSessionStartMissionLevel request)
     {
         ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(request);
 
         lock (_lock)
         {
@@ -196,13 +199,20 @@ public sealed partial class RoomDirectory
                 return NotInMission;
             }
 
+            var level = request.Level;
             var advances = level == levels.Current + 1 || level == PqGameSessionStartMissionLevel.NoNextLevel;
             if (advances && match.Phase is MatchPhase.Opening or MatchPhase.Turn or MatchPhase.EnemyTurn)
             {
                 return $"level {level} was asked for while no shot is played";
             }
 
-            switch (levels.Ask(level, wantsEnemyTurns, out var reason))
+            var answer = levels.Ask(request, out var reason);
+            if (answer == LevelAnswer.Announce && levels.TurnLimit is { } limit && limit != request.TurnLimit)
+            {
+                LogTurnLimitDiffers(logger, room.Number, session.Id, level, request.TurnLimit, limit);
+            }
+
+            switch (answer)
             {
                 case LevelAnswer.Announce when match.Phase == MatchPhase.Shot:
                     match.HoldLevel();
@@ -465,14 +475,17 @@ public sealed partial class RoomDirectory
             return $"mission {room.MapId} is not one the client lists";
         }
 
-        BeginMatchLocked(room, Match.OfMission(room.MapId, levels, NextSeed(), room.PlayersBySlot(), room.CharacterIds(), rewards.Value, time.GetUtcNow()));
+        var players = room.PlayersBySlot();
+        var limits = missionTurns.Of(room.MapId, room.Difficulty, players.Count);
+        BeginMatchLocked(room, Match.OfMission(room.MapId, new MissionLevels(levels, limits), NextSeed(), players, room.Characters(), rewards.Value, time.GetUtcNow()));
         LogMissionStarted(logger, room.Number, room.MapId, levels);
         return null;
     }
 
     // Starts a match between the room's teams, whatever their sizes, on its map or, for a
     // random pick, on one drawn evenly from the pick's maps, with a captain drawn for each
-    // team in a mode with captains. Its first turn waits for every client to load it.
+    // team in a mode with captains and every character at a place drawn from the map's own.
+    // Its first turn waits for every client to load it.
     private string? StartBetweenTeamsLocked(Room room, IReadOnlyCollection<ushort> maps)
     {
         var map = room.MapId;
@@ -488,7 +501,8 @@ public sealed partial class RoomDirectory
         }
 
         var captains = MatchRules.HasCaptains(room.GameMode) ? DrawCaptainsLocked(room) : PcGameSessionStartGame.NoCaptains;
-        var match = Match.BetweenTeams(map, room.PlayersBySlot(), room.CharacterIds(), captains, rewards.Value, time.GetUtcNow());
+        var starts = startPlaces.Draw(map, room.TakenSlots(), random);
+        var match = Match.BetweenTeams(map, room.PlayersBySlot(), room.Characters(), captains, starts, rewards.Value, time.GetUtcNow());
         BeginMatchLocked(room, match);
         var (first, second) = room.TeamSizes();
         LogTeamMatchStarted(logger, room.Number, first, second, map, room.MapId);
@@ -501,15 +515,24 @@ public sealed partial class RoomDirectory
     private void BeginMatchLocked(Room room, Match match)
     {
         var settings = matchOptions.Value;
+        RegradeLocked(room);
         room.BeginMatch(match);
         if (!match.IsMission)
         {
             ArmLoadWaitLocked(room, match, settings.LongestLoad);
         }
 
-        SendToRoomLocked(room, new PcGameSessionStartGame(match.MapId, room.PlayData(settings), Wind: 0, Field24: 0, match.CaptainSlots, match.Seed));
+        SendToRoomLocked(room, new PcGameSessionStartGame(match.MapId, room.PlayData(settings, match.StartOf, WeaponPlayed), Wind: 0, Field24: 0, match.CaptainSlots, match.Seed));
         UpdateFriendLocationLocked(room, FriendLocation.Game);
         lobbies.Tell(room.ChannelId, new PcLobbyUpdateRoomList([room.Listing()]));
+    }
+
+    // The weapon a character plays its match with: the one it picked or, for the random pick,
+    // one drawn evenly for it alone. The room keeps the pick, so its next match draws again.
+    private ushort WeaponPlayed(ushort picked)
+    {
+        var weapons = options.Value.RandomWeapons;
+        return picked == MatchRules.RandomWeapon ? weapons[random.Next(weapons.Count)] : picked;
     }
 
     // Begins the level the mission has just moved to, and tells everyone in the match. The
@@ -553,8 +576,16 @@ public sealed partial class RoomDirectory
         var stats = Enumerable.Range(0, GameSlotInfo.SlotCount).Select(slot => match.StatsOf((byte)slot)).ToArray();
         var payments = PaymentsOf(room, match, winningTeam, stats, rewardSettings);
         var characters = room.CharacterIds();
+        Earning[] basePay = [.. payments.Select(payment => new Earning(payment.Experience, payment.Gold))];
+
         // Card offers use base match pay; result bonuses are added to the match payment afterward.
-        var cards = CardRewards.Roll(characters, payments, rewardSettings, random);
+        var cards = CardRewards.DoubleGold(CardRewards.Roll(characters, payments, rewardSettings, random), match.WearsNecklace);
+        MatchRules.AwardAccessories(payments, match, stats);
+        if (room.IsSuper)
+        {
+            MatchRules.AwardSuperRoom(payments, basePay);
+        }
+
         if (!match.IsMission)
         {
             MatchRules.AwardMvp(payments, stats, rewardSettings);
@@ -583,13 +614,22 @@ public sealed partial class RoomDirectory
             SoulMateAwards = MatchRules.SoulMateAwardsOf(payments, rewardSettings),
         };
         var players = match.Characters().DistinctBy(started => started.CharacterId).ToDictionary(started => started.CharacterId, started => started.Player);
-        var payment = payouts.Pay(record, kept => Paid(record, players, kept));
+        var guildsEarned = false;
+        var payment = payouts.Pay(
+            record,
+            kept =>
+            {
+                guildsEarned = kept.Values.Any(progress => progress.GuildPoints is not null);
+                Paid(record, players, kept);
+            },
+            afterwards: () => guildsEarned ? guilds.ShowStandingsAsync() : Task.CompletedTask);
         _cardRounds.Add(match, new CardRound(record, payment));
         LogMatchEnded(
             logger,
             room.Number,
             !match.IsMission ? $"team {winningTeam} won"
             : winningTeam == MatchRules.PlayersTeam ? "the mission was cleared"
+            : match.OutOfTurns ? $"the mission was lost: level {match.Levels!.Current} ran out of turns, {match.Levels.TurnLimit} in all"
             : "the mission was lost");
     }
 
@@ -612,7 +652,11 @@ public sealed partial class RoomDirectory
             var medals = ending == MatchEnding.Played && !match.IsMission && room.CharacterAt(started.Slot) is { } character
                 ? MatchRules.MedalsOf(stats[started.Slot], CharacterProgress.Of(character.Info), rewards)
                 : default;
-            return new MatchPayment(started.CharacterId, started.Slot, ending, won, earned.Experience, earned.Gold) { Medals = medals };
+            return new MatchPayment(started.CharacterId, started.Slot, ending, won, earned.Experience, earned.Gold)
+            {
+                Medals = medals,
+                GuildPoints = MatchRules.GuildPointsOf(ending, won, medals, rewards),
+            };
         }),
     ];
 
@@ -657,8 +701,9 @@ public sealed partial class RoomDirectory
     // What a match paid is kept: each of its characters a connection still plays is put
     // back in the room it is in as it is kept now, so that a player entering later is shown
     // its level, and a character that played the match to its end is told its experience,
-    // gold and any change to its Soul Points. The client keeps those only from these
-    // packets; it counts the match won or lost and adds the medals from the result itself.
+    // gold and any change to its Soul Points, which the client keeps only from these packets,
+    // and what it earned its guild. The client counts the match won or lost and adds the
+    // medals from the result itself.
     private void Paid(MatchRecord record, IReadOnlyDictionary<uint, ClientSession> players, IReadOnlyDictionary<uint, CharacterProgress> kept)
     {
         lock (_lock)
@@ -684,6 +729,11 @@ public sealed partial class RoomDirectory
                     {
                         player.Send(new PcSoulMateUpdateSoulPoint(payment.CharacterId, soulPoints));
                     }
+
+                    if (progress.GuildPoints is { } guildPoints)
+                    {
+                        guilds.PointsEarned(payment.CharacterId, guildPoints);
+                    }
                 }
             }
         }
@@ -691,6 +741,7 @@ public sealed partial class RoomDirectory
 
     private void RefreshCharacterProgressLocked(ClientSession player, uint characterId, CharacterProgress progress)
     {
+        guilds.LevelChanged(characterId, progress.Level);
         if (!_roomOf.TryGetValue(player, out var room) || room.SlotOf(characterId) is not { } slot)
         {
             return;
@@ -712,6 +763,7 @@ public sealed partial class RoomDirectory
         }
 
         room.EndMatch();
+        RegradeLocked(room);
         UpdateFriendLocationLocked(room, FriendLocation.Room);
         lobbies.Tell(room.ChannelId, new PcLobbyUpdateRoomList([room.Listing()]));
         LogWaitingAgain(logger, room.Number);
@@ -778,6 +830,10 @@ public sealed partial class RoomDirectory
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Room {RoomNumber}: level {Level}'s first turn went to slot {Slot}")]
     private static partial void LogLevelTurnStarted(ILogger logger, ushort roomNumber, byte level, byte slot);
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "Room {RoomNumber}: connection {Connection} says level {Level} allows {Asked} turns, and the mission's file {Allowed}; the file's number counts")]
+    private static partial void LogTurnLimitDiffers(ILogger logger, ushort roomNumber, long connection, byte level, uint asked, uint allowed);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Room {RoomNumber}: the match's first turn went to slot {Slot}")]
     private static partial void LogMatchTurnStarted(ILogger logger, ushort roomNumber, byte slot);

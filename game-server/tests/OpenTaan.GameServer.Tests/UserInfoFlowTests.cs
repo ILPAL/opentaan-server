@@ -1,5 +1,6 @@
 using OpenTaan.GameServer;
 using OpenTaan.GameServer.Characters;
+using OpenTaan.GameServer.Rankings;
 using OpenTaan.Protocol.Accounts;
 using OpenTaan.Protocol.Agents;
 using OpenTaan.Protocol.Characters;
@@ -12,19 +13,22 @@ public sealed partial class GameListenerTests
     [Fact]
     public async Task ACharacterNoOneIsPlayingIsShownWholeOnTheAskersGameConnection()
     {
-        var store = new ScriptedCharacterStore();
+        var store = new InMemoryCharacterStore();
+        var rankings = new InMemoryRankingStore(store);
         AppearanceSlot[] parts = new AppearanceSlot[AppearanceSlot.Count];
         parts[1] = new AppearanceSlot(110_001, 3, 0, 7);
         parts[AppearanceSlot.Count - 1] = new AppearanceSlot(160_001, 0, 0, 1);
-        var offline = (await store.CreateAsync(9001, "Hanh", id => new Character(
+        var created = (await store.CreateAsync(9001, "Hanh", id => new Character(
             9001,
-            new CharacterInfo(id, "Hanh", 7, 2_500, 2_000, 3_000, 123_456, Gender.Female, 42, 900, 77, 5, 10, 4, 3, 2, 1, string.Empty),
+            new CharacterInfo(id, "Hanh", 7, 2_500, 2_000, 3_000, 123_456, Gender.Female, 0, 0, 77, 5, 10, 4, 3, 2, 1, string.Empty),
             Character.AppearanceOf(Gender.Female, id, 7, parts)), TestContext.Current.CancellationToken)).Character!;
-        await using var server = await RunningServer.StartAsync(new GameServerOptions(), requireRegistration: false, characterStore: store);
+        await rankings.UpdateAsync(DateTimeOffset.UnixEpoch, TestContext.Current.CancellationToken);
+        var offline = created with { Info = created.Info with { RankPlacement = 1, RankScore = 2_500 } };
+        await using var server = await RunningServer.StartAsync(new GameServerOptions(), requireRegistration: false, characterStore: store, rankingStore: rankings);
         await using var asker = await server.ConnectAsync();
         await using var messenger = await BindMessengerAndReadMailAsync(server, asker, await EnterMessengerLobbyAsync(asker, "Linh"));
 
-        // Its whole record, gold and all, as the reference sessions show one. The question came
+        // Its whole record, gold and its place in the ranking and all, as the reference sessions show one. The question came
         // on the messenger, and the answer comes on the game connection alone.
         await messenger.SendAsync(new PqUserInfo(offline.CharacterId));
         Assert.Equal(Shown(offline), await asker.ReceiveAsync(PrUserInfo.TryRead));
@@ -115,6 +119,6 @@ public sealed partial class GameListenerTests
         await CheckGameConnectionQuietAsync(asker);
     }
 
-    // A character as this server shows it, with no guild while there are none.
+    // A character as this server shows it, with no team, as there are none.
     private static PrUserInfo Shown(Character character) => new(character.Info, character.Appearance, string.Empty, 0);
 }

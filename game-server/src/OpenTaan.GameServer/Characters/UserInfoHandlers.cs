@@ -22,10 +22,8 @@ public sealed partial class UserInfoHandlers(ICharacterStore characters, ILogger
         PrUserInfo answer;
         try
         {
-            // There are no guilds yet, and the character's own guild name is empty too. When
-            // guilds come, fill all three from its guild.
             answer = await characters.FindByIdAsync(request.CharacterId, closing).ConfigureAwait(false) is { } character
-                ? new PrUserInfo(character.Info, character.Appearance, GuildName: string.Empty, Field1C: 0)
+                ? new PrUserInfo(character.Info, character.Appearance, TeamName: string.Empty, TeamScore: 0)
                 : PrUserInfo.NotFound;
         }
         catch (Exception exception) when (!closing.IsCancellationRequested)

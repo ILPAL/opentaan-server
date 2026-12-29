@@ -89,6 +89,31 @@ public sealed class TurnFlowTests
     }
 
     [Fact]
+    public async Task AMissionsPlayersGoInSlotOrderHoweverLongTheirTurnsTake()
+    {
+        var services = Services(time: new ManualTime());
+        await using var host = await ArriveAsync(services, ChannelId, "Kimi");
+        await using var second = await ArriveAsync(services, ChannelId, "Rồng");
+        await using var third = await ArriveAsync(services, ChannelId, "Linh");
+        Player[] everyone = [host, second, third];
+        await MissionRoomAsync(host, second, third);
+        await StartedAsync(host, everyone);
+        await LevelBegunAsync(1, everyone);
+        await FirstTurnAsync(1, 0, everyone);
+
+        // They sit in slots 0, 1 and 4, and the second is by far the fastest.
+        foreach (var (passer, slot, next, delay) in new[] { (host, 0, 1, 90u), (second, 1, 4, 1u), (third, 4, 0, 40u), (host, 0, 1, 90u) })
+        {
+            var pass = new PcGamePlayPassTurn((byte)slot, 0x0102, 0x0304, 0x01, delay);
+            await passer.SendAsync(pass);
+            await EveryoneToldAsync(pass, PcGamePlayPassTurn.TryRead, [.. everyone.Where(player => player != passer)]);
+            await TurnPassedAsync((byte)slot, (byte)next, everyone);
+        }
+
+        await QuietAsync(everyone);
+    }
+
+    [Fact]
     public async Task AShotIsTakenOnlyForTheTurnsCharacterFromItsOwnClientAndOnceInATurn()
     {
         var services = Services(time: new ManualTime());
@@ -326,13 +351,56 @@ public sealed class TurnFlowTests
 
         await guest.SendAsync(new PqGamePlayMakeGhost(1));
 
-        await EveryoneToldAsync(new PcGamePlayMakeGhost(1, 0x0102, -0x0304, MatchRules.PlayersTeam), PcGamePlayMakeGhost.TryRead, host, guest);
+        await EveryoneToldAsync(new PcGamePlayMakeGhost(1, 0x0102, -0x0304, 0), PcGamePlayMakeGhost.TryRead, host, guest);
         await QuietAsync(host, guest);
 
         // The guest's character is dead, so the host has the next turn too.
         await FinishedAsync(0, host, guest);
         await TurnPassedAfterEnemiesAsync(0, 0, turnCount: 1, host, guest);
         await QuietAsync(host, guest);
+    }
+
+    [Fact]
+    public async Task AGhostFacesTheWayItsCharacterLastDid()
+    {
+        var services = Services(time: new ManualTime());
+        await using var host = await ArriveAsync(services, ChannelId, "Kimi");
+        await using var guest = await ArriveAsync(services, ChannelId, "Rồng");
+        await AtFirstTurnAsync(host, guest);
+        var (x, y, _) = MatchRules.CommonStart;
+
+        // The host turned left for the shot, and the guest still faces right, as at the start.
+        await host.SendAsync(new PcGamePlayMove(0, x, y, 0x00));
+        await EveryoneToldAsync(new PcGamePlayMove(0, x, y, 0x00), PcGamePlayMove.TryRead, guest);
+        await ShotAsync(host, 0, guest);
+
+        await host.SendAsync(new PqGamePlayMakeGhost(0));
+        await EveryoneToldAsync(new PcGamePlayMakeGhost(0, x, y, Direction: 0x01), PcGamePlayMakeGhost.TryRead, host, guest);
+        await guest.SendAsync(new PqGamePlayMakeGhost(1));
+        await EveryoneToldAsync(new PcGamePlayMakeGhost(1, x, y, Direction: 0x00), PcGamePlayMakeGhost.TryRead, host, guest);
+    }
+
+    [Theory]
+    [InlineData(0x00)]
+    [InlineData(0x01)]
+    public async Task AGhostFacesTheWayItsCharacterWalkedOrPassed(byte direction)
+    {
+        var services = Services(time: new ManualTime());
+        await using var host = await ArriveAsync(services, ChannelId, "Kimi");
+        await using var guest = await ArriveAsync(services, ChannelId, "Rồng");
+        await AtFirstTurnAsync(host, guest);
+        var pass = new PcGamePlayPassTurn(0, 0x0102, 0x0304, direction, 0x05060708);
+        await host.SendAsync(pass);
+        await EveryoneToldAsync(pass, PcGamePlayPassTurn.TryRead, guest);
+        await TurnPassedAsync(0, 1, host, guest);
+        var place = new PcGamePlaySetPos(1, 0x0506, 0x0708, direction);
+        await guest.SendAsync(place);
+        await EveryoneToldAsync(place, PcGamePlaySetPos.TryRead, host);
+
+        await host.SendAsync(new PqGamePlayMakeGhost(0));
+        await EveryoneToldAsync(new PcGamePlayMakeGhost(0, 0x0102, 0x0304, direction), PcGamePlayMakeGhost.TryRead, host, guest);
+        await guest.SendAsync(new PqGamePlayMakeGhost(1));
+        await EveryoneToldAsync(new PcGamePlayMakeGhost(1, 0x0506, 0x0708, direction), PcGamePlayMakeGhost.TryRead, host, guest);
     }
 
     [Fact]
@@ -343,12 +411,12 @@ public sealed class TurnFlowTests
         await using var guest = await ArriveAsync(services, ChannelId, "Rồng");
         await AtFirstTurnAsync(host, guest);
         await ShotAsync(host, 0, guest);
-        var (x, y) = MatchRules.StartPosition;
+        var (x, y, _) = MatchRules.CommonStart;
 
         await host.SendAsync(new PqGamePlayMakeGhost(0));
-        await EveryoneToldAsync(new PcGamePlayMakeGhost(0, x, y, MatchRules.PlayersTeam), PcGamePlayMakeGhost.TryRead, host, guest);
+        await EveryoneToldAsync(new PcGamePlayMakeGhost(0, x, y, 1), PcGamePlayMakeGhost.TryRead, host, guest);
         await guest.SendAsync(new PqGamePlayMakeGhost(1));
-        await EveryoneToldAsync(new PcGamePlayMakeGhost(1, x, y, MatchRules.PlayersTeam), PcGamePlayMakeGhost.TryRead, host, guest);
+        await EveryoneToldAsync(new PcGamePlayMakeGhost(1, x, y, 0), PcGamePlayMakeGhost.TryRead, host, guest);
         await QuietAsync(host, guest);
 
         await FinishedAsync(0, host, guest);
@@ -373,7 +441,7 @@ public sealed class TurnFlowTests
         await host.SendAsync(fall);
 
         Assert.Equal(fall, await guest.ReceiveAsync<PcGamePlayDeathByDrop>(PcGamePlayDeathByDrop.TryRead));
-        await EveryoneToldAsync(new PcGamePlayMakeGhost(0, 0x0102, 0x0304, MatchRules.PlayersTeam), PcGamePlayMakeGhost.TryRead, host, guest);
+        await EveryoneToldAsync(new PcGamePlayMakeGhost(0, 0x0102, 0x0304, 1), PcGamePlayMakeGhost.TryRead, host, guest);
         await TurnPassedAsync(0, 1, host, guest);
         await QuietAsync(host, guest);
     }
@@ -386,13 +454,13 @@ public sealed class TurnFlowTests
         await using var guest = await ArriveAsync(services, ChannelId, "Rồng");
         await AtFirstTurnAsync(host, guest);
         await ShotAsync(host, 0, guest);
-        var (x, y) = MatchRules.StartPosition;
+        var (x, y, _) = MatchRules.CommonStart;
 
         await guest.SendAsync(new PqGamePlayMakeGhost(0));
         await QuietAsync(host, guest);
 
         await guest.SendAsync(new PqGamePlayMakeGhost(1));
-        await EveryoneToldAsync(new PcGamePlayMakeGhost(1, x, y, MatchRules.PlayersTeam), PcGamePlayMakeGhost.TryRead, host, guest);
+        await EveryoneToldAsync(new PcGamePlayMakeGhost(1, x, y, 0), PcGamePlayMakeGhost.TryRead, host, guest);
         await guest.SendAsync(new PqGamePlayMakeGhost(1));
         await QuietAsync(host, guest);
     }

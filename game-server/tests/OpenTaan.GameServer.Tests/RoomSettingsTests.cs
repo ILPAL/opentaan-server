@@ -130,11 +130,28 @@ public sealed class RoomSettingsTests
     }
 
     [Fact]
+    public void TheShippedRandomWeaponsAreTheTwelveAPlayerMayPickTheNuclearAndTheDragon()
+    {
+        var shipped = Shipped().GetSection(RoomOptions.Section).Get<RoomOptions>()!;
+
+        Assert.Equal([.. Enumerable.Range(0, 12).Select(weapon => (ushort)weapon), 100, 300], shipped.RandomWeapons);
+        Assert.True(shipped.RandomWeaponsCanBeDrawn);
+        Assert.Equal(shipped.RandomWeapons, SessionHarness.ShippedRoomOptions().RandomWeapons);
+    }
+
+    [Theory]
+    [InlineData(new ushort[] { }, false)]
+    [InlineData(new ushort[] { 0, MatchRules.RandomWeapon, 300 }, false)]
+    [InlineData(new ushort[] { 0 }, true)]
+    public void RandomWeaponsNeedOneToDrawAndNeverThePickItself(ushort[] weapons, bool canBeDrawn) =>
+        Assert.Equal(canBeDrawn, new RoomOptions { RandomWeapons = weapons }.RandomWeaponsCanBeDrawn);
+
+    [Fact]
     public void TheShippedSettingsListTheMissionEveryNewMissionRoomPlaysWithItsFourLevels()
     {
         var shipped = Shipped().GetSection(RoomOptions.Section).Get<RoomOptions>()!;
 
-        Assert.Equal(new Dictionary<ushort, byte> { [0] = 4 }, shipped.Missions);
+        Assert.Equal(new Dictionary<ushort, byte> { [0] = 4, [1] = 5 }, shipped.Missions);
         Assert.Null(shipped.MissionsProblem());
         Assert.Equal(shipped.Missions, SessionHarness.ShippedRoomOptions().Missions);
     }

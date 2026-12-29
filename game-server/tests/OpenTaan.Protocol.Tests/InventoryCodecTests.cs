@@ -64,12 +64,60 @@ public sealed class InventoryCodecTests
     }
 
     [Fact]
-    public void AnItemCarryingOptionsIsRefusedAsUnsupported()
+    public void AnItemCarriesItsOwnOptionsBehindASetFlag()
     {
-        // The options' size cannot be known without reading them.
-        byte[] body = [.. Encoded.UInt32(PcUpdateInventory.RegistryId), 0x01, .. BagBytes()[..^1], 0x01];
+        var update = new PcUpdateInventory(0x01, new Inventory(0x41424344, 0x45, 0x46, [Hat with { Options = ItemSamples.Options }, Potion]));
+        byte[] expected = UpdateBytes(ItemSamples.OptionsBytes);
 
-        Assert.Equal(PacketError.Unsupported, PcUpdateInventory.TryRead(body).Error);
+        Assert.Equal(expected, Encoded.Bytes(update.Write));
+        Assert.Equal(update, PcUpdateInventory.TryRead(expected).Packet);
+    }
+
+    [Fact]
+    public void AnItemWithAnEmptyOptionListIsNotOneWithoutAList()
+    {
+        byte[] body = UpdateBytes([.. Encoded.UInt32(OptionList.RegistryId), .. Encoded.UInt32(0)]);
+
+        Assert.Equal(OptionList.Empty, PcUpdateInventory.TryRead(body).Packet!.Inventory.Items[0].Options);
+        Assert.NotEqual(Hat, Hat with { Options = OptionList.Empty });
+    }
+
+    [Theory]
+    [InlineData("IoBonus", 99, 0x01, PacketError.WrongRegistryId)]
+    [InlineData("IoAbility", 100, 0x00, PacketError.WrongRegistryId)]
+    [InlineData("IoAbility", 99, 0x01, PacketError.UnexpectedValue)]
+    [InlineData("IoBonus", 100, 0x00, PacketError.UnexpectedValue)]
+    [InlineData("IoAbility", 99, 0x00, PacketError.None)]
+    [InlineData("IoBonus", 100, 0x01, PacketError.None)]
+    public void AnOptionIsReadOnlyAsTheClassItsTypeBelongsTo(string wireName, byte type, byte mark, PacketError expected)
+    {
+        byte[] body = UpdateBytes(
+        [
+            .. Encoded.UInt32(OptionList.RegistryId), .. Encoded.UInt32(1),
+            .. Encoded.UInt32(RegistryIds.Of(wireName)), type, mark, .. Encoded.Single(1.5f),
+        ]);
+
+        Assert.Equal(expected, PcUpdateInventory.TryRead(body).Error);
+    }
+
+    [Fact]
+    public void AnOptionCountTheBodyCannotHoldIsRefused()
+    {
+        byte[] body = UpdateBytes([.. Encoded.UInt32(OptionList.RegistryId), .. Encoded.UInt32(uint.MaxValue)]);
+
+        Assert.Equal(PacketError.CountOutOfRange, PcUpdateInventory.TryRead(body).Error);
+    }
+
+    [Fact]
+    public void OptionListsAreEqualOnlyForTheSameOptionsInTheSameOrder()
+    {
+        var strong = new ItemOption(32, 12f);
+        var weak = new ItemOption(32, 3f);
+
+        Assert.Equal(new OptionList([strong, weak]), new OptionList([strong, weak]));
+        Assert.Equal(new OptionList([strong, weak]).GetHashCode(), new OptionList([strong, weak]).GetHashCode());
+        Assert.NotEqual(new OptionList([strong, weak]), new OptionList([weak, strong]));
+        Assert.NotEqual(new OptionList([strong]), OptionList.Empty);
     }
 
     [Fact]
@@ -269,6 +317,14 @@ public sealed class InventoryCodecTests
             Assert.Equal(PacketError.TrailingBytes, read([.. body, 0x00]));
         }
     }
+
+    // An update of the bag whose hat carries the option list written in optionList.
+    private static byte[] UpdateBytes(byte[] optionList) =>
+    [
+        .. Encoded.UInt32(PcUpdateInventory.RegistryId), 0x01,
+        .. Encoded.UInt32(Inventory.RegistryId), .. Encoded.UInt32(0x41424344), 0x45, 0x46,
+        .. Encoded.UInt32(2), .. HatBytes()[..^1], 0x01, .. optionList, .. PotionBytes(),
+    ];
 
     private static byte[] BagBytes() =>
     [
