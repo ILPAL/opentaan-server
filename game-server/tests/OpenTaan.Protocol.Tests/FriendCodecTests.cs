@@ -48,6 +48,22 @@ public sealed class FriendCodecTests
     }
 
     [Theory]
+    [InlineData(AddFriendResult.Success, 0)]
+    [InlineData(AddFriendResult.Pending, 1)]
+    [InlineData(AddFriendResult.NoSuchCharacter, 2)]
+    [InlineData(AddFriendResult.SelfAdd, 3)]
+    [InlineData(AddFriendResult.AlreadyFriends, 4)]
+    [InlineData(AddFriendResult.ListFull, 5)]
+    [InlineData(AddFriendResult.Failed, 6)]
+    public void AReplyCarriesTheNumberTheClientHasAMessageFor(AddFriendResult result, byte number)
+    {
+        var reply = new PrAddFriend(result, Friend(isOnline: true));
+        byte[] body = [.. Encoded.UInt32(0x17FA0423), number, .. FriendRow(0)];
+
+        Check(reply, body, PrAddFriend.TryRead);
+    }
+
+    [Theory]
     [InlineData(FriendStatus.Normal, 0)]
     [InlineData(FriendStatus.Blocked, 4)]
     [InlineData(FriendStatus.Pending, 6)]

@@ -236,6 +236,7 @@ public sealed class FriendSystem
             var result = change.Outcome switch
             {
                 FriendOutcome.Requested or FriendOutcome.AlreadyPending => AddFriendResult.Pending,
+                FriendOutcome.NotFound => AddFriendResult.NoSuchCharacter,
                 FriendOutcome.AlreadyFriends => AddFriendResult.AlreadyFriends,
                 FriendOutcome.Self => AddFriendResult.SelfAdd,
                 FriendOutcome.Full => AddFriendResult.ListFull,
@@ -264,7 +265,7 @@ public sealed class FriendSystem
                     break;
 
                 case FriendOutcome.Rejected:
-                    SendLocked(change.Owner!.CharacterId, new PrAddFriend(AddFriendResult.Rejected, DescribeLocked(change.Other)));
+                    SendLocked(change.Owner!.CharacterId, new PrAddFriend(AddFriendResult.Failed, DescribeLocked(change.Other)));
                     break;
             }
         }

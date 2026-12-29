@@ -164,8 +164,10 @@ closes only the messenger. Friend requests, accept or decline, delete, block, an
 unblock go through the messenger.
 The client sends no other friend request until one is answered, and only an answer
 or a restart ends that wait, so every friend request is answered, as failed when
-it cannot be carried out. The game connection carries the initial friend roster
-and subsequent presence updates.
+it cannot be carried out. The client has messages for a name no character has and for
+a friend the player has already, but none for a request the other player refuses:
+that one is told as failed too, with whom it was made to. The game connection
+carries the initial friend roster and subsequent presence updates.
 
 The state button on the friend panel hides a player from friends, also through the
 messenger. Every character of that login then shows as offline to its friends,
