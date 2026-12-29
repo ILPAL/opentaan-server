@@ -19,6 +19,7 @@ using OpenTaan.Protocol.Lobby;
 using OpenTaan.Protocol.Mail;
 using OpenTaan.Protocol.Matches;
 using OpenTaan.Protocol.PlayTime;
+using OpenTaan.Protocol.Rankings;
 using OpenTaan.Protocol.Results;
 using OpenTaan.Protocol.Rooms;
 using OpenTaan.Protocol.Shop;
@@ -159,6 +160,17 @@ public sealed class ProtocolReplayTests
         [PcNotifyChange.RegistryId] = body => Replay.Of(PcNotifyChange.TryRead(body), packet => packet.Write),
         [PcAffectGP.RegistryId] = body => Replay.Of(PcAffectGP.TryRead(body), packet => packet.Write),
         [PcFriendLevelUpdate.RegistryId] = body => Replay.Of(PcFriendLevelUpdate.TryRead(body), packet => packet.Write),
+        [PqRankingTotal.RegistryId] = body => Replay.Of(PqRankingTotal.TryRead(body), packet => packet.Write),
+        [PrRankingTotal.RegistryId] = body => Replay.Of(PrRankingTotal.TryRead(body), packet => packet.Write),
+        [PqGetUserRank.RegistryId] = body => Replay.Of(PqGetUserRank.TryRead(body), packet => packet.Write),
+        [PrGetUserRank.RegistryId] = body => Replay.Of(PrGetUserRank.TryRead(body), packet => packet.Write),
+        [PqGetUserRanking.RegistryId] = body => Replay.Of(PqGetUserRanking.TryRead(body), packet => packet.Write),
+        [PrGetUserRanking.RegistryId] = body => Replay.Of(PrGetUserRanking.TryRead(body), packet => packet.Write),
+        [PqUserRankingSearch.RegistryId] = body => Replay.Of(PqUserRankingSearch.TryRead(body), packet => packet.Write),
+        [PrUserRankingSearch.RegistryId] = body => Replay.Of(PrUserRankingSearch.TryRead(body), packet => packet.Write),
+        [PrTeamRankingSearch.RegistryId] = body => Replay.Of(PrTeamRankingSearch.TryRead(body), packet => packet.Write),
+        [PqRankUserInfo.RegistryId] = body => Replay.Of(PqRankUserInfo.TryRead(body), packet => packet.Write),
+        [PrRankUserInfo.RegistryId] = body => Replay.Of(PrRankUserInfo.TryRead(body), packet => packet.Write),
         [PcTutorialFinished.RegistryId] = body => Replay.Of(PcTutorialFinished.TryRead(body), packet => packet.Write),
         [PcGamePlayNotifyEatItem.RegistryId] = body => Replay.Of(PcGamePlayNotifyEatItem.TryRead(body), packet => packet.Write),
         [PcGamePlaySetGhostPos.RegistryId] = body => Replay.Of(PcGamePlaySetGhostPos.TryRead(body), packet => packet.Write),
@@ -292,6 +304,7 @@ public sealed class ProtocolReplayTests
         [PcSoulMateUpdateSoulPoint.RegistryId] = Written(new PcSoulMateUpdateSoulPoint(0x44332211, 0x88776655)),
         [PcAffectGP.RegistryId] = Written(new PcAffectGP(0x11, 0x55443322)),
         [PcFriendLevelUpdate.RegistryId] = Written(new PcFriendLevelUpdate(0x44332211, 0x88776655, LevelUpdateList.Guild)),
+        [PrTeamRankingSearch.RegistryId] = Written(new PrTeamRankingSearch(RankingSearchResult.NotFound, 0x11)),
         [PrGameSessionCreateFail.RegistryId] = Written(new PrGameSessionCreateFail(CreateRefusal.Refused)),
         [PrGameSessionEnterFail.RegistryId] = Written(new PrGameSessionEnterFail(EnterRefusal.WrongPassword)),
         [PrGameSessionQuickJoinFail.RegistryId] = Written(new PrGameSessionQuickJoinFail()),
@@ -315,6 +328,17 @@ public sealed class ProtocolReplayTests
             [new GuildGroup(0x090A0B0C, "Chủ guild", GuildRights.HandOver | GuildRights.Invite), new GuildGroup(0x0D0E0F10, "Thành viên", GuildRights.Expel)],
             [new GuildMember(0x05060708, 0x090A0B0C, "Rồng", 0x11121314), new GuildMember(0x15161718, 0x0D0E0F10, "Kimi", 0x191A1B1C),
                 new GuildMember(0x1D1E1F20, 0x0D0E0F10, "Mây", 0x21222324)]))),
+
+        // The one recorded ranking has one character, whose place and level are both 1, with every
+        // page and every change of place 0, and the one recorded search is by name and finds row 0.
+        Written(new PrRankingTotal(RankingKind.Teams, 0x01020304)),
+        Written(new PrGetUserRank(0x01020304, new UserRank(0x05060708, "Rồng", -0x090A0B0C, 0x0D0E0F10, 0x11121314, 0x15161718), 0x191A1B1C)),
+        Written(new PqGetUserRanking(PqGetUserRanking.LastPage)),
+        Written(new PrGetUserRanking(0x01020304,
+            [new UserRank(0x05060708, "Rồng", -0x090A0B0C, 0x0D0E0F10, 0x11121314, 0x15161718), new UserRank(0x191A1B1C, "Kimi", 0x1D1E1F20, 0x21222324, 0x25262728, 0x292A2B2C)])),
+        Written(new PqUserRankingSearch(RankingSearchBy.TeamPlace, 0x01020304, "Rồng")),
+        Written(new PrUserRankingSearch(RankingSearchResult.NoSuchPlace, 0x09)),
+        Written(new PrRankUserInfo(null, null, "Rồng", 0x41424344)),
 
         Written(new PqAcceptMail(1, 0x01020304, [new MailAttachGold(0x05060708, 0, 0x11121314)])),
 
@@ -739,6 +763,17 @@ public sealed class ProtocolReplayTests
         [PcNotifyChange.RegistryId] = body => PcNotifyChange.TryRead(body).Packet,
         [PcAffectGP.RegistryId] = body => PcAffectGP.TryRead(body).Packet,
         [PcFriendLevelUpdate.RegistryId] = body => PcFriendLevelUpdate.TryRead(body).Packet,
+        [PqRankingTotal.RegistryId] = body => PqRankingTotal.TryRead(body).Packet,
+        [PrRankingTotal.RegistryId] = body => PrRankingTotal.TryRead(body).Packet,
+        [PqGetUserRank.RegistryId] = body => PqGetUserRank.TryRead(body).Packet,
+        [PrGetUserRank.RegistryId] = body => PrGetUserRank.TryRead(body).Packet,
+        [PqGetUserRanking.RegistryId] = body => PqGetUserRanking.TryRead(body).Packet,
+        [PrGetUserRanking.RegistryId] = body => PrGetUserRanking.TryRead(body).Packet,
+        [PqUserRankingSearch.RegistryId] = body => PqUserRankingSearch.TryRead(body).Packet,
+        [PrUserRankingSearch.RegistryId] = body => PrUserRankingSearch.TryRead(body).Packet,
+        [PrTeamRankingSearch.RegistryId] = body => PrTeamRankingSearch.TryRead(body).Packet,
+        [PqRankUserInfo.RegistryId] = body => PqRankUserInfo.TryRead(body).Packet,
+        [PrRankUserInfo.RegistryId] = body => PrRankUserInfo.TryRead(body).Packet,
         [PrLobbyLeave.RegistryId] = body => PrLobbyLeave.TryRead(body).Packet,
         [PqGameSessionCreate.RegistryId] = body => PqGameSessionCreate.TryRead(body).Packet,
         [PqGameSessionEnter.RegistryId] = body => PqGameSessionEnter.TryRead(body).Packet,
