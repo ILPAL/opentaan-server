@@ -214,6 +214,11 @@ builder.Services.AddSingleton(provider =>
     else
     {
         log.LogInformation("The client's items are {Count}, from {Source}", itemTable.Count, itemTableFound);
+        if (!itemTable.KnowsSoulPoints)
+        {
+            log.LogWarning("Items that give soul points cannot be used: the file {Setting} names does not say how many, as one converted by an older server does not. Convert it again",
+                $"{ItemOptions.Section}:{nameof(ItemOptions.DefinitionsFile)}");
+        }
     }
 
     return itemTable;

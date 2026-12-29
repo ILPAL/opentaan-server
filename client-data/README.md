@@ -300,6 +300,7 @@ The JSON lists the items under `items`:
   "items": [
     { "itemId": 510001, "type": 12, "category": 1 },
     { "itemId": 590001, "type": 40, "category": 0 },
+    { "itemId": 591001, "type": 41, "category": 0, "soulPoints": 600 },
     {
       "itemId": 525001,
       "type": 25,
@@ -315,11 +316,15 @@ The JSON lists the items under `items`:
 
 Each item has a unique `itemId` and the `type` the client's game data gives it. The types
 `10` to `18` and `20` to `26` are worn, each as one part of the appearance, and the server
-lets an item be worn as no other. It acts on two more. `40` is an item that renames its owner's character: using one
+lets an item be worn as no other. It acts on three more. `40` is an item that renames its owner's character: using one
 takes one of the stack, as long as it has not expired and no other character has the
-new name. Every other item a player uses is refused. `28` is a bingo material, which a
+new name. `41` is an item that gives its owner's character Soul Points, as many as its
+`soulPoints` says: using one takes one of the stack, as long as it has not expired and
+the character then has no more than 10,000, the most the client lets an item bring it to.
+Every other item a player uses is refused. `28` is a bingo material, which a
 purchase from the shop or a completed bingo card puts in the character's bingo
-inventory.
+inventory. JSON converted before the server read `soulPoints` has none, so no item of
+type `41` can be used until it is converted again; the server says so at start.
 
 An item's `optionGroups`, such as those of a ring, a bracelet or a necklace, say which
 abilities it can be given: one drawn from each group, and for each empty group one more

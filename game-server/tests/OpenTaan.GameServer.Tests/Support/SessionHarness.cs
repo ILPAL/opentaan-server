@@ -176,6 +176,9 @@ internal static class SessionHarness
     /// <summary>The id of an invented item that renames its owner's character, in <see cref="TestItems"/>.</summary>
     public const uint RenameItemId = 590_001;
 
+    /// <summary>The id of an invented item that gives its owner's character 600 soul points, in <see cref="TestItems"/>.</summary>
+    public const uint SoulPointsItemId = 591_001;
+
     /// <summary>
     /// The id of an invented ring, in <see cref="TestItems"/>: it is given one of the abilities
     /// 7 and 9, one of 32 to 34, and one more of those.
@@ -192,6 +195,7 @@ internal static class SessionHarness
     public static ItemTable TestItems { get; } = new(
     [
         new ItemDefinition(RenameItemId, ItemType.Rename),
+        new ItemDefinition(SoulPointsItemId, ItemType.SoulPoints, SoulPoints: 600),
         new ItemDefinition(BingoMaterialId, ItemType.BingoMaterial),
         new ItemDefinition(510_001, (ItemType)12),
         new ItemDefinition(510_002, (ItemType)12),
@@ -383,7 +387,7 @@ internal static class SessionHarness
             new RoomHandlers(rooms, channels, characterStore, friendActions, roomSettings, NullLogger<RoomHandlers>.Instance),
             new MatchHandlers(rooms, channels, roomSettings, NullLogger<MatchHandlers>.Instance),
             chat,
-            new InventoryHandlers(inventoryStore, characterStore, items ?? TestItems, rooms, clock, time ?? TimeProvider.System,
+            new InventoryHandlers(inventoryStore, characterStore, items ?? TestItems, payouts, rooms, clock, time ?? TimeProvider.System,
                 NullLogger<InventoryHandlers>.Instance),
             new ShopHandlers(shop ?? TestShop, items ?? TestItems, abilities, bingo, characterStore as IShopStore ?? memoryCharacters, characterStore, rooms, clock,
                 time ?? TimeProvider.System, random ?? Random.Shared, NullLogger<ShopHandlers>.Instance),

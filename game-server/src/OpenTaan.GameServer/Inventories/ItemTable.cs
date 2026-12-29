@@ -84,6 +84,12 @@ public sealed class ItemTable
     /// </summary>
     public bool KnowsCategories => _items.Values.Any(item => item.Category is not null);
 
+    /// <summary>
+    /// Whether the file says how many soul points each item gives that gives them. JSON
+    /// converted before this server used the number does not, and then none of them can be used.
+    /// </summary>
+    public bool KnowsSoulPoints => _items.Values.All(item => item.Type != ItemType.SoulPoints || item.SoulPoints is not null);
+
     /// <summary>The item with <paramref name="itemId"/>, or null when the table has none.</summary>
     public ItemDefinition? Find(uint itemId) => _items.GetValueOrDefault(itemId);
 

@@ -30,6 +30,9 @@ public enum ItemType : ushort
 
     /// <summary>Renames its owner's character: the client asks for the new name when the player uses it.</summary>
     Rename = 40,
+
+    /// <summary>Gives its owner's character soul points when the player uses it: <see cref="ItemDefinition.SoulPoints"/> of them.</summary>
+    SoulPoints = 41,
 }
 
 /// <summary>Whether a character wears an item, and as what, as the client's game data numbers it.</summary>
@@ -62,13 +65,20 @@ public enum ItemCategory : byte
 /// Whether a character wears it, and as what; null when the file does not say, as in JSON
 /// converted before this server used it.
 /// </param>
+/// <param name="SoulPoints">
+/// How many soul points using it gives, for an item of the kind <see cref="ItemType.SoulPoints"/>;
+/// null for any other, and when the file does not say, as in JSON converted before this
+/// server used it.
+/// </param>
 public sealed record ItemDefinition(
     uint ItemId,
     ItemType Type,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<IReadOnlyList<OptionRange>>? OptionGroups = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    ItemCategory? Category = null)
+    ItemCategory? Category = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    uint? SoulPoints = null)
 {
     /// <summary>Why neither the server nor its JSON can hold the item's abilities, or null when both can.</summary>
     internal string? AbilityProblem =>

@@ -139,8 +139,8 @@ public sealed class ItemDefTable
 
     /// <summary>
     /// What this server uses of the items: each one by the key the client finds it by, with
-    /// the kind of item it is, its category and what its abilities are drawn from, if it has
-    /// any, in the order of their keys.
+    /// the kind of item it is, its category, what its abilities are drawn from, if it has any,
+    /// and the soul points it gives, if it is an item for that, in the order of their keys.
     /// </summary>
     public IReadOnlyList<ItemDefinition> ToDefinitions()
     {
@@ -154,7 +154,8 @@ public sealed class ItemDefTable
                 entry.Key,
                 (ItemType)entry.Item.Type,
                 entry.Item.OptionGroups.Count > 0 ? [.. entry.Item.OptionGroups.Select(place => groups[place.ObjectKey])] : null,
-                (ItemCategory)entry.Item.Field10))
+                (ItemCategory)entry.Item.Field10,
+                (ItemType)entry.Item.Type == ItemType.SoulPoints ? entry.Item.SoulPoints : null))
                 .OrderBy(item => item.ItemId),
         ];
 
