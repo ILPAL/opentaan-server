@@ -2,14 +2,14 @@ using Microsoft.Extensions.Options;
 
 namespace OpenTaan.GameServer.Rankings;
 
-/// <summary>Ranks every character again each time <see cref="RankingOptions.UpdateEvery"/> has passed.</summary>
+/// <summary>Ranks every character again at the times <see cref="RankingOptions"/> say.</summary>
 /// <remarks>
 /// A server that starts asks at once for the update that was due last. The store makes it only
 /// if nobody has, so a ranking that was never made, or that missed an update while no server
 /// ran, is made then, and a server that only started again changes nothing.
 /// </remarks>
 /// <param name="rankings">Where the ranking is kept.</param>
-/// <param name="options">How often it is updated.</param>
+/// <param name="options">When it is updated.</param>
 /// <param name="time">The host's clock.</param>
 /// <param name="logger">The log.</param>
 public sealed partial class RankingUpdates(
@@ -21,31 +21,29 @@ public sealed partial class RankingUpdates(
     /// <summary>How long after an update that failed it is tried again.</summary>
     internal static readonly TimeSpan RetryDelay = TimeSpan.FromMinutes(1);
 
+    /// <summary>
+    /// The longest it waits before it looks at the clock again. A wait can stand still while the
+    /// computer sleeps, and an update due meanwhile would then be late by as long as it slept.
+    /// </summary>
+    internal static readonly TimeSpan LongestWait = TimeSpan.FromMinutes(1);
+
     /// <inheritdoc/>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
         {
-            var due = LastDue(time.GetUtcNow());
-            var next = await TryUpdateAsync(due, stoppingToken).ConfigureAwait(false)
-                ? due + options.Value.UpdateEvery
-                : time.GetUtcNow() + RetryDelay;
+            var (due, next) = RankingTimes.Around(time.GetUtcNow(), options.Value, time.LocalTimeZone);
+            if (!await TryUpdateAsync(due, stoppingToken).ConfigureAwait(false))
+            {
+                next = time.GetUtcNow() + RetryDelay;
+            }
 
             // An update can take past the time the next one is due.
-            var wait = next - time.GetUtcNow();
-            if (wait > TimeSpan.Zero)
+            for (var wait = next - time.GetUtcNow(); wait > TimeSpan.Zero; wait = next - time.GetUtcNow())
             {
-                await Task.Delay(wait, time, stoppingToken).ConfigureAwait(false);
+                await Task.Delay(wait < LongestWait ? wait : LongestWait, time, stoppingToken).ConfigureAwait(false);
             }
         }
-    }
-
-    // The last time an update was due, now at the latest: as long ago as the host's clock is
-    // past a whole number of intervals since midnight.
-    private DateTimeOffset LastDue(DateTimeOffset now)
-    {
-        var sinceMidnight = TimeZoneInfo.ConvertTime(now, time.LocalTimeZone).TimeOfDay;
-        return now - TimeSpan.FromTicks(sinceMidnight.Ticks % options.Value.UpdateEvery.Ticks);
     }
 
     // Whether the update is made, by this server or another.

@@ -5,7 +5,7 @@ namespace OpenTaan.GameServer.Rankings;
 /// <summary>Settings bound from the <c>Ranking</c> configuration section.</summary>
 /// <remarks>
 /// The client's ranking page says that characters are ranked at 3 in the morning every day,
-/// whatever is set here.
+/// whatever is set here. The settings the server ships with do just that.
 /// </remarks>
 public sealed class RankingOptions
 {
@@ -15,10 +15,16 @@ public sealed class RankingOptions
     public static readonly TimeSpan ShortestInterval = TimeSpan.FromMinutes(1);
 
     /// <summary>
-    /// How often the characters are ranked again, counted from midnight on the host's clock, so
-    /// that every hour is on the hour. A day must hold a whole number of them.
+    /// How often the characters are ranked again: once a day, or every hour, or any other
+    /// time a day holds a whole number of.
     /// </summary>
     public TimeSpan UpdateEvery { get; set; }
+
+    /// <summary>
+    /// A time of day the characters are ranked at, on the host's clock. Of several updates a
+    /// day the others are counted from it.
+    /// </summary>
+    public TimeOnly UpdateAt { get; set; }
 
     /// <summary>Why the ranking cannot be updated by these settings, for the log, or null when it can.</summary>
     public string? Problem() =>

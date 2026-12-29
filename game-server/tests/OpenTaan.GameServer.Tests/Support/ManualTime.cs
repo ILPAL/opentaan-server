@@ -48,6 +48,34 @@ internal sealed class ManualTime : TimeProvider
         }
     }
 
+    /// <summary>How long until the next timer fires, of those that wait now.</summary>
+    public TimeSpan UntilNext
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _timers.Min(timer => timer.Due) - _now;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Moves the clock on by <paramref name="time"/> as a computer does that slept meanwhile:
+    /// no timer fires, and each still waits as long as before.
+    /// </summary>
+    public void Sleep(TimeSpan time)
+    {
+        lock (_lock)
+        {
+            _now += time;
+            foreach (var timer in _timers)
+            {
+                timer.Postpone(time);
+            }
+        }
+    }
+
     /// <summary>Moves the clock on by <paramref name="time"/>, firing every timer due by then.</summary>
     public void Advance(TimeSpan time)
     {
@@ -110,6 +138,9 @@ internal sealed class ManualTime : TimeProvider
                 clock._timers.Add(this);
             }
         }
+
+        // Called with the clock's lock held.
+        public void Postpone(TimeSpan time) => Due += time;
 
         public void Fire() => callback(state);
 
