@@ -12,20 +12,19 @@ namespace OpenTaan.Protocol.Agents;
 /// and never unasked.
 /// </para>
 /// <para>
-/// There are no guilds yet, so <see cref="GuildName"/> is empty and <see cref="Field1C"/>
-/// is 0, as is the character's own guild name; an empty name hides the guild line. When
-/// guilds come, fill all three from the character's guild.
+/// The character carries its guild's name too, but the client draws the guild line only from
+/// <see cref="GuildName"/> and <see cref="GuildPlace"/>, and hides it when the name is empty.
 /// </para>
 /// </remarks>
 /// <param name="Character">The character's name, progress and record, or null when there is no such character.</param>
 /// <param name="Appearance">How the character looks, or null when there is no such character.</param>
-/// <param name="GuildName">The character's guild, shown with <see cref="Field1C"/>; empty hides both.</param>
-/// <param name="Field1C">
-/// A number the client shows in brackets after <see cref="GuildName"/>. Meaning not
-/// established yet.
+/// <param name="GuildName">The character's guild, shown with <see cref="GuildPlace"/>; empty hides both.</param>
+/// <param name="GuildPlace">
+/// The number the client shows in brackets after <see cref="GuildName"/>. Nothing in the
+/// client says what it is; this server sends the guild's place among the guilds.
 /// </param>
 [WireClass("PrUserInfo")]
-public sealed record PrUserInfo(CharacterInfo? Character, CharacterAppear? Appearance, string GuildName, uint Field1C) : IPacket
+public sealed record PrUserInfo(CharacterInfo? Character, CharacterAppear? Appearance, string GuildName, uint GuildPlace) : IPacket
 {
     /// <summary>The answer when there is no such character.</summary>
     public static PrUserInfo NotFound { get; } = new(null, null, string.Empty, 0);
@@ -44,8 +43,8 @@ public sealed record PrUserInfo(CharacterInfo? Character, CharacterAppear? Appea
         var character = reader.ReadBoolean() ? CharacterInfo.ReadFrom(ref reader) : null;
         var appearance = reader.ReadBoolean() ? CharacterAppear.ReadFrom(ref reader) : null;
         var guildName = reader.ReadUtf16String();
-        var field1C = reader.ReadUInt32();
-        return reader.Finish(new PrUserInfo(character, appearance, guildName, field1C));
+        var guildPlace = reader.ReadUInt32();
+        return reader.Finish(new PrUserInfo(character, appearance, guildName, guildPlace));
     }
 
     public void Write(IBufferWriter<byte> destination)
@@ -57,6 +56,6 @@ public sealed record PrUserInfo(CharacterInfo? Character, CharacterAppear? Appea
         writer.WriteBoolean(Appearance is not null);
         Appearance?.WriteTo(writer);
         writer.WriteUtf16String(GuildName);
-        writer.WriteUInt32(Field1C);
+        writer.WriteUInt32(GuildPlace);
     }
 }

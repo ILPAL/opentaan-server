@@ -45,14 +45,17 @@ public sealed partial class PostgresCharacterStore(NpgsqlDataSource database, It
     // One statement, so a character, the parts it was created with and the items it wears
     // are read at one moment. In the order Read takes them, then each part, then the account,
     // then whether the part is a worn item: the equipment, $2, is the inventory worn items are in.
-    // Last come the abilities a worn item has of its own, and when it expires.
+    // Then come the abilities a worn item has of its own, and when it expires, and last the
+    // name of the character's guild, empty when it is in none.
     private const string SelectCharactersSql =
         "SELECT c.character_id, c.name, c.level, c.experience, c.gold, c.rank_placement, c.rank_score, " +
         "c.league_money, c.soul_points, c.wins, c.losses, c.force_medals, c.kill_medals, c.support_medals, " +
         "c.tutorial_finished_at IS NOT NULL, a.gender, " +
-        "p.part, p.item_id, p.variant1, p.variant2, p.variant3, c.account_id, p.worn, p.option_types, p.option_values, p.expires_at " +
+        "p.part, p.item_id, p.variant1, p.variant2, p.variant3, c.account_id, p.worn, p.option_types, p.option_values, p.expires_at, coalesce(g.name, '') " +
         "FROM characters c " +
         "JOIN accounts a ON a.account_id = c.account_id " +
+        "LEFT JOIN guild_members m ON m.character_id = c.character_id " +
+        "LEFT JOIN guilds g ON g.guild_id = m.guild_id " +
         "LEFT JOIN (" +
         "SELECT character_id, position AS part, item_id, variant1, variant2, variant3, TRUE AS worn, option_types, option_values, expires_at " +
         "FROM character_items WHERE kind = $2 " +
@@ -80,6 +83,15 @@ public sealed partial class PostgresCharacterStore(NpgsqlDataSource database, It
 
     private const string InsertPartSql =
         "INSERT INTO character_parts (character_id, part, item_id, variant1, variant2, variant3) VALUES ($1, $2, $3, $4, $5, $6)";
+
+    // Held until the character is deleted or found to be kept. Whatever gives a character a
+    // guild or a soul mate holds the same row, so none can do so in between.
+    private const string LockOwnedSql = "SELECT 1 FROM characters WHERE character_id = $1 AND account_id = $2 FOR UPDATE";
+
+    private const string TiesSql = """
+        SELECT EXISTS (SELECT 1 FROM guild_members WHERE character_id = $1),
+               EXISTS (SELECT 1 FROM character_soul_mates WHERE first_character_id = $1 OR second_character_id = $1)
+        """;
 
     // The parts go with the character: the schema deletes them in the same step.
     private const string DeleteSql = "DELETE FROM characters WHERE character_id = $1 AND account_id = $2";
@@ -133,6 +145,11 @@ public sealed partial class PostgresCharacterStore(NpgsqlDataSource database, It
         WHERE first_character_id = $1 AND second_character_id = $2 AND started_at <= $5
         """;
 
+    private const string GuildsOfSql = "SELECT character_id, guild_id FROM guild_members WHERE character_id = ANY($1)";
+
+    // The points stop at the most the client can be sent.
+    private const string AddGuildPointsSql = "UPDATE guilds SET points = least(points + $2, 4294967295) WHERE guild_id = $1";
+
     private const string CreditSoulPointsSql = """
         WITH credited AS (
             UPDATE characters SET soul_points = LEAST(4294967295, soul_points + $3)
@@ -165,7 +182,7 @@ public sealed partial class PostgresCharacterStore(NpgsqlDataSource database, It
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
 
         var characters = new List<Character>(1);
-        (uint AccountId, Kept Character)? kept = null;
+        (uint AccountId, Kept Character, string GuildName)? kept = null;
         AppearanceSlot[] parts = [];
         AppearanceSlot[] equipment = [];
         WornItem?[] worn = [];
@@ -179,7 +196,7 @@ public sealed partial class PostgresCharacterStore(NpgsqlDataSource database, It
                     characters.Add(Wearing(previous));
                 }
 
-                kept = (reader.Unsigned(21), Read(reader));
+                kept = (reader.Unsigned(21), Read(reader), reader.GetString(26));
                 parts = new AppearanceSlot[AppearanceSlot.Count];
                 equipment = new AppearanceSlot[AppearanceSlot.Count];
                 worn = new WornItem?[AppearanceSlot.Count];
@@ -208,8 +225,8 @@ public sealed partial class PostgresCharacterStore(NpgsqlDataSource database, It
 
         return characters;
 
-        Character Wearing((uint AccountId, Kept Character) read) =>
-            Describe(read.AccountId, read.Character, InventoryRules.Look(parts, equipment)) with { Worn = new WornEquipment([.. worn.OfType<WornItem>()]) };
+        Character Wearing((uint AccountId, Kept Character, string GuildName) read) =>
+            Describe(read.AccountId, read.Character, InventoryRules.Look(parts, equipment), read.GuildName) with { Worn = new WornEquipment([.. worn.OfType<WornItem>()]) };
     }
 
     /// <inheritdoc/>
@@ -309,17 +326,30 @@ public sealed partial class PostgresCharacterStore(NpgsqlDataSource database, It
     /// <inheritdoc/>
     public async ValueTask<CharacterDeletion> DeleteWithStatusAsync(uint accountId, uint characterId, CancellationToken cancellationToken)
     {
-        await using var command = database.CreateCommand(DeleteSql).With((long)characterId).With((long)accountId);
-        try
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        if (await ScalarAsync(connection, transaction, LockOwnedSql, cancellationToken, (long)characterId, (long)accountId).ConfigureAwait(false) is null)
         {
-            return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 1
-                ? CharacterDeletion.Deleted : CharacterDeletion.NotOwned;
+            return CharacterDeletion.NotOwned;
         }
-        catch (PostgresException exception) when ((exception.SqlState is PostgresErrorCodes.RestrictViolation or PostgresErrorCodes.ForeignKeyViolation)
-            && exception.ConstraintName is "soul_mate_first_character" or "soul_mate_second_character")
+
+        if ((await TiesAsync(connection, transaction, characterId, cancellationToken).ConfigureAwait(false)).Refusal is { } refusal)
         {
-            return CharacterDeletion.HasSoulMate;
+            return refusal;
         }
+
+        await ExecuteAsync(connection, transaction, DeleteSql, cancellationToken, (long)characterId, (long)accountId).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return CharacterDeletion.Deleted;
+    }
+
+    private static async Task<CharacterTies> TiesAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, uint characterId, CancellationToken cancellationToken)
+    {
+        await using var command = Command(connection, transaction, TiesSql, [(long)characterId]);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+        return new CharacterTies(reader.GetBoolean(0), reader.GetBoolean(1));
     }
 
     /// <inheritdoc/>
@@ -380,8 +410,44 @@ public sealed partial class PostgresCharacterStore(NpgsqlDataSource database, It
             await ReadSoulPointBalancesAsync(connection, transaction, match.MatchId, kept, cancellationToken).ConfigureAwait(false);
         }
 
+        await KeepGuildPointsAsync(connection, transaction, match, newMatch, kept, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return kept;
+    }
+
+    // Adds what a new match earned the guilds its characters are in now, and notes it with
+    // each character. The characters are held already, and the guilds are taken after them and
+    // in one order, as in every other change that takes both.
+    private static async Task KeepGuildPointsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        MatchRecord match, bool newMatch, Dictionary<uint, CharacterProgress> kept, CancellationToken cancellationToken)
+    {
+        var earned = match.Payments.Where(payment => payment.GuildPoints > 0 && kept.ContainsKey(payment.CharacterId))
+            .ToDictionary(payment => payment.CharacterId, payment => payment.GuildPoints);
+        if (earned.Count == 0)
+        {
+            return;
+        }
+
+        var pointsOf = new SortedDictionary<long, long>();
+        await using (var command = Command(connection, transaction, GuildsOfSql, [earned.Keys.Select(id => (long)id).ToArray()]))
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        {
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                var characterId = reader.Unsigned(0);
+                var guildId = reader.GetInt64(1);
+                pointsOf[guildId] = pointsOf.GetValueOrDefault(guildId) + earned[characterId];
+                kept[characterId] = kept[characterId] with { GuildPoints = earned[characterId] };
+            }
+        }
+
+        if (newMatch)
+        {
+            foreach (var (guildId, points) in pointsOf)
+            {
+                await ExecuteAsync(connection, transaction, AddGuildPointsSql, cancellationToken, guildId, points).ConfigureAwait(false);
+            }
+        }
     }
 
     private static async Task KeepSoulPointAwardsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
@@ -594,7 +660,7 @@ public sealed partial class PostgresCharacterStore(NpgsqlDataSource database, It
     }
 
     // The character the client is sent, from what is kept of it.
-    private static Character Describe(uint accountId, Kept kept, IReadOnlyList<AppearanceSlot> parts)
+    private static Character Describe(uint accountId, Kept kept, IReadOnlyList<AppearanceSlot> parts, string guildName = "")
     {
         var bar = LevelTable.BarAt(kept.Level)
             ?? throw new InvalidDataException(
@@ -603,7 +669,7 @@ public sealed partial class PostgresCharacterStore(NpgsqlDataSource database, It
         var info = new CharacterInfo(
             kept.CharacterId, kept.Name, kept.Level, kept.Experience, bar.Floor, bar.Ceiling, kept.Gold, kept.Gender,
             kept.RankPlacement, kept.RankScore, kept.LeagueMoney, kept.SoulPoints, kept.Wins, kept.Losses,
-            kept.ForceMedals, kept.KillMedals, kept.SupportMedals, GuildName: string.Empty);
+            kept.ForceMedals, kept.KillMedals, kept.SupportMedals, guildName);
         return new Character(accountId, info, Character.AppearanceOf(kept.Gender, kept.CharacterId, kept.Level, parts))
         {
             HasFinishedTutorial = kept.FinishedTutorial,

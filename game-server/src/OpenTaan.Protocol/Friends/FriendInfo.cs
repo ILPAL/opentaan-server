@@ -4,7 +4,7 @@ namespace OpenTaan.Protocol.Friends;
 /// <param name="FriendRecordId">The stable identifier of this entry in its owner's list.</param>
 /// <param name="CharacterId">The friend's character identifier.</param>
 /// <param name="CharacterName">The friend's display name.</param>
-/// <param name="GuildName">The guild name carried with each entry, empty when absent.</param>
+/// <param name="GuildName">The guild name carried with each entry. The client reads it and shows it nowhere, so this server sends it empty.</param>
 /// <param name="IsOnline">Whether the friend is shown as online. A zero flag on the wire means online.</param>
 /// <param name="Status">The relationship's status for the list owner.</param>
 /// <param name="GroupId">The group identifier carried with the entry.</param>

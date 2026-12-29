@@ -167,6 +167,8 @@ internal static class DeclaredLayout
         ["PcSoulMate_TellLogInOut"] = SoulMatePresence,
         ["PcSoulMate_UpdateMateInfo"] = SoulMateUpdate,
         ["PcSoulMate_UpdateBonusSetting"] = SoulMateBonusSetting,
+        ["GuildInfo"] = GuildRecord,
+        ["PcNotifyConnect"] = MembersOnline,
     };
 
     /// <summary>Whether the class of this wire name is read by a layout written from the client's own reader.</summary>
@@ -832,7 +834,7 @@ internal static class DeclaredLayout
     }
 
     // The character and its appearance, each an object of its own behind a presence flag,
-    // then the guild's name and the number shown after it.
+    // then the guild's name and the number shown after it, this server's place of the guild.
     private static void UserInfoReply(Walk reply)
     {
         foreach (var property in (string[])["Character", "Appearance"])
@@ -848,7 +850,7 @@ internal static class DeclaredLayout
         }
 
         reply.Text("GuildName");
-        reply.Number("u32", "Field1C");
+        reply.Number("u32", "GuildPlace");
     }
 
     private static void SoulMateList(Walk list)
@@ -893,6 +895,36 @@ internal static class DeclaredLayout
         setting.Number("u8", "Gold");
         setting.Number("u32", "TargetCharacterId");
         setting.Number("u8", "Notice");
+    }
+
+    // A guild: its id, name, notice and master, then its groups and its members, which have
+    // no id of their own.
+    private static void GuildRecord(Walk guild)
+    {
+        guild.Number("u32", "GuildId");
+        guild.Text("Name");
+        guild.Text("Notice");
+        guild.Number("u32", "MasterCharacterId");
+        guild.CountedEach("Groups", group =>
+        {
+            group.Number("u32", "GroupId");
+            group.Text("Name");
+            group.Number("u8", "Rights");
+        });
+        guild.CountedEach("Members", member =>
+        {
+            member.Number("u32", "CharacterId");
+            member.Number("u32", "GroupId");
+            member.Text("Name");
+            member.Number("u32", "Level");
+        });
+    }
+
+    // The members online: a list of their ids, then a list of where each one is.
+    private static void MembersOnline(Walk online)
+    {
+        online.CountedColumn("u32", "Members", "CharacterId");
+        online.CountedEach("Members", member => member.Text("Location"));
     }
 
     // The constructor's parameters, in order, with the values of the properties they set.

@@ -11,6 +11,7 @@ using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Chat;
 using OpenTaan.GameServer.DataSub;
 using OpenTaan.GameServer.Friends;
+using OpenTaan.GameServer.Guilds;
 using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Lobby;
 using OpenTaan.GameServer.Mail;
@@ -65,6 +66,21 @@ internal static class SessionHarness
     {
         Server = new ChannelServer { Name = "Alpha", Type = 1 },
         List = [.. Enumerable.Range(1, 5).Select(id => new ChannelSettings { Id = (ushort)id, Name = $"Channel {id}", Capacity = 100 })],
+    };
+
+    /// <summary>The guild settings the server ships with, as <c>appsettings.json</c> sets them.</summary>
+    public static GuildOptions ShippedGuildOptions() => new()
+    {
+        MinimumLevel = 11,
+        FoundingCost = 2000,
+        MostMembers = 50,
+        RejoinWait = TimeSpan.FromDays(3),
+        GroupNames = new Dictionary<GuildGrade, string>
+        {
+            [GuildGrade.Master] = "Chủ guild",
+            [GuildGrade.Officer] = "Phó guild",
+            [GuildGrade.Member] = "Thành viên",
+        },
     };
 
     /// <summary>The room settings the server ships with, as <c>appsettings.json</c> sets them.</summary>
@@ -130,6 +146,9 @@ internal static class SessionHarness
         FriendshipBonusGold = 30,
         SoulMateWinPoints = 100,
         SoulMateLossPoints = 50,
+        GuildWinPoints = 10,
+        GuildLossPoints = 5,
+        GuildMedalPoints = 2,
         MissionExperience = new Dictionary<ushort, IReadOnlyList<uint>> { [0] = [40, 50, 60], [1] = [80, 100, 120] },
         MissionLostShare = 0.25,
         MissionGoldPerExperience = 1.5,
@@ -255,6 +274,8 @@ internal static class SessionHarness
         MatchPayouts? payouts = null,
         IFriendStore? friendStore = null,
         ISoulMateStore? soulMateStore = null,
+        IGuildStore? guildStore = null,
+        GuildOptions? guildOptions = null,
         Func<IPAddress>? detectAddress = null,
         ShopCatalog? shop = null,
         ItemTable? items = null,
@@ -268,6 +289,9 @@ internal static class SessionHarness
         var friends = new FriendSystem();
         var friendActions = new FriendHandlers(friendStore, friends, NullLogger<FriendHandlers>.Instance);
         var messenger = new MessengerRoutes();
+        var guildSettings = Options.Create(guildOptions ?? ShippedGuildOptions());
+        guildStore ??= new InMemoryGuildStore(memoryCharacters, guildSettings, time);
+        var guilds = new GuildSystem(guildStore, friends, guildSettings);
         var soulMates = new SoulMateSystem(soulMateStore ?? new InMemorySoulMateStore(memoryCharacters, time), friends);
         var rewards = Options.Create(rewardOptions ?? ShippedRewardOptions());
         var logins = new LoggedInAccounts();
@@ -317,6 +341,7 @@ internal static class SessionHarness
             rewards,
             payouts,
             friends,
+            guilds,
             soulMates,
             NullLogger<RoomDirectory>.Instance);
         var bingoCards = new BingoHandlers(
@@ -331,7 +356,7 @@ internal static class SessionHarness
             NullLogger<BingoHandlers>.Instance);
 
         var names = new PacketNames();
-        var chat = new ChatHandlers(rooms, friends);
+        var chat = new ChatHandlers(rooms, friends, guilds);
         var dispatcher = new PacketDispatcher(
             accounts,
             characters,
@@ -349,6 +374,7 @@ internal static class SessionHarness
                 characterStore,
                 friendActions,
                 messenger,
+                guilds,
                 soulMates,
                 mail,
                 bingoCards,
@@ -381,7 +407,12 @@ internal static class SessionHarness
             friendActions,
             messenger,
             new MessengerDispatcher(
-                friendActions, chat, soulMates, new UserInfoHandlers(characterStore, NullLogger<UserInfoHandlers>.Instance)),
+                friendActions,
+                chat,
+                new GuildHandlers(guilds, payouts, characterStore, rooms, NullLogger<GuildHandlers>.Instance),
+                soulMates,
+                new UserInfoHandlers(characterStore, guildStore, NullLogger<UserInfoHandlers>.Instance)),
+            guilds,
             soulMates,
             mail,
             NullLogger<ClientSession>.Instance);

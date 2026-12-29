@@ -85,6 +85,15 @@ public sealed class RewardOptions
     /// <summary>The Soul Points a soulmate pair earns for finishing a match on the losing team.</summary>
     public uint SoulMateLossPoints { get; set; }
 
+    /// <summary>The points a character that played a match to its end earns its guild when its team won, or cleared the mission.</summary>
+    public uint GuildWinPoints { get; set; }
+
+    /// <summary>The points a character that played a match to its end earns its guild when its team lost, or lost the mission.</summary>
+    public uint GuildLossPoints { get; set; }
+
+    /// <summary>The points each medal the match awarded the character earns its guild on top.</summary>
+    public uint GuildMedalPoints { get; set; }
+
     /// <summary>
     /// For each mission the client lists, the experience clearing it pays at each
     /// difficulty, easiest first, one for each difficulty a room can pick.

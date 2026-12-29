@@ -145,7 +145,8 @@ public sealed partial class ClientSession
     /// <summary>
     /// Gives a character this connection plays the name it was renamed to, where the
     /// connection and the friends online know it by name: the sender of its chat, and the
-    /// character a whisper to that name goes to. The selection itself stays as it was.
+    /// character a whisper to that name goes to. The members of its guild are shown the name.
+    /// The selection itself stays as it was.
     /// </summary>
     internal void Rename(uint characterId, string name)
     {
@@ -166,6 +167,7 @@ public sealed partial class ClientSession
         }
 
         _services.Friends.Rename(this, characterId, name);
+        _services.Guilds.Rename(characterId, name);
     }
 
     private void ReplaceSelection(CharacterSelection selection)
@@ -176,6 +178,7 @@ public sealed partial class ClientSession
         {
             _selection = selection;
         }
+        _services.Guilds.Leave(this);
         _services.SoulMates.Leave(this);
         _services.Friends.Leave(this, previous);
     }
@@ -316,6 +319,7 @@ public sealed partial class ClientSession
             _services.Rooms.Leave(this);
             _services.Lobbies.Leave(this);
             _services.Channels.Leave(this);
+            _services.Guilds.Leave(this);
             _services.SoulMates.Leave(this);
             _services.Friends.Leave(this, SelectedCharacterIds);
             _services.LoggedIn.Release(this, Accounts);

@@ -39,7 +39,7 @@ public interface ICharacterStore
     /// </summary>
     ValueTask<bool> DeleteAsync(uint accountId, uint characterId, CancellationToken cancellationToken);
 
-    /// <summary>Attempts deletion and distinguishes a character kept by an existing soul mate relationship.</summary>
+    /// <summary>Attempts deletion, and says what keeps a character that must first leave its guild or its soul mate.</summary>
     async ValueTask<CharacterDeletion> DeleteWithStatusAsync(uint accountId, uint characterId, CancellationToken cancellationToken) =>
         await DeleteAsync(accountId, characterId, cancellationToken).ConfigureAwait(false)
             ? CharacterDeletion.Deleted : CharacterDeletion.NotOwned;
@@ -54,7 +54,8 @@ public interface ICharacterStore
     /// Keeps a match that has ended, and pays each character that started it what the
     /// record says: its experience, gold and medals added, and the match counted as won or lost.
     /// Keeps each result-card offer with that payment, without crediting the card yet.
-    /// Credits eligible soulmate pairs and their characters in the same transaction as the first match payment.
+    /// Credits eligible soulmate pairs and their characters, and the guilds the characters are in then, in the
+    /// same transaction as the first match payment.
     /// </summary>
     /// <remarks>
     /// Each character is paid for a match once, however many times the match is kept and
@@ -87,6 +88,21 @@ public enum CharacterDeletion
     Deleted,
     NotOwned,
     HasSoulMate,
+    InGuild,
+    InGuildAndHasSoulMate,
+}
+
+/// <summary>What a character has with others that it must end before it can be deleted.</summary>
+internal readonly record struct CharacterTies(bool InGuild, bool HasSoulMate)
+{
+    /// <summary>Why the character is not deleted, or null when nothing keeps it.</summary>
+    public CharacterDeletion? Refusal => (InGuild, HasSoulMate) switch
+    {
+        (true, true) => CharacterDeletion.InGuildAndHasSoulMate,
+        (true, false) => CharacterDeletion.InGuild,
+        (false, true) => CharacterDeletion.HasSoulMate,
+        _ => null,
+    };
 }
 
 /// <summary>How a creation ended.</summary>

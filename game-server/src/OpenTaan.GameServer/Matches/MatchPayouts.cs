@@ -56,14 +56,40 @@ public sealed partial class MatchPayouts(
     /// Starts keeping <paramref name="match"/>, and calls <paramref name="kept"/> with how each
     /// of its characters stands once it is kept. Returns at once; neither runs on the caller's thread.
     /// </summary>
-    public Task<bool> Pay(MatchRecord match, Action<IReadOnlyDictionary<uint, CharacterProgress>> kept)
+    /// <param name="match">The match.</param>
+    /// <param name="kept">Called in the order of every payment, and so must not wait for anything.</param>
+    /// <param name="afterwards">
+    /// Run once the match is kept and told. The next payment does not wait for it, and its
+    /// failure is only logged, but the server waits for it when it stops.
+    /// </param>
+    public Task<bool> Pay(MatchRecord match, Action<IReadOnlyDictionary<uint, CharacterProgress>> kept, Func<Task>? afterwards = null)
     {
         ArgumentNullException.ThrowIfNull(match);
         ArgumentNullException.ThrowIfNull(kept);
 
         var paying = Task.Run(() => PayAsync(match, kept));
         Track(paying);
+        if (afterwards is not null)
+        {
+            Track(AfterwardsAsync(paying, match.MatchId, afterwards));
+        }
+
         return paying;
+    }
+
+    private async Task AfterwardsAsync(Task<bool> paying, Guid matchId, Func<Task> afterwards)
+    {
+        try
+        {
+            if (await paying.ConfigureAwait(false))
+            {
+                await afterwards().ConfigureAwait(false);
+            }
+        }
+        catch (Exception exception)
+        {
+            LogNotificationFailed(logger, exception, matchId, null);
+        }
     }
 
     /// <summary>

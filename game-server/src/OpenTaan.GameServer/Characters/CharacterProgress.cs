@@ -25,6 +25,9 @@ public readonly record struct CharacterProgress(
     /// <summary>The character's saved Soul Point balance when its match credited a soulmate award.</summary>
     public uint? SoulPoints { get; init; }
 
+    /// <summary>The points its match earned the guild the character is in; null when it is in none, or earned none.</summary>
+    public uint? GuildPoints { get; init; }
+
     /// <summary>The regular match and card progress <paramref name="info"/> shows.</summary>
     public static CharacterProgress Of(CharacterInfo info)
     {

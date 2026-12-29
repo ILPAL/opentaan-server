@@ -234,6 +234,15 @@ public static class MatchRules
             GoldReward: earned.Gold);
     }
 
+    /// <summary>The points a match earns a character's guild: none unless its player saw the match to its end.</summary>
+    internal static uint GuildPointsOf(MatchEnding ending, bool won, MedalAwards medals, RewardOptions rewards) =>
+        ending != MatchEnding.Played
+            ? 0
+            : (uint)Math.Min(
+                (won ? rewards.GuildWinPoints : rewards.GuildLossPoints)
+                + ((ulong)(medals.Force + medals.Kill + medals.Support) * rewards.GuildMedalPoints),
+                uint.MaxValue);
+
     internal static IReadOnlyList<SoulMateAward> SoulMateAwardsOf(IReadOnlyList<MatchPayment> payments, RewardOptions rewards)
     {
         var finished = payments.Where(payment => payment.Ending == MatchEnding.Played)

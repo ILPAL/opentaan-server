@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using OpenTaan.GameServer.Accounts;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.DataSub;
+using OpenTaan.GameServer.Guilds;
 using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Shop;
 using OpenTaan.GameServer.Matches;
@@ -94,6 +95,9 @@ public sealed class SchemaCheckTests(PostgresServer server)
             new BingoRewardDefinition(BingoRewardKind.Gold, 9_000, 1, 0, 0, 0, 0), DateTimeOffset.UnixEpoch, Cancel)).Card!;
         Assert.Equal([card], await characters.ReadCardsAsync(created.Character.CharacterId, Cancel));
         Assert.True(await characters.DeleteCardAsync(created.Character.CharacterId, card.CardId, Cancel));
+        var guilds = new PostgresGuildStore(source, Options.Create(new GuildOptions { MostMembers = 1 }));
+        Assert.Equal(GuildOutcome.Done, (await guilds.FoundAsync(created.Character.CharacterId, "RồngVàng", Cancel)).Outcome);
+        Assert.Equal(GuildOutcome.Closed, (await guilds.LeaveAsync(created.Character.CharacterId, Cancel)).Outcome);
         Assert.True(await characters.DeleteAsync(account.AccountId, created.Character.CharacterId, Cancel));
     }
 

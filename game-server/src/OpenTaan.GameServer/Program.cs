@@ -9,6 +9,7 @@ using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Chat;
 using OpenTaan.GameServer.DataSub;
 using OpenTaan.GameServer.Friends;
+using OpenTaan.GameServer.Guilds;
 using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Lobby;
 using OpenTaan.GameServer.Mail;
@@ -71,6 +72,12 @@ builder.Services
              && o.CreatorParts.Distinct().Count() == o.CreatorParts.Count,
         $"Characters:CreatorParts must list distinct appearance parts from 0 to {AppearanceSlot.Count - 1}")
     .ValidateOnStart();
+
+builder.Services
+    .AddOptions<GuildOptions>()
+    .Bind(builder.Configuration.GetSection(GuildOptions.Section))
+    .ValidateOnStart();
+builder.Services.AddSingleton<IValidateOptions<GuildOptions>, GuildOptionsValidation>();
 
 builder.Services
     .AddOptions<ChannelOptions>()
@@ -331,6 +338,8 @@ builder.Services.AddSingleton<UserInfoHandlers>();
 builder.Services.AddSingleton<FriendSystem>();
 builder.Services.AddSingleton<FriendHandlers>();
 builder.Services.AddSingleton<MessengerRoutes>();
+builder.Services.AddSingleton<GuildSystem>();
+builder.Services.AddSingleton<GuildHandlers>();
 builder.Services.AddSingleton<SoulMateSystem>();
 builder.Services.AddSingleton<ChannelHandlers>();
 builder.Services.AddSingleton<LobbyHandlers>();
@@ -399,6 +408,7 @@ builder.Services.AddSingleton(provider => new SessionServices(
     provider.GetRequiredService<FriendHandlers>(),
     provider.GetRequiredService<MessengerRoutes>(),
     provider.GetRequiredService<MessengerDispatcher>(),
+    provider.GetRequiredService<GuildSystem>(),
     provider.GetRequiredService<SoulMateSystem>(),
     provider.GetRequiredService<MailSystem>(),
     provider.GetRequiredService<ILogger<ClientSession>>()));

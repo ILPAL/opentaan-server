@@ -1,4 +1,5 @@
 using OpenTaan.GameServer.Accounts;
+using OpenTaan.GameServer.Guilds;
 using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.SoulMates;
@@ -23,6 +24,7 @@ public sealed partial class InMemoryCharacterStore : ICharacterStore
     private readonly Lock _lock = new();
     private uint _nextId = FirstCharacterId;
     private InMemorySoulMateStore? _soulMates;
+    private InMemoryGuildStore? _guilds;
 
     /// <summary>Characters with no account store: a purchase for cash finds no cash to spend.</summary>
     public InMemoryCharacterStore()
@@ -55,6 +57,32 @@ public sealed partial class InMemoryCharacterStore : ICharacterStore
             }
 
             _soulMates = soulMates;
+        }
+    }
+
+    internal void AttachGuildStore(InMemoryGuildStore guilds)
+    {
+        ArgumentNullException.ThrowIfNull(guilds);
+        lock (_lock)
+        {
+            if (_guilds is not null)
+            {
+                throw new InvalidOperationException("The character catalog already has a guild store.");
+            }
+
+            _guilds = guilds;
+        }
+    }
+
+    // Takes gold the caller has seen, under the same lock, that the character has. Returns what is left.
+    internal uint SpendGold(uint characterId, uint gold)
+    {
+        lock (_lock)
+        {
+            var character = _characters[characterId];
+            var left = checked(character.Info.Gold - gold);
+            _characters[characterId] = character with { Info = character.Info with { Gold = left } };
+            return left;
         }
     }
 
@@ -149,9 +177,10 @@ public sealed partial class InMemoryCharacterStore : ICharacterStore
                 return ValueTask.FromResult(CharacterDeletion.NotOwned);
             }
 
-            if (_soulMates?.HasRelationship(characterId) == true)
+            var ties = new CharacterTies(_guilds?.HasMember(characterId) == true, _soulMates?.HasRelationship(characterId) == true);
+            if (ties.Refusal is { } refusal)
             {
-                return ValueTask.FromResult(CharacterDeletion.HasSoulMate);
+                return ValueTask.FromResult(refusal);
             }
 
             _characters.Remove(characterId);
@@ -209,7 +238,8 @@ public sealed partial class InMemoryCharacterStore : ICharacterStore
                 _cards.TryAdd((match.MatchId, offer.CharacterId), new CardState(offer.Kind, offer.Amount, null));
             }
 
-            if (_matches.Add(match.MatchId) && _soulMates is { } soulMates && match.SoulMateAwards.Count > 0)
+            var isNew = _matches.Add(match.MatchId);
+            if (isNew && _soulMates is { } soulMates && match.SoulMateAwards.Count > 0)
             {
                 var played = match.Payments.Where(payment => payment.Ending == MatchEnding.Played)
                     .Select(payment => payment.CharacterId).ToHashSet();
@@ -231,6 +261,16 @@ public sealed partial class InMemoryCharacterStore : ICharacterStore
                 if (kept.TryGetValue(id, out var progress) && _paid[(match.MatchId, id)])
                 {
                     kept[id] = progress with { SoulPoints = _characters[id].Info.SoulPoints };
+                }
+
+                if (payment.GuildPoints > 0 && kept.TryGetValue(id, out progress) && _guilds?.HasMember(id) == true)
+                {
+                    if (isNew)
+                    {
+                        _guilds.AddPoints(id, payment.GuildPoints);
+                    }
+
+                    kept[id] = progress with { GuildPoints = payment.GuildPoints };
                 }
             }
 
