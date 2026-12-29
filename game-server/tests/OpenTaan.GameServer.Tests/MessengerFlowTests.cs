@@ -131,7 +131,38 @@ public sealed partial class GameListenerTests
         Assert.Equal(AddFriendResult.Pending, (await requester.ReceiveAsync(PrAddFriend.TryRead)).Result);
         await target.ReceiveAsync(PqAdmitAddFriend.TryRead);
         await target.SendAsync(new PrAdmitAddFriend(false, firstLogin.CharacterId, "Linh"));
-        Assert.Equal(AddFriendResult.Rejected, (await requester.ReceiveAsync(PrAddFriend.TryRead)).Result);
+        var refused = await requester.ReceiveAsync(PrAddFriend.TryRead);
+        Assert.Equal((AddFriendResult.Failed, secondLogin.CharacterId, "Hanh"),
+            (refused.Result, refused.Friend.CharacterId, refused.Friend.CharacterName));
+    }
+
+    [Fact]
+    public async Task AFriendRequestThatAsksNobodyIsToldWhy()
+    {
+        await using var server = await RunningServer.StartAsync(new GameServerOptions(), requireRegistration: false);
+        await using var first = await server.ConnectAsync();
+        await using var second = await server.ConnectAsync();
+        var firstLogin = await EnterMessengerLobbyAsync(first, "Linh");
+        var secondLogin = await EnterMessengerLobbyAsync(second, "Hanh");
+        await using var messenger = await BindMessengerAsync(server, firstLogin);
+
+        // A name no character has, and one no character could have.
+        await messenger.SendAsync(new PqAddFriend("Nobody"));
+        Assert.Equal(new PrAddFriend(AddFriendResult.NoSuchCharacter, FriendInfo.Empty), await messenger.ReceiveAsync(PrAddFriend.TryRead));
+        await messenger.SendAsync(new PqAddFriend(" "));
+        Assert.Equal(new PrAddFriend(AddFriendResult.NoSuchCharacter, FriendInfo.Empty), await messenger.ReceiveAsync(PrAddFriend.TryRead));
+
+        await using var other = await BindMessengerAsync(server, secondLogin);
+        await messenger.SendAsync(new PqAddFriend("Hanh"));
+        Assert.Equal(AddFriendResult.Pending, (await messenger.ReceiveAsync(PrAddFriend.TryRead)).Result);
+        await other.ReceiveAsync(PqAdmitAddFriend.TryRead);
+        await other.SendAsync(new PrAdmitAddFriend(true, firstLogin.CharacterId, "Linh"));
+        Assert.Equal(AddFriendResult.Success, (await messenger.ReceiveAsync(PrAddFriend.TryRead)).Result);
+        await messenger.ReceiveAsync(PcFriendState.TryRead);
+
+        await messenger.SendAsync(new PqAddFriend("Hanh"));
+        var known = await messenger.ReceiveAsync(PrAddFriend.TryRead);
+        Assert.Equal((AddFriendResult.AlreadyFriends, "Hanh"), (known.Result, known.Friend.CharacterName));
     }
 
     [Fact]

@@ -35,6 +35,10 @@ public sealed partial class PostgresCharacterStore : IInventoryStore
 
     private const string RenameSql = "UPDATE characters SET name = $2, name_key = $3 WHERE character_id = $1";
 
+    private const string LockSoulPointsSql = "SELECT soul_points FROM characters WHERE character_id = $1 FOR UPDATE";
+
+    private const string SetSoulPointsSql = "UPDATE characters SET soul_points = $2 WHERE character_id = $1";
+
     private const string InsertItemSql =
         "INSERT INTO character_items (character_id, kind, position, item_id, quantity, expires_at, " +
         "variant1, variant2, variant3, option_types, option_values) " +
@@ -181,6 +185,41 @@ public sealed partial class PostgresCharacterStore : IInventoryStore
         var items = await ReadLockedAsync(connection, transaction, characterId, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return new RenameResult(RenameOutcome.Renamed, items, new HashSet<InventoryKind> { item.Kind });
+    }
+
+    public async ValueTask<SoulPointsResult> AddSoulPointsAsync(uint characterId, UsedItem item, uint points, DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        if (await ScalarAsync(connection, transaction, LockSoulPointsSql, cancellationToken, (long)characterId).ConfigureAwait(false)
+            is not long current)
+        {
+            return SoulPointsResult.Refused(SoulPointsOutcome.NoSuchCharacter);
+        }
+
+        var owned = await ReadLockedAsync(connection, transaction, characterId, cancellationToken).ConfigureAwait(false);
+        if (InventoryRules.Use(owned, item) is not { } use)
+        {
+            return SoulPointsResult.Refused(SoulPointsOutcome.NotAsSeen);
+        }
+
+        if (InventoryRules.HasExpired(use.Item.Details, now))
+        {
+            return SoulPointsResult.Refused(SoulPointsOutcome.Expired);
+        }
+
+        if (InventoryRules.WithSoulPoints(checked((uint)current), points) is not { } balance)
+        {
+            return SoulPointsResult.Refused(SoulPointsOutcome.Full);
+        }
+
+        await ExecuteAsync(connection, transaction, SetSoulPointsSql, cancellationToken, (long)characterId, (long)balance).ConfigureAwait(false);
+        await TakeLockedAsync(connection, transaction, characterId, use, cancellationToken).ConfigureAwait(false);
+
+        var items = await ReadLockedAsync(connection, transaction, characterId, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return new SoulPointsResult(SoulPointsOutcome.Added, items, new HashSet<InventoryKind> { item.Kind });
     }
 
     // Takes what is used of a stack from a character whose row the transaction has locked.

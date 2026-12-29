@@ -236,6 +236,7 @@ public sealed class FriendSystem
             var result = change.Outcome switch
             {
                 FriendOutcome.Requested or FriendOutcome.AlreadyPending => AddFriendResult.Pending,
+                FriendOutcome.NotFound => AddFriendResult.NoSuchCharacter,
                 FriendOutcome.AlreadyFriends => AddFriendResult.AlreadyFriends,
                 FriendOutcome.Self => AddFriendResult.SelfAdd,
                 FriendOutcome.Full => AddFriendResult.ListFull,
@@ -264,7 +265,7 @@ public sealed class FriendSystem
                     break;
 
                 case FriendOutcome.Rejected:
-                    SendLocked(change.Owner!.CharacterId, new PrAddFriend(AddFriendResult.Rejected, DescribeLocked(change.Other)));
+                    SendLocked(change.Owner!.CharacterId, new PrAddFriend(AddFriendResult.Failed, DescribeLocked(change.Other)));
                     break;
             }
         }
@@ -463,8 +464,7 @@ public sealed class FriendSystem
         var status = record.Relationship switch
         {
             FriendRelationship.Confirmed => FriendStatus.Normal,
-            FriendRelationship.PendingOutgoing => FriendStatus.PendingOutgoing,
-            FriendRelationship.PendingIncoming => FriendStatus.PendingIncoming,
+            FriendRelationship.PendingOutgoing or FriendRelationship.PendingIncoming => FriendStatus.Pending,
             FriendRelationship.Blocked => FriendStatus.Blocked,
             _ => throw new ArgumentOutOfRangeException(nameof(record)),
         };

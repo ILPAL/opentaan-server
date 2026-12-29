@@ -182,6 +182,46 @@ public sealed class ItemTableTests : IDisposable
         }
     }
 
+    [Fact]
+    public void AnItemForSoulPointsComesWithHowManyInEveryFormatAndNoOtherItemWithAny()
+    {
+        var records = new ItemDefTable(
+        [
+            new ItemEntry(1, 0, Item(1, ItemType.SoulPoints) with { SoulPoints = 600 }),
+            new ItemEntry(2, 1, Item(2, ItemType.Rename) with { SoulPoints = 70 }),
+        ]);
+        var wrapping = new EnvelopeWrapping(Compressed: true, ScrambleKey: 0x0BADF00D);
+        byte[][] files =
+        [
+            OriginalFile.Write(records.ToRecords(), wrapping),
+            ItemDefTableXml.Write(records, wrapping),
+            ItemDefTableJson.Write(records.ToDefinitions()),
+        ];
+
+        foreach (var file in files)
+        {
+            Assert.Null(ItemDefTable.TryReadDefinitions(file, out var items));
+            Assert.Equal([600u, null], items.Select(item => item.SoulPoints));
+            Assert.True(new ItemTable(items).KnowsSoulPoints);
+        }
+
+        Assert.DoesNotContain("70", Encoding.UTF8.GetString(files[2]), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(ValidFile, true)]
+    [InlineData("""{ "items": [ { "itemId": 1, "type": 41, "soulPoints": 600 }, { "itemId": 2, "type": 40 } ] }""", true)]
+    [InlineData("""{ "items": [ { "itemId": 1, "type": 41, "soulPoints": 600 }, { "itemId": 2, "type": 41 } ] }""", false)]
+    public void JsonConvertedBeforeTheServerUsedSoulPointsIsReadAndDoesNotSayHowMany(string contents, bool known)
+    {
+        File.WriteAllText(Path.Combine(_root.FullName, "items.json"), contents);
+
+        var items = ItemTable.LoadConfigured(ItemsWith("items.json"), _root.FullName, out _, out var problem);
+
+        Assert.Null(problem);
+        Assert.Equal(known, items!.KnowsSoulPoints);
+    }
+
     [Theory]
     [InlineData(float.NaN, 5)]
     [InlineData(5, float.PositiveInfinity)]

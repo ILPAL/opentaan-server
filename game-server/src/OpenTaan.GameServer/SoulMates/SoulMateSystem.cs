@@ -11,15 +11,17 @@ public sealed class SoulMateSystem : IDisposable
 {
     private readonly ISoulMateStore _store;
     private readonly FriendSystem _presence;
+    private readonly ClientClock _clock;
     private readonly SemaphoreSlim _operations = new(1, 1);
     private readonly Lock _lock = new();
     private readonly Dictionary<ClientSession, Panel> _panels = [];
     private readonly Dictionary<uint, Dictionary<ClientSession, SoulMateRecord>> _viewers = [];
 
-    public SoulMateSystem(ISoulMateStore store, FriendSystem presence)
+    public SoulMateSystem(ISoulMateStore store, FriendSystem presence, ClientClock clock)
     {
         _store = store;
         _presence = presence;
+        _clock = clock;
         _presence.PresenceChanged += PresenceChanged;
     }
 
@@ -257,8 +259,8 @@ public sealed class SoulMateSystem : IDisposable
         return new PcSoulMateAddSoulMate([.. records.Select(Info)], [.. records.Select(record => record.Appearance)], online, locations);
     }
 
-    private static SoulMateInfo Info(SoulMateRecord record) => new(record.CharacterId, record.Level, record.Name,
-        SoulMateInfo.PackStartDate(record.StartedAt), record.TotalPoints, record.WeeklyPoints, record.PreviewStageType);
+    private SoulMateInfo Info(SoulMateRecord record) => new(record.CharacterId, record.Level, record.Name,
+        _clock.At(record.StartedAt), record.TotalPoints, record.WeeklyPoints, record.PreviewStageType);
 
     private void PublishAddedLocked(ClientSession session, IReadOnlyList<SoulMateRecord> records, uint mateId, Action<IPacket> send)
     {

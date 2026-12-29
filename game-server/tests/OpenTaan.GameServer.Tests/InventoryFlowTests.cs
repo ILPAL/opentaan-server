@@ -1,5 +1,9 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using OpenTaan.GameServer.Characters;
+using OpenTaan.GameServer.DataSub;
 using OpenTaan.GameServer.Inventories;
+using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.Protocol;
 using OpenTaan.Protocol.Characters;
@@ -7,6 +11,7 @@ using OpenTaan.Protocol.Chat;
 using OpenTaan.Protocol.Items;
 using OpenTaan.Protocol.Lobby;
 using OpenTaan.Protocol.Rooms;
+using OpenTaan.Protocol.SoulMates;
 using static OpenTaan.Tests.GameServer.Playing;
 
 namespace OpenTaan.Tests.GameServer;
@@ -576,6 +581,133 @@ public sealed class InventoryFlowTests
         await player.SendAsync(use);
         await player.ReceiveAsync<PcUpdateInventory>(PcUpdateInventory.TryRead);
         Assert.Equal(UseItemResult.Used, (await player.ReceiveAsync<PrUseInventoryItem>(PrUseInventoryItem.TryRead)).Result);
+    }
+
+    [Fact]
+    public async Task AnItemForSoulPointsGivesThemAndTheAnswerIsAllTheClientIsToldOfThem()
+    {
+        var (store, time, services) = Server();
+        await using var owner = await ArriveAsync(services, ChannelId, "Kimi");
+        var kimi = owner.CharacterIds[0];
+        var card = Assert.Single(await GrantAsync(store, time, kimi, Item(SessionHarness.SoulPointsItemId, quantity: 2)));
+        await EnterLobbyAsync(owner);
+        await using var watcher = await ArriveAsync(services, ChannelId, "Rong");
+        await EnterListedLobbyAsync(watcher, owner);
+
+        // Only a rename has a text, and only its answer has one.
+        await owner.SendAsync(Use(0, card, "Phương"));
+
+        var left = card with { Details = card.Details with { Quantity = 1 } };
+        Assert.Equal(
+            new PcUpdateInventory(0, Inventory(0, InventoryKind.Items, Sent(left, GameDateTime.Never))),
+            await owner.ReceiveAsync<PcUpdateInventory>(PcUpdateInventory.TryRead));
+        Assert.Equal(
+            new PrUseInventoryItem(0, SessionHarness.SoulPointsItemId, UseItemResult.Used, string.Empty),
+            await owner.ReceiveAsync<PrUseInventoryItem>(PrUseInventoryItem.TryRead));
+
+        // The client adds the points itself, so the new number of them would count them twice.
+        await QuietAsync(owner, watcher);
+        var after = (await store.FindByIdAsync(kimi, Cancel))!;
+        Assert.Equal((600u, "Kimi"), (after.Info.SoulPoints, after.Name));
+        Assert.Equal([left], await store.ReadItemsAsync(kimi, Cancel));
+    }
+
+    [Fact]
+    public async Task TheSecondAccountsCharacterIsGivenSoulPointsInItsOwnSlot()
+    {
+        var (store, time, services) = Server();
+        await using var player = await ArriveAsync(services, 0, "Kimi", "Rong");
+        var card = Assert.Single(await GrantAsync(store, time, player.CharacterIds[1], Item(SessionHarness.SoulPointsItemId)));
+
+        await player.SendAsync(Use(1, card, string.Empty));
+
+        Assert.Equal(new PcUpdateInventory(1, Inventory(1, InventoryKind.Items)), await player.ReceiveAsync<PcUpdateInventory>(PcUpdateInventory.TryRead));
+        Assert.Equal(
+            new PrUseInventoryItem(1, SessionHarness.SoulPointsItemId, UseItemResult.Used, string.Empty),
+            await player.ReceiveAsync<PrUseInventoryItem>(PrUseInventoryItem.TryRead));
+        Assert.Equal((0u, 600u),
+            ((await store.FindByIdAsync(player.CharacterIds[0], Cancel))!.Info.SoulPoints,
+            (await store.FindByIdAsync(player.CharacterIds[1], Cancel))!.Info.SoulPoints));
+    }
+
+    [Fact]
+    public async Task SoulPointsPastTheClientsLimitAreAnsweredSoAndAnItemNotOwnedOrExpiredAsFailedAndNothingChanges()
+    {
+        var (store, time, services) = Server();
+        await using var player = await ArriveAsync(services, 0, "Kimi");
+        await using var other = await ArriveAsync(services, 0, "Rong");
+        var kimi = player.CharacterIds[0];
+        var granted = await GrantAsync(store, time, kimi, Item(SessionHarness.SoulPointsItemId, quantity: 2), Item(SessionHarness.SoulPointsItemId, days: 1));
+        var others = Assert.Single(await GrantAsync(store, time, other.CharacterIds[0], Item(SessionHarness.SoulPointsItemId)));
+        var used = new UsedItem(granted[0].ItemUid, granted[0].Place.Kind, granted[0].Details.ItemId);
+        Assert.Equal(SoulPointsOutcome.Added, (await store.AddSoulPointsAsync(kimi, used, 9_401, time.GetUtcNow(), Cancel)).Outcome);
+        var before = await store.ReadItemsAsync(kimi, Cancel);
+        time.Advance(TimeSpan.FromDays(1));
+
+        foreach (var (item, result) in new[]
+        {
+            (granted[0], UseItemResult.SoulPointsFull), (granted[1], UseItemResult.Failed), (others, UseItemResult.Failed),
+        })
+        {
+            await player.SendAsync(Use(0, item, string.Empty));
+            Assert.Equal(
+                new PrUseInventoryItem(0, SessionHarness.SoulPointsItemId, result, string.Empty),
+                await player.ReceiveAsync<PrUseInventoryItem>(PrUseInventoryItem.TryRead));
+        }
+
+        await QuietAsync(player, other);
+        Assert.Equal(9_401u, (await store.FindByIdAsync(kimi, Cancel))!.Info.SoulPoints);
+        Assert.Equal(before, await store.ReadItemsAsync(kimi, Cancel));
+    }
+
+    [Fact]
+    public async Task AnItemForSoulPointsIsUsedInTheOrderOfWhatMatchesPay()
+    {
+        var store = new InMemoryCharacterStore();
+        var time = new ManualTime();
+        var payouts = new MatchPayouts(store, Options.Create(SessionHarness.ShippedRewardOptions()), time, NullLogger<MatchPayouts>.Instance);
+        var services = SessionHarness.Services(requireRegistration: false, characterStore: store, channelOptions: Channels(), time: time, payouts: payouts);
+        await using var player = await ArriveAsync(services, 0, "Kimi");
+        var kimi = player.CharacterIds[0];
+        var card = Assert.Single(await GrantAsync(store, time, kimi, Item(SessionHarness.SoulPointsItemId)));
+        var kept = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var paying = payouts.InProgressOrderAsync(async () =>
+        {
+            await kept.Task;
+            player.Connection.Session.Send(new PcSoulMateUpdateSoulPoint(kimi, 0));
+            return true;
+        }, Cancel).AsTask();
+
+        await player.SendAsync(Use(0, card, string.Empty));
+
+        // Long enough for a use that waited for nothing to be answered first.
+        await Task.Delay(TimeSpan.FromMilliseconds(200), Cancel);
+        kept.SetResult();
+        Assert.True(await paying);
+
+        // The number a match leaves comes first, and the client adds the item's to it.
+        Assert.Equal(new PcSoulMateUpdateSoulPoint(kimi, 0), await player.ReceiveAsync(PcSoulMateUpdateSoulPoint.TryRead));
+        await player.ReceiveAsync<PcUpdateInventory>(PcUpdateInventory.TryRead);
+        Assert.Equal(UseItemResult.Used, (await player.ReceiveAsync<PrUseInventoryItem>(PrUseInventoryItem.TryRead)).Result);
+    }
+
+    [Fact]
+    public async Task WithATableThatDoesNotSayHowManySoulPointsAnItemGivesItsUseIsAnsweredAsFailed()
+    {
+        var store = new InMemoryCharacterStore();
+        var time = new ManualTime();
+        var services = Services(time: time, characters: store,
+            items: new ItemTable([new ItemDefinition(SessionHarness.SoulPointsItemId, ItemType.SoulPoints)]));
+        await using var player = await ArriveAsync(services, 0, "Kimi");
+        var card = Assert.Single(await GrantAsync(store, time, player.CharacterIds[0], Item(SessionHarness.SoulPointsItemId)));
+
+        await player.SendAsync(Use(0, card, string.Empty));
+
+        Assert.Equal(
+            new PrUseInventoryItem(0, SessionHarness.SoulPointsItemId, UseItemResult.Failed, string.Empty),
+            await player.ReceiveAsync<PrUseInventoryItem>(PrUseInventoryItem.TryRead));
+        await QuietAsync(player);
+        Assert.Equal([card], await store.ReadItemsAsync(player.CharacterIds[0], Cancel));
     }
 
     [Fact]

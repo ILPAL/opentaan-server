@@ -70,6 +70,53 @@ public interface IInventoryStore
     /// <param name="cancellationToken">Stops waiting.</param>
     ValueTask<RenameResult> RenameAsync(uint characterId, UsedItem item, string name, DateTimeOffset now,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Gives a character soul points with one of its items, which it uses: one of the stack is
+    /// taken, and a stack of one goes. Nothing changes unless the character owns the item as
+    /// <paramref name="item"/> names it, the item has not expired by <paramref name="now"/>, and
+    /// the points fit, as <see cref="InventoryRules.WithSoulPoints"/> says.
+    /// </summary>
+    /// <param name="characterId">The character.</param>
+    /// <param name="item">The item, as its owner's client names it.</param>
+    /// <param name="points">How many soul points it gives.</param>
+    /// <param name="now">The moment the item is used at.</param>
+    /// <param name="cancellationToken">Stops waiting.</param>
+    ValueTask<SoulPointsResult> AddSoulPointsAsync(uint characterId, UsedItem item, uint points, DateTimeOffset now,
+        CancellationToken cancellationToken);
+}
+
+/// <summary>What became of an item used for its soul points.</summary>
+public enum SoulPointsOutcome : byte
+{
+    /// <summary>The character has the points, and the item is used.</summary>
+    Added,
+
+    /// <summary>The character would have more than an item may bring it to, and nothing changed.</summary>
+    Full,
+
+    /// <summary>The character owns no item as the request names it, and nothing changed.</summary>
+    NotAsSeen,
+
+    /// <summary>The item has expired, and nothing changed.</summary>
+    Expired,
+
+    /// <summary>There is no such character.</summary>
+    NoSuchCharacter,
+}
+
+/// <summary>What became of an item used for its soul points and, once used, everything the character owns after it.</summary>
+/// <param name="Outcome">What became of it.</param>
+/// <param name="Items">Every item the character owns after it, as <see cref="IInventoryStore.ReadItemsAsync"/> orders them; none unless added.</param>
+/// <param name="Changed">The inventories using the item changed, whose contents the client is to be sent again; none unless added.</param>
+public sealed record SoulPointsResult(SoulPointsOutcome Outcome, IReadOnlyList<StoredItem> Items, IReadOnlySet<InventoryKind> Changed)
+{
+    /// <summary>A use that changed nothing, for <paramref name="outcome"/>.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="outcome"/> is <see cref="SoulPointsOutcome.Added"/>.</exception>
+    public static SoulPointsResult Refused(SoulPointsOutcome outcome) =>
+        outcome == SoulPointsOutcome.Added
+            ? throw new ArgumentOutOfRangeException(nameof(outcome), outcome, "A refusal gives a reason.")
+            : new(outcome, [], new HashSet<InventoryKind>());
 }
 
 /// <summary>What became of a rename with an item.</summary>

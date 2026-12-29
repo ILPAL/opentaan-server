@@ -13,6 +13,9 @@ internal static class InventoryRules
     /// </summary>
     internal static readonly DateTimeOffset LastExpiry = new(2079, 6, 1, 0, 0, 0, TimeSpan.Zero);
 
+    /// <summary>The most soul points an item may bring a character to. What a match pays is not held to it.</summary>
+    internal const uint MostSoulPoints = 10_000;
+
     /// <summary>
     /// Where <paramref name="grants"/> go among <paramref name="owned"/>, in the order given, or
     /// null if they do not all fit. An item worn as a part takes it, and the item there moves
@@ -163,6 +166,14 @@ internal static class InventoryRules
 
         return owned.Where(item.Is).Select(stored => (ItemUse?)new ItemUse(stored)).SingleOrDefault();
     }
+
+    /// <summary>
+    /// The soul points a character that has <paramref name="balance"/> of them has once an item
+    /// gives it <paramref name="points"/> more, or null if they do not all fit under
+    /// <see cref="MostSoulPoints"/>: the client does not use an item that would go past it.
+    /// </summary>
+    internal static uint? WithSoulPoints(uint balance, uint points) =>
+        (ulong)balance + points <= MostSoulPoints ? balance + points : null;
 
     /// <summary>Whether <paramref name="item"/> has expired by <paramref name="now"/>: it expires at the moment its expiry names.</summary>
     internal static bool HasExpired(ItemDetails item, DateTimeOffset now) => HasExpired(item.ExpiresAt, now);

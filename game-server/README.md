@@ -164,8 +164,10 @@ closes only the messenger. Friend requests, accept or decline, delete, block, an
 unblock go through the messenger.
 The client sends no other friend request until one is answered, and only an answer
 or a restart ends that wait, so every friend request is answered, as failed when
-it cannot be carried out. The game connection carries the initial friend roster
-and subsequent presence updates.
+it cannot be carried out. The client has messages for a name no character has and for
+a friend the player has already, but none for a request the other player refuses:
+that one is told as failed too, with whom it was made to. The game connection
+carries the initial friend roster and subsequent presence updates.
 
 The state button on the friend panel hides a player from friends, also through the
 messenger. Every character of that login then shows as offline to its friends,
@@ -197,8 +199,10 @@ commit together, as do accepting a gold letter and crediting its gold.
 Soulmate invitations, replies and removal also use `messenger`. Each character
 can have two soulmates. Invitations expire after two minutes and both sides of
 an accepted relationship are stored together. The lobby restores saved soulmates,
-their presence, and persisted soul-point balances and bonus preferences. The game
-connection accepts changes to the EXP and gold bonus preferences.
+their presence, and persisted soul-point balances and bonus preferences. The day two
+characters became soulmates is shown in the time zone of the host, as
+[every other time](#items-and-the-shop) is. The game connection accepts changes to the
+EXP and gold bonus preferences.
 
 When both soulmates finish on the same team, their shared total and weekly
 counters gain `Rewards:SoulMateWinPoints` for a win or `Rewards:SoulMateLossPoints`
@@ -300,13 +304,14 @@ in it.
   either item of a swap, or a purchase to wear it there, is refused. One that was worn so
   before the server checked stays until it is taken off, and gives nothing. With no item
   table the server takes the client's word.
-- **Using an item.** The one item that does something when used renames its owner's
-  character: the new name follows the rules of a new character's, and the item is used,
-  one of its stack, only if no other character has the name. The client then says the
-  name has changed and quits when the player presses OK, so the player logs in again
-  under the new name. Which item is which comes from the client's item table
-  (`Items:DefinitionsFile`). Without it every item a player uses is refused, as is an
-  item that has expired.
+- **Using an item.** Two kinds of items do something when used, which takes one of their
+  stack. One renames its owner's character: the new name follows the rules of a new
+  character's, and the item is used only if no other character has the name. The client
+  then says the name has changed and quits when the player presses OK, so the player
+  logs in again under the new name. The other gives the character Soul Points, as many as
+  the item says, unless the character would then have more than 10,000. Which item is
+  which comes from the client's item table (`Items:DefinitionsFile`). Without it every
+  item a player uses is refused, as is an item that has expired.
 
 Gifts and lottery tickets are not there yet.
 
@@ -1109,6 +1114,6 @@ dotnet run --project src/OpenTaan.GameServer -- --GameServer:Port=2181 --PlayTim
 | `Portraits:Folder` | none | Where the pictures clients send of their characters are kept. A relative path is taken from the content root. |
 | `Characters:CreatorParts` | `1, 3, 5, 8` | The appearance parts the client's character creator offers; a new character keeps only these. |
 | `Shop:CatalogFile` | none | Optional path to a local copy of the client's shop table: the client's own file, its XML or the JSON of its rows, told apart by their content. The client's buy requests name a row and the price it shows, so the server needs the same rows. It needs `Items:DefinitionsFile` too, which says which items the rows give are bingo materials: those go in the bingo inventory. Unset, the shop sells nothing; set to a file that is missing or not the shop's table, or without `Items:DefinitionsFile`, the server refuses to start. The rows that sell a bingo card are left out unless `Bingo:CardsFile` is set. See [`client-data/README.md`](../client-data/README.md). |
-| `Items:DefinitionsFile` | none | Optional path to a local copy of the client's item table: the client's own file, its XML or the JSON of its items, told apart by their content. It says what kind of item each one is. A request to use an item names only the item, so the server needs the same table to know what using it does; today that is renaming the character, and the shop puts the bingo materials it sells in the bingo inventory, rings, bracelets and necklaces are given their abilities, and an item is worn only as the part it is made for. Unset, every item a player uses is refused, no item is given abilities and the server takes the client's word for the part; set to a file that is missing or not the item table, the server refuses to start. See [`client-data/README.md`](../client-data/README.md). |
+| `Items:DefinitionsFile` | none | Optional path to a local copy of the client's item table: the client's own file, its XML or the JSON of its items, told apart by their content. It says what kind of item each one is. A request to use an item names only the item, so the server needs the same table to know what using it does; today that is renaming the character or giving it Soul Points, and the shop puts the bingo materials it sells in the bingo inventory, rings, bracelets and necklaces are given their abilities, and an item is worn only as the part it is made for. Unset, every item a player uses is refused, no item is given abilities and the server takes the client's word for the part; set to a file that is missing or not the item table, the server refuses to start. See [`client-data/README.md`](../client-data/README.md). |
 | `Items:SetBonusesFile` | none | Optional path to a local copy of the client's item option table: the client's own file, its XML or the JSON of its sets, told apart by their content. It says what wearing several normal or premium clothes gives. It needs `Items:DefinitionsFile` too, which says which clothes are which. Unset, the server gives no set bonuses, and a set gives only what its wearer's client adds to its own shots; set to a file that is missing or not the option table, or without `Items:DefinitionsFile`, the server refuses to start. See [`client-data/README.md`](../client-data/README.md). |
 | `Bingo:CardsFile` | none | Optional path to a local copy of the client's bingo card table: the client's own file, its XML or the JSON of its cards, told apart by their content. A row of the shop names only the card it sells, so the server needs the same table to know what fills the card and what it gives. It needs `Items:DefinitionsFile` too, which says which rewards are bingo materials. Unset, there are no bingo cards and the shop leaves out the rows that sell one; set to a file that is missing or not the bingo card table, or that holds a card that cannot be played, or without `Items:DefinitionsFile`, the server refuses to start. See [`client-data/README.md`](../client-data/README.md). |

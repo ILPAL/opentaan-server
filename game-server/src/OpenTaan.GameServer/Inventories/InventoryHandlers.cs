@@ -1,5 +1,6 @@
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.DataSub;
+using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Rooms;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.Protocol.Items;
@@ -15,6 +16,7 @@ public sealed partial class InventoryHandlers(
     IInventoryStore store,
     ICharacterStore characters,
     ItemTable itemTable,
+    MatchPayouts payouts,
     RoomDirectory rooms,
     ClientClock clock,
     TimeProvider time,
@@ -118,18 +120,24 @@ public sealed partial class InventoryHandlers(
     /// <summary>Uses an item of a character the connection plays, as its client asks, and answers.</summary>
     /// <remarks>
     /// <para>
-    /// The client asks to use only the items its game data says are used, and an item that
-    /// renames the character is the only such item this server knows: the client asks for
-    /// the new name, checks it, and sends it with the item. The rename takes one of the
-    /// stack. Which item is which comes from <see cref="ItemTable"/>; with none, every item
-    /// is refused.
+    /// The client asks to use only the items its game data says are used. This server knows
+    /// two kinds of them: one renames the character, and the client asks for the new name,
+    /// checks it, and sends it with the item; the other gives the character soul points.
+    /// Using either takes one of the stack. Which item is which, and how many points it
+    /// gives, comes from <see cref="ItemTable"/>; with none, every item is refused.
     /// </para>
     /// <para>
-    /// The client shows a message for every answer. On a rename it takes the answer's text
-    /// as the name of the character in the answer's slot, and the item used comes in the
-    /// inventory sent before it. The character's new name is shown to everyone who sees it
+    /// The client shows a message for every answer, and the item used comes in the inventory
+    /// sent before it. On a rename it takes the answer's text as the name of the character
+    /// in the answer's slot. The character's new name is shown to everyone who sees it
     /// in the lobby or the room; friends' lists, and letters sent before, keep the name they
     /// were sent until they are sent again.
+    /// </para>
+    /// <para>
+    /// On soul points the client adds the item's number of them, as its own game data has it,
+    /// to the number it shows, so it is not sent the new one. What a match pays does send it,
+    /// so the two keep one order: otherwise the client could count the item twice, or not
+    /// at all.
     /// </para>
     /// </remarks>
     public async ValueTask UseAsync(ClientSession session, PqUseInventoryItem request, CancellationToken cancellationToken)
@@ -137,9 +145,13 @@ public sealed partial class InventoryHandlers(
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(request);
 
-        var result = await UseItemAsync(session, request, cancellationToken).ConfigureAwait(false);
-        session.Send(new PrUseInventoryItem(request.CharacterSlot, request.ItemId, result,
-            result == UseItemResult.Used ? request.Text : string.Empty));
+        await payouts.InProgressOrderAsync(async () =>
+        {
+            var result = await UseItemAsync(session, request, cancellationToken).ConfigureAwait(false);
+            var renamed = result == UseItemResult.Used && itemTable.Find(request.ItemId)?.Type == ItemType.Rename;
+            session.Send(new PrUseInventoryItem(request.CharacterSlot, request.ItemId, result, renamed ? request.Text : string.Empty));
+            return result;
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     private async ValueTask<UseItemResult> UseItemAsync(ClientSession session, PqUseInventoryItem request, CancellationToken cancellationToken)
@@ -154,21 +166,54 @@ public sealed partial class InventoryHandlers(
             return UseItemResult.Failed;
         }
 
-        if (itemTable.Find(request.ItemId)?.Type != ItemType.Rename)
+        var used = new UsedItem(request.ItemUid, inventory.Kind, request.ItemId);
+        switch (itemTable.Find(request.ItemId))
         {
-            LogNotUsable(logger, session.Id, request.ItemId);
-            return UseItemResult.Failed;
+            case { Type: ItemType.Rename }:
+                return await RenameAsync(session, slot, used, request.Text, cancellationToken).ConfigureAwait(false);
+            case { Type: ItemType.SoulPoints, SoulPoints: { } points }:
+                return await AddSoulPointsAsync(session, slot, used, points, cancellationToken).ConfigureAwait(false);
+            default:
+                LogNotUsable(logger, session.Id, request.ItemId);
+                return UseItemResult.Failed;
+        }
+    }
+
+    // Gives the character in slot the soul points of an item it uses.
+    private async ValueTask<UseItemResult> AddSoulPointsAsync(ClientSession session, byte slot, UsedItem used, uint points,
+        CancellationToken cancellationToken)
+    {
+        var characterId = session.SelectedCharacterIds[slot];
+        var added = await store.AddSoulPointsAsync(characterId, used, points, time.GetUtcNow(), cancellationToken).ConfigureAwait(false);
+        switch (added.Outcome)
+        {
+            case SoulPointsOutcome.Added:
+                break;
+            case SoulPointsOutcome.Full:
+                LogSoulPointsFull(logger, session.Id, characterId, points);
+                return UseItemResult.SoulPointsFull;
+            default:
+                LogNotUsed(logger, session.Id, used.ItemUid, characterId, added.Outcome);
+                return UseItemResult.Failed;
         }
 
-        if (!CharacterNames.IsValid(request.Text))
+        LogSoulPointsAdded(logger, session.Id, characterId, points, used.ItemUid);
+        SendInventories(session, slot, added.Items, added.Changed);
+        return UseItemResult.Used;
+    }
+
+    // Renames the character in slot with an item it uses, and shows everyone who sees it.
+    private async ValueTask<UseItemResult> RenameAsync(ClientSession session, byte slot, UsedItem used, string name,
+        CancellationToken cancellationToken)
+    {
+        if (!CharacterNames.IsValid(name))
         {
             LogNameRefused(logger, session.Id);
             return UseItemResult.Failed;
         }
 
         var characterId = session.SelectedCharacterIds[slot];
-        var used = new UsedItem(request.ItemUid, inventory.Kind, request.ItemId);
-        var rename = await store.RenameAsync(characterId, used, request.Text, time.GetUtcNow(), cancellationToken).ConfigureAwait(false);
+        var rename = await store.RenameAsync(characterId, used, name, time.GetUtcNow(), cancellationToken).ConfigureAwait(false);
         switch (rename.Outcome)
         {
             case RenameOutcome.Renamed:
@@ -177,12 +222,12 @@ public sealed partial class InventoryHandlers(
                 LogNameTaken(logger, session.Id, characterId);
                 return UseItemResult.NameTaken;
             default:
-                LogNotUsed(logger, session.Id, request.ItemUid, characterId, rename.Outcome);
+                LogNotUsed(logger, session.Id, used.ItemUid, characterId, rename.Outcome);
                 return UseItemResult.Failed;
         }
 
-        LogRenamed(logger, session.Id, characterId, request.ItemUid);
-        session.Rename(characterId, request.Text);
+        LogRenamed(logger, session.Id, characterId, used.ItemUid);
+        session.Rename(characterId, name);
         SendInventories(session, slot, rename.Items, rename.Changed);
         await ShowLookAsync(session, characterId, cancellationToken).ConfigureAwait(false);
         return UseItemResult.Used;
@@ -333,7 +378,15 @@ public sealed partial class InventoryHandlers(
 
     [LoggerMessage(Level = LogLevel.Warning,
         Message = "Connection {ConnectionId} could not use item {ItemUid} of character {CharacterId} ({Outcome}); refused")]
-    private static partial void LogNotUsed(ILogger logger, long connectionId, ulong itemUid, uint characterId, RenameOutcome outcome);
+    private static partial void LogNotUsed(ILogger logger, long connectionId, ulong itemUid, uint characterId, Enum outcome);
+
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "Connection {ConnectionId} asked to give character {CharacterId} {Points} more soul points, past the most an item may bring it to; refused")]
+    private static partial void LogSoulPointsFull(ILogger logger, long connectionId, uint characterId, uint points);
+
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "Connection {ConnectionId} gave character {CharacterId} {Points} soul points with item {ItemUid}")]
+    private static partial void LogSoulPointsAdded(ILogger logger, long connectionId, uint characterId, uint points, ulong itemUid);
 
     [LoggerMessage(Level = LogLevel.Information,
         Message = "Connection {ConnectionId} renamed character {CharacterId} with item {ItemUid}")]

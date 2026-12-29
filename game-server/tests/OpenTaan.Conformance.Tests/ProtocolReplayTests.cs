@@ -288,7 +288,7 @@ public sealed class ProtocolReplayTests
         [PcSoulMateRequestedAddSoulMate.RegistryId] = Written(new PcSoulMateRequestedAddSoulMate(0x44332211, "Rồng")),
         [PcSoulMateTellLogInOut.RegistryId] = Written(new PcSoulMateTellLogInOut(0x44332211, "Lobby", "Aux", true)),
         [PcSoulMateUpdateMateInfo.RegistryId] = Written(new PcSoulMateUpdateMateInfo(
-            new SoulMateInfo(0x01020304, 0x0506, "Kimi", 0x0708090A, 0x11121314, 0x15161718, "Stage"), "Lobby", 2)),
+            new SoulMateInfo(0x01020304, 0x0506, "Kimi", new GameDateTime(0x0708090A), 0x11121314, 0x15161718, "Stage"), "Lobby", 2)),
         [PcSoulMateUpdateSoulPoint.RegistryId] = Written(new PcSoulMateUpdateSoulPoint(0x44332211, 0x88776655)),
         [PcAffectGP.RegistryId] = Written(new PcAffectGP(0x11, 0x55443322)),
         [PcFriendLevelUpdate.RegistryId] = Written(new PcFriendLevelUpdate(0x44332211, 0x88776655, LevelUpdateList.Guild)),

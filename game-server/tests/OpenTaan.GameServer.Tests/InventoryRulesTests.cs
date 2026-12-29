@@ -422,6 +422,19 @@ public sealed class InventoryRulesTests
             item => Assert.Null(InventoryRules.Use(owned, item)));
     }
 
+    [Theory]
+    [InlineData(0, 0, 0)]
+    [InlineData(3_000, 500, 3_500)]
+    [InlineData(9_400, 600, 10_000)]
+    [InlineData(9_401, 600, null)]
+    [InlineData(10_000, 1, null)]
+    [InlineData(12_000, 0, null)]
+    [InlineData(uint.MaxValue, 1, null)]
+    public void SoulPointsFromAnItemAddUpToTheClientsLimit(uint balance, uint points, int? sum)
+    {
+        Assert.Equal((uint?)sum, InventoryRules.WithSoulPoints(balance, points));
+    }
+
     private static StoredItem[] FullItemsPage() =>
         [.. Enumerable.Range(0, InventoryCapacity.Of(InventoryKind.Items))
             .Select(position => Owned((ulong)(100 + position), InventoryKind.Items, (byte)position, (uint)(500_100 + position)))];

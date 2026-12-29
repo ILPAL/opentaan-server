@@ -226,6 +226,28 @@ public sealed class PostgresCharacterStoreTests(PostgresServer server) : Charact
     }
 
     [Fact]
+    public async Task SoulPointsFromAnItemWaitForAChangeUnderWayAndAddToWhatItLeaves()
+    {
+        var store = await NewStoreAsync();
+        var (kimi, rong) = await TwoCharactersAsync(store);
+        var items = (IInventoryStore)store;
+        var card = Assert.Single((await items.GrantAsync(kimi, [new(591_001, 2, null, null, 0, 0, 0)], DateTimeOffset.UnixEpoch, Cancel)).Items);
+        var gone = Assert.Single((await items.GrantAsync(rong, [new(591_001, 1, null, null, 0, 0, 0)], DateTimeOffset.UnixEpoch, Cancel)).Items);
+
+        // As a match pays a pair of soul mates, and as the item is used at another connection.
+        var added = await WhileUnderWayAsync(
+            [$"UPDATE characters SET soul_points = 9000 WHERE character_id = {kimi}"],
+            () => items.AddSoulPointsAsync(kimi, new(card.ItemUid, card.Place.Kind, card.Details.ItemId), 600, DateTimeOffset.UnixEpoch, Cancel).AsTask());
+        var full = await items.AddSoulPointsAsync(kimi, new(card.ItemUid, card.Place.Kind, card.Details.ItemId), 600, DateTimeOffset.UnixEpoch, Cancel);
+        var late = await WhileUnderWayAsync(
+            [$"SELECT 1 FROM characters WHERE character_id = {rong} FOR UPDATE", $"DELETE FROM character_items WHERE item_uid = {gone.ItemUid}"],
+            () => items.AddSoulPointsAsync(rong, new(gone.ItemUid, gone.Place.Kind, gone.Details.ItemId), 600, DateTimeOffset.UnixEpoch, Cancel).AsTask());
+
+        Assert.Equal((SoulPointsOutcome.Added, SoulPointsOutcome.Full, SoulPointsOutcome.NotAsSeen), (added.Outcome, full.Outcome, late.Outcome));
+        Assert.Equal((9_600u, 0u), ((await store.FindByIdAsync(kimi, Cancel))!.Info.SoulPoints, (await store.FindByIdAsync(rong, Cancel))!.Info.SoulPoints));
+    }
+
+    [Fact]
     public async Task ARenameToANameAnotherCharacterIsTakingWaitsForItAndIsRefusedOnceItIsTaken()
     {
         var store = await NewStoreAsync();
