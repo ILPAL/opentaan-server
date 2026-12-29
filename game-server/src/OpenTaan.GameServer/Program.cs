@@ -352,6 +352,7 @@ builder.Services.AddSingleton<FriendHandlers>();
 builder.Services.AddSingleton<MessengerRoutes>();
 builder.Services.AddSingleton<GuildSystem>();
 builder.Services.AddSingleton<GuildHandlers>();
+builder.Services.AddSingleton<RankingHandlers>();
 builder.Services.AddSingleton<SoulMateSystem>();
 builder.Services.AddSingleton<ChannelHandlers>();
 builder.Services.AddSingleton<LobbyHandlers>();

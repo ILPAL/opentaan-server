@@ -91,7 +91,9 @@ public sealed class PostgresRankingStore(NpgsqlDataSource database, TimeProvider
         FindAsync("character_id = $1", (long)characterId, cancellationToken);
 
     public ValueTask<RankedCharacter?> FindByNameAsync(string name, CancellationToken cancellationToken) =>
-        FindAsync("c.name_key = $1", CharacterNames.KeyOf(name), cancellationToken);
+        CharacterNames.IsValid(name)
+            ? FindAsync("c.name_key = $1", CharacterNames.KeyOf(name), cancellationToken)
+            : ValueTask.FromResult<RankedCharacter?>(null);
 
     public ValueTask<RankedCharacter?> FindByPlaceAsync(uint place, CancellationToken cancellationToken) =>
         FindAsync("k.place = $1", (long)place, cancellationToken);

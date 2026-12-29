@@ -181,6 +181,12 @@ public abstract class RankingStoreTests
             Assert.Null(await stores.Rankings.FindByPlaceAsync(place, Cancel));
         }
 
+        // Nor does what is no name at all find anyone, whatever a client sends as one.
+        foreach (var name in (string[])["", "Rồng Vàng", "Rồng\0Vàng", new string('R', 5_000)])
+        {
+            Assert.Null(await stores.Rankings.FindByNameAsync(name, Cancel));
+        }
+
         // One made since the update is not in the ranking yet.
         var newcomer = Assert.Single(await PlayersAsync(stores, [new Standing(9)], from: 3));
         Assert.Null(await stores.Rankings.FindByNameAsync(newcomer.Name, Cancel));

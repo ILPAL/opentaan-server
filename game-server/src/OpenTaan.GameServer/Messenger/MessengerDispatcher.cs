@@ -3,6 +3,7 @@ using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Chat;
 using OpenTaan.GameServer.Friends;
 using OpenTaan.GameServer.Guilds;
+using OpenTaan.GameServer.Rankings;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.GameServer.SoulMates;
 using OpenTaan.Protocol;
@@ -11,6 +12,7 @@ using OpenTaan.Protocol.Chat;
 using OpenTaan.Protocol.Connection;
 using OpenTaan.Protocol.Friends;
 using OpenTaan.Protocol.Guilds;
+using OpenTaan.Protocol.Rankings;
 using OpenTaan.Protocol.SoulMates;
 
 namespace OpenTaan.GameServer.Messenger;
@@ -37,13 +39,20 @@ public sealed class MessengerDispatcher
 {
     private readonly Dictionary<uint, Route> _routes;
 
-    public MessengerDispatcher(FriendHandlers friends, ChatHandlers chat, GuildHandlers guilds, SoulMateSystem soulMates, UserInfoHandlers userInfo)
+    public MessengerDispatcher(
+        FriendHandlers friends,
+        ChatHandlers chat,
+        GuildHandlers guilds,
+        SoulMateSystem soulMates,
+        UserInfoHandlers userInfo,
+        RankingHandlers rankings)
     {
         ArgumentNullException.ThrowIfNull(friends);
         ArgumentNullException.ThrowIfNull(chat);
         ArgumentNullException.ThrowIfNull(guilds);
         ArgumentNullException.ThrowIfNull(soulMates);
         ArgumentNullException.ThrowIfNull(userInfo);
+        ArgumentNullException.ThrowIfNull(rankings);
 
         _routes = new Dictionary<uint, Route>
         {
@@ -76,6 +85,16 @@ public sealed class MessengerDispatcher
             [PqSoulMateDelSoulMate.RegistryId] = Route.To<PqSoulMateDelSoulMate>(PqSoulMateDelSoulMate.TryRead, soulMates.DeleteAsync),
             [PqUserInfo.RegistryId] = Route.To<PqUserInfo>(PqUserInfo.TryRead,
                 (primary, _, packet, _, _) => userInfo.ShowAsync(primary, packet)),
+            [PqRankingTotal.RegistryId] = Route.To<PqRankingTotal>(PqRankingTotal.TryRead,
+                (primary, _, packet, _, _) => rankings.CountPagesAsync(primary, packet)),
+            [PqGetUserRank.RegistryId] = Route.To<PqGetUserRank>(PqGetUserRank.TryRead,
+                (primary, characterId, _, _, _) => rankings.ShowOwnPlaceAsync(primary, characterId)),
+            [PqGetUserRanking.RegistryId] = Route.To<PqGetUserRanking>(PqGetUserRanking.TryRead,
+                (primary, _, packet, _, _) => rankings.ShowPageAsync(primary, packet)),
+            [PqUserRankingSearch.RegistryId] = Route.To<PqUserRankingSearch>(PqUserRankingSearch.TryRead,
+                (primary, _, packet, _, _) => rankings.SearchAsync(primary, packet)),
+            [PqRankUserInfo.RegistryId] = Route.To<PqRankUserInfo>(PqRankUserInfo.TryRead,
+                (primary, _, packet, _, _) => rankings.ShowCharacterAsync(primary, packet)),
         };
     }
 

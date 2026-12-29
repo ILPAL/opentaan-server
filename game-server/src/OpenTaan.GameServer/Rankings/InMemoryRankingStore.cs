@@ -61,11 +61,8 @@ public sealed class InMemoryRankingStore : IRankingStore
     public ValueTask<RankedCharacter?> FindAsync(uint characterId, CancellationToken cancellationToken) =>
         FindAsync(character => character.CharacterId == characterId, cancellationToken);
 
-    public ValueTask<RankedCharacter?> FindByNameAsync(string name, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(name);
-        return FindAsync(character => CharacterNames.Comparer.Equals(character.Name, name), cancellationToken);
-    }
+    public ValueTask<RankedCharacter?> FindByNameAsync(string name, CancellationToken cancellationToken) =>
+        FindAsync(character => CharacterNames.IsValid(name) && CharacterNames.Comparer.Equals(character.Name, name), cancellationToken);
 
     public ValueTask<RankedCharacter?> FindByPlaceAsync(uint place, CancellationToken cancellationToken) =>
         FindAsync(character => character.Place == place, cancellationToken);

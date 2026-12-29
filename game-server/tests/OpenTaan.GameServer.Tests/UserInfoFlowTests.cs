@@ -24,7 +24,7 @@ public sealed partial class GameListenerTests
             Character.AppearanceOf(Gender.Female, id, 7, parts)), TestContext.Current.CancellationToken)).Character!;
         await rankings.UpdateAsync(DateTimeOffset.UnixEpoch, TestContext.Current.CancellationToken);
         var offline = created with { Info = created.Info with { RankPlacement = 1, RankScore = 2_500 } };
-        await using var server = await RunningServer.StartAsync(new GameServerOptions(), requireRegistration: false, characterStore: store);
+        await using var server = await RunningServer.StartAsync(new GameServerOptions(), requireRegistration: false, characterStore: store, rankingStore: rankings);
         await using var asker = await server.ConnectAsync();
         await using var messenger = await BindMessengerAndReadMailAsync(server, asker, await EnterMessengerLobbyAsync(asker, "Linh"));
 
