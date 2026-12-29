@@ -2,7 +2,9 @@ using OpenTaan.GameServer.Accounts;
 using OpenTaan.GameServer.Guilds;
 using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Matches;
+using OpenTaan.GameServer.Rankings;
 using OpenTaan.GameServer.SoulMates;
+using OpenTaan.Protocol.Characters;
 using OpenTaan.Protocol.Results;
 
 namespace OpenTaan.GameServer.Characters;
@@ -25,6 +27,7 @@ public sealed partial class InMemoryCharacterStore : ICharacterStore
     private uint _nextId = FirstCharacterId;
     private InMemorySoulMateStore? _soulMates;
     private InMemoryGuildStore? _guilds;
+    private InMemoryRankingStore? _rankings;
 
     /// <summary>Characters with no account store: a purchase for cash finds no cash to spend.</summary>
     public InMemoryCharacterStore()
@@ -73,6 +76,23 @@ public sealed partial class InMemoryCharacterStore : ICharacterStore
             _guilds = guilds;
         }
     }
+
+    internal void AttachRankingStore(InMemoryRankingStore rankings)
+    {
+        ArgumentNullException.ThrowIfNull(rankings);
+        lock (_lock)
+        {
+            if (_rankings is not null)
+            {
+                throw new InvalidOperationException("The character catalog already has a ranking store.");
+            }
+
+            _rankings = rankings;
+        }
+    }
+
+    // Every character as the ranking compares them, for a caller that holds SyncRoot.
+    internal IEnumerable<CharacterInfo> Infos() => _characters.Values.Select(character => character.Info);
 
     // Takes gold the caller has seen, under the same lock, that the character has. Returns what is left.
     internal uint SpendGold(uint characterId, uint gold)
@@ -187,6 +207,7 @@ public sealed partial class InMemoryCharacterStore : ICharacterStore
             _mailboxes.Remove(characterId);
             _items.Remove(characterId);
             _bingoCards.Remove(characterId);
+            _rankings?.Forget(characterId);
             _names.Remove(character.Name);
             _accounts.Remove(accountId);
             return ValueTask.FromResult(CharacterDeletion.Deleted);

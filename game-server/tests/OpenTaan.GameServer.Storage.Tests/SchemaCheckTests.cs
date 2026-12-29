@@ -98,6 +98,9 @@ public sealed class SchemaCheckTests(PostgresServer server)
         var guilds = new PostgresGuildStore(source, Options.Create(new GuildOptions { MostMembers = 1 }));
         Assert.Equal(GuildOutcome.Done, (await guilds.FoundAsync(created.Character.CharacterId, "RồngVàng", Cancel)).Outcome);
         Assert.Equal(GuildOutcome.Closed, (await guilds.LeaveAsync(created.Character.CharacterId, Cancel)).Outcome);
+        var rankings = new PostgresRankingStore(source);
+        Assert.True(await rankings.UpdateAsync(DateTimeOffset.UnixEpoch, Cancel));
+        Assert.Equal(created.Character.CharacterId, Assert.Single((await rankings.PageAsync(0, Cancel)).Rows).CharacterId);
         Assert.True(await characters.DeleteAsync(account.AccountId, created.Character.CharacterId, Cancel));
     }
 
@@ -155,6 +158,40 @@ public sealed class SchemaCheckTests(PostgresServer server)
     }
 
     [Fact]
+    public async Task DroppingTheRankColumnsKeepsEveryOtherCountAndItsLimits()
+    {
+        string[] counts = ["experience", "gold", "league_money", "soul_points", "wins", "losses", "force_medals", "kill_medals", "support_medals"];
+        await using var database = await server.DatabaseAtAsync(21, Cancel);
+        await database.ExecuteAsync($"""
+            INSERT INTO accounts (account_id, player_id, email, hashed_password, gender) VALUES (1001, 1, 'alice@example.test', 'x', 1);
+            INSERT INTO characters (character_id, account_id, slot_index, name, name_key, rank_placement, rank_score, {string.Join(", ", counts)})
+                VALUES (1001, 1001, 0, 'Alice', 'ALICE', 7, 8, {string.Join(", ", counts.Select((_, index) => index + 1))});
+            """, Cancel);
+
+        await PostgresServer.UpgradeFromAsync(database, 22, Cancel);
+
+        var info = (await new PostgresCharacterStore(database.Open(), ItemTable.None).FindByIdAsync(1001, Cancel))!.Info;
+        Assert.Equal([1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u],
+            [info.CurrentExperience, info.Gold, info.LeagueMoney, info.SoulPoints, info.Wins, info.Losses, info.ForceMedals, info.KillMedals, info.SupportMedals]);
+        Assert.Equal((0u, 0u), (info.RankPlacement, info.RankScore));
+        foreach (var count in counts)
+        {
+            foreach (var value in (long[])[-1, uint.MaxValue + 1L])
+            {
+                var refusal = await Assert.ThrowsAsync<Npgsql.PostgresException>(
+                    () => database.ExecuteAsync($"UPDATE characters SET {count} = {value}", Cancel));
+                Assert.Equal((Npgsql.PostgresErrorCodes.CheckViolation, "counts_fit_the_client"), (refusal.SqlState, refusal.ConstraintName));
+            }
+        }
+
+        foreach (var dropped in (string[])["rank_placement", "rank_score"])
+        {
+            var refusal = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => database.ExecuteAsync($"SELECT {dropped} FROM characters", Cancel));
+            Assert.Equal(Npgsql.PostgresErrorCodes.UndefinedColumn, refusal.SqlState);
+        }
+    }
+
+    [Fact]
     public async Task ADatabaseOlderThanThisCodeNeedsStopsTheServerAndSaysWhatBothAre()
     {
         await using var database = await server.NewDatabaseAsync(Cancel);
@@ -171,9 +208,9 @@ public sealed class SchemaCheckTests(PostgresServer server)
     public async Task ADatabaseNewerThanThisCodeIsAccepted()
     {
         await using var database = await server.NewDatabaseAsync(Cancel);
-        var newer = SchemaCheck.RequiredVersion + 1;
-        await database.ExecuteAsync(Recorded(newer, success: true), Cancel);
         var source = database.Open();
+        var newer = (await SchemaCheck.AppliedVersionAsync(source, Cancel))!.Value + 1;
+        await database.ExecuteAsync(Recorded(newer, success: true), Cancel);
 
         Assert.Equal(newer, await SchemaCheck.AppliedVersionAsync(source, Cancel));
         await Check(source).StartAsync(Cancel);

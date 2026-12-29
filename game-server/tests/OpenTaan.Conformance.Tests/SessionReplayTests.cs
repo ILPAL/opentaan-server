@@ -80,6 +80,8 @@ namespace OpenTaan.Tests.Conformance;
 ///   carry 0, a placeholder of the server they were recorded from; the client draws a
 ///   character's default parts by that gender. So does every new character's, and every
 ///   character's in a room's slots, which the recordings carry the same way.</item>
+///   <item>A character has no place in the ranking and no number there, as it is new, where
+///   the recordings give every one 1 for both, a placeholder.</item>
 ///   <item>A purchase this server refuses is answered with the client's message for an
 ///   error it does not explain, where the recordings answer every refusal with its message
 ///   for an item sold only in a PC room.</item>
@@ -150,8 +152,6 @@ public sealed class SessionReplayTests
         Start = new CharacterStart
         {
             Gold = 1_000_000,
-            RankPlacement = 1,
-            RankScore = 1,
             LeagueMoney = 1,
             Wins = 1,
             Losses = 1,
@@ -505,11 +505,16 @@ public sealed class SessionReplayTests
                 case var id when id == PrNewCharacter.RegistryId
                                  && PrNewCharacter.TryRead(recorded).Packet is { Catalog: { } catalog } answer:
                     // Each new character's appearance gets its account's gender, which the
-                    // character's own description carries.
+                    // character's own description carries, and the character no place in the ranking.
                     var appearances = catalog.Appearances
                         .Select((appearance, position) => appearance with { Gender = catalog.Characters[position].Gender })
                         .ToArray();
-                    (answer with { Catalog = new CharacterCatalog(catalog.Characters, appearances) }).Write(adjusted);
+                    (answer with { Catalog = new CharacterCatalog([.. catalog.Characters.Select(Unranked)], appearances) }).Write(adjusted);
+                    break;
+
+                case var id when id == PrSelectCharacter.RegistryId
+                                 && PrSelectCharacter.TryRead(recorded).Packet is { } selected:
+                    (selected with { Characters = [.. selected.Characters.Select(Unranked)] }).Write(adjusted);
                     break;
 
                 // A refused purchase is answered with the client's message for an error it
@@ -564,6 +569,8 @@ public sealed class SessionReplayTests
 
             return adjusted.WrittenSpan.ToArray();
         }
+
+        private static CharacterInfo Unranked(CharacterInfo character) => character with { RankPlacement = 0, RankScore = 0 };
 
         private void LearnGenders(CharacterCatalog catalog)
         {
