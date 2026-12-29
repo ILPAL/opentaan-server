@@ -29,13 +29,19 @@ public static class ClientDataFile
     /// <summary>The form of <paramref name="file"/>, or null when it is in none of them.</summary>
     /// <remarks>
     /// The client's own file starts with the size of the rest of it; XML and JSON with
-    /// <c>&lt;</c> and <c>{</c>, after any byte order mark and white space.
+    /// <c>&lt;</c> and <c>{</c>, after any byte order mark and white space. The XML the client
+    /// itself comes with is in UTF-16, after its byte order mark.
     /// </remarks>
     public static ClientDataFormat? FormatOf(ReadOnlySpan<byte> file)
     {
         if (OriginalFile.Holds(file))
         {
             return ClientDataFormat.Original;
+        }
+
+        if (file is [0xFF, 0xFE, (byte)'<', 0, ..])
+        {
+            return ClientDataFormat.Xml;
         }
 
         var text = WithoutByteOrderMark(file);

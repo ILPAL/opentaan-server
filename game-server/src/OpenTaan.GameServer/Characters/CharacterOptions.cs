@@ -30,12 +30,6 @@ public sealed class CharacterStart
     /// <summary>Gold.</summary>
     public uint Gold { get; set; }
 
-    /// <summary>Position in the ranking.</summary>
-    public uint RankPlacement { get; set; }
-
-    /// <summary>Ranking points.</summary>
-    public uint RankScore { get; set; }
-
     /// <summary>League money.</summary>
     public uint LeagueMoney { get; set; }
 

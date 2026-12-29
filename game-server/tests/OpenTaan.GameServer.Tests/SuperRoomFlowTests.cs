@@ -170,10 +170,10 @@ public sealed class SuperRoomFlowTests
         await FirstTurnAsync(1, 0, host, guest);
         await ShotAsync(host, 0, guest);
         var (x, y, _) = MatchRules.CommonStart;
-        foreach (var (player, slot) in new[] { (host, (byte)0), (guest, (byte)1) })
+        foreach (var (player, slot, direction) in new[] { (host, (byte)0, (byte)1), (guest, (byte)1, (byte)0) })
         {
             await player.SendAsync(new PqGamePlayMakeGhost(slot));
-            await EveryoneToldAsync(new PcGamePlayMakeGhost(slot, x, y, MatchRules.PlayersTeam), PcGamePlayMakeGhost.TryRead, host, guest);
+            await EveryoneToldAsync(new PcGamePlayMakeGhost(slot, x, y, direction), PcGamePlayMakeGhost.TryRead, host, guest);
         }
 
         await FinishedAsync(0, host, guest);
@@ -227,6 +227,9 @@ public sealed class SuperRoomFlowTests
         Assert.DoesNotContain(PcGameSessionUpdateRoomGrade.RegistryId, told.Select(Id));
         var result = PcGameSessionEndGame.TryRead(told[^1]).Packet!.Result;
         Assert.Contains(result.Slots, row => row.Bonuses.SequenceEqual([new ResultBonus(ResultBonus.AccessoryType, 6, 18)]));
+
+        // The pay is kept after the result is sent, and the ally is told once it is.
+        await UntilAsync(ally, PcUpdateExp.RegistryId);
         Assert.Equal((66u, 198u), await PaidAsync(ally));
 
         // Nobody picks a card, so the room waits again when the time for it is over.

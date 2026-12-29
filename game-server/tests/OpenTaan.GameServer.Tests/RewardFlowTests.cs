@@ -56,7 +56,7 @@ public sealed class RewardFlowTests
             (match.RoomNumber, match.ChannelId, match.MapId, match.MissionDifficulty, match.WinningTeam, match.Started, match.Ended));
         Assert.Equal(
             [
-                new MatchPayment(host.CharacterIds[0], 0, MatchEnding.Played, Won: true, Experience: 60, Gold: 180),
+                new MatchPayment(host.CharacterIds[0], 0, MatchEnding.Played, Won: true, Experience: 60, Gold: 180) { GuildPoints = 10 },
                 new MatchPayment(third.CharacterIds[0], 1, MatchEnding.GaveUp, Won: true, Experience: 0, Gold: 0),
                 new MatchPayment(second.CharacterIds[0], 2, MatchEnding.GaveUp, Won: false, Experience: 0, Gold: 0),
                 new MatchPayment(fourth.CharacterIds[0], 3, MatchEnding.Left, Won: false, Experience: 0, Gold: 0),
@@ -157,9 +157,9 @@ public sealed class RewardFlowTests
         var (x, y, _) = MatchRules.CommonStart;
 
         await pair.SendAsync(new PqGamePlayMakeGhost(0));
-        await EveryoneToldAsync(new PcGamePlayMakeGhost(0, x, y, MatchRules.PlayersTeam), PcGamePlayMakeGhost.TryRead, pair);
+        await EveryoneToldAsync(new PcGamePlayMakeGhost(0, x, y, 1), PcGamePlayMakeGhost.TryRead, pair);
         await pair.SendAsync(new PqGamePlayMakeGhost(1));
-        await EveryoneToldAsync(new PcGamePlayMakeGhost(1, x, y, MatchRules.PlayersTeam), PcGamePlayMakeGhost.TryRead, pair);
+        await EveryoneToldAsync(new PcGamePlayMakeGhost(1, x, y, 0), PcGamePlayMakeGhost.TryRead, pair);
         await FinishedAsync(0, pair);
 
         // Lost by the deaths of both, each paid the quarter a lost mission pays, the second told as account slot 1.
@@ -170,8 +170,8 @@ public sealed class RewardFlowTests
         Assert.Equal(((ushort)0, (byte?)0, MatchRules.MissionsTeam), (match.MapId, match.MissionDifficulty, match.WinningTeam));
         Assert.Equal(
             [
-                new MatchPayment(pair.CharacterIds[0], 0, MatchEnding.Played, Won: false, Experience: 10, Gold: 15),
-                new MatchPayment(pair.CharacterIds[1], 1, MatchEnding.Played, Won: false, Experience: 10, Gold: 15),
+                new MatchPayment(pair.CharacterIds[0], 0, MatchEnding.Played, Won: false, Experience: 10, Gold: 15) { GuildPoints = 5 },
+                new MatchPayment(pair.CharacterIds[1], 1, MatchEnding.Played, Won: false, Experience: 10, Gold: 15) { GuildPoints = 5 },
             ],
             match.Payments);
     }

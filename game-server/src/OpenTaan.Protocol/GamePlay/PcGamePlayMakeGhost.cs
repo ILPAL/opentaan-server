@@ -11,9 +11,9 @@ namespace OpenTaan.Protocol.GamePlay;
 /// <param name="SlotIndex">The slot of the character, below <see cref="GameSlotInfo.SlotCount"/>.</param>
 /// <param name="X">Where the ghost appears, across the map.</param>
 /// <param name="Y">Where the ghost appears, down the map.</param>
-/// <param name="Team">The character's team.</param>
+/// <param name="Direction">Which way the ghost faces until it flies: 0 is right, anything else left.</param>
 [WireClass("PcGamePlay_MakeGhost")]
-public sealed record PcGamePlayMakeGhost(byte SlotIndex, int X, int Y, byte Team) : IPacket
+public sealed record PcGamePlayMakeGhost(byte SlotIndex, int X, int Y, byte Direction) : IPacket
 {
     /// <summary>The id that leads the body, computed from the wire name.</summary>
     public static uint RegistryId => WireIdentity<PcGamePlayMakeGhost>.RegistryId;
@@ -31,14 +31,14 @@ public sealed record PcGamePlayMakeGhost(byte SlotIndex, int X, int Y, byte Team
         var slotIndex = reader.ReadByte();
         var x = reader.ReadInt32();
         var y = reader.ReadInt32();
-        var team = reader.ReadByte();
+        var direction = reader.ReadByte();
         if (slotIndex >= GameSlotInfo.SlotCount)
         {
             reader.Fail(PacketError.UnexpectedValue);
             slotIndex = 0;
         }
 
-        return reader.Finish(new PcGamePlayMakeGhost(slotIndex, x, y, team));
+        return reader.Finish(new PcGamePlayMakeGhost(slotIndex, x, y, direction));
     }
 
     /// <summary>Writes the body.</summary>
@@ -49,6 +49,6 @@ public sealed record PcGamePlayMakeGhost(byte SlotIndex, int X, int Y, byte Team
         writer.WriteByte(SlotIndex);
         writer.WriteInt32(X);
         writer.WriteInt32(Y);
-        writer.WriteByte(Team);
+        writer.WriteByte(Direction);
     }
 }

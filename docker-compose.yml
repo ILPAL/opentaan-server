@@ -121,8 +121,8 @@ services:
       ConnectionStrings__Game: Host=postgres;Port=5432;Database=opentaan;Username=opentaan
     secrets: [db_password]
     # Read-only mount for deployments that set Matches:ItemDropsFile, Matches:StartPlacesFile,
-    # Shop:CatalogFile, Items:DefinitionsFile or Bingo:CardsFile; client-data/README.md says
-    # how to name the files, and TZ, in docker-compose.override.yml.
+    # Rooms:MissionFiles, Shop:CatalogFile, Items:DefinitionsFile, Items:SetBonusesFile or
+    # Bingo:CardsFile; client-data/README.md says how to name the files, and TZ, in docker-compose.override.yml.
     volumes:
       - ./client-data:/app/client-data:ro
     ports:

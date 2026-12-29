@@ -9,12 +9,14 @@ using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Chat;
 using OpenTaan.GameServer.DataSub;
 using OpenTaan.GameServer.Friends;
+using OpenTaan.GameServer.Guilds;
 using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Lobby;
 using OpenTaan.GameServer.Mail;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Messenger;
 using OpenTaan.GameServer.PlayTime;
+using OpenTaan.GameServer.Rankings;
 using OpenTaan.GameServer.Rooms;
 using OpenTaan.GameServer.Shop;
 using OpenTaan.GameServer.Sessions;
@@ -71,6 +73,18 @@ builder.Services
              && o.CreatorParts.Distinct().Count() == o.CreatorParts.Count,
         $"Characters:CreatorParts must list distinct appearance parts from 0 to {AppearanceSlot.Count - 1}")
     .ValidateOnStart();
+
+builder.Services
+    .AddOptions<GuildOptions>()
+    .Bind(builder.Configuration.GetSection(GuildOptions.Section))
+    .ValidateOnStart();
+builder.Services.AddSingleton<IValidateOptions<GuildOptions>, GuildOptionsValidation>();
+
+builder.Services
+    .AddOptions<RankingOptions>()
+    .Bind(builder.Configuration.GetSection(RankingOptions.Section))
+    .ValidateOnStart();
+builder.Services.AddSingleton<IValidateOptions<RankingOptions>, RankingOptionsValidation>();
 
 builder.Services
     .AddOptions<ChannelOptions>()
@@ -158,6 +172,33 @@ builder.Services.AddSingleton(provider =>
     return startPlaces;
 });
 
+var missionTurns = MissionTurnLimits.LoadConfigured(
+    builder.Configuration.GetSection(RoomOptions.Section),
+    builder.Environment.ContentRootPath,
+    out var missionTurnsProblem);
+if (missionTurns is null)
+{
+    Console.Error.WriteLine(missionTurnsProblem);
+    return 1;
+}
+
+builder.Services.AddSingleton(provider =>
+{
+    var log = provider.GetRequiredService<ILogger<MissionTurnLimits>>();
+    if (missionTurns.Sources.Count == 0)
+    {
+        log.LogInformation("The clients say how many turns a mission's levels allow: {Setting} names no file of a mission",
+            $"{RoomOptions.Section}:{nameof(RoomOptions.MissionFiles)}");
+    }
+
+    foreach (var (mission, source) in missionTurns.Sources)
+    {
+        log.LogInformation("How many turns the levels of mission {Mission} allow comes from {Source}", mission, source);
+    }
+
+    return missionTurns;
+});
+
 var itemTable = ItemTable.LoadConfigured(
     builder.Configuration.GetSection(ItemOptions.Section),
     builder.Environment.ContentRootPath,
@@ -180,9 +221,47 @@ builder.Services.AddSingleton(provider =>
     else
     {
         log.LogInformation("The client's items are {Count}, from {Source}", itemTable.Count, itemTableFound);
+        if (!itemTable.KnowsSoulPoints)
+        {
+            log.LogWarning("Items that give soul points cannot be used: the file {Setting} names does not say how many, as one converted by an older server does not. Convert it again",
+                $"{ItemOptions.Section}:{nameof(ItemOptions.DefinitionsFile)}");
+        }
     }
 
     return itemTable;
+});
+
+var setBonuses = SetBonuses.LoadConfigured(
+    builder.Configuration.GetSection(ItemOptions.Section),
+    builder.Environment.ContentRootPath,
+    itemTable,
+    out var setBonusesFound,
+    out var setBonusesProblem);
+if (setBonuses is null)
+{
+    Console.Error.WriteLine(setBonusesProblem);
+    return 1;
+}
+
+builder.Services.AddSingleton(provider =>
+{
+    var log = provider.GetRequiredService<ILogger<SetBonuses>>();
+    if (setBonusesFound is null)
+    {
+        log.LogInformation("The server gives no set bonuses: {Setting} names no file of them",
+            $"{ItemOptions.Section}:{nameof(ItemOptions.SetBonusesFile)}");
+    }
+    else
+    {
+        log.LogInformation("The sets of clothes with bonuses are {Count}, from {Source}", setBonuses.Count, setBonusesFound);
+        if (!itemTable.KnowsCategories)
+        {
+            log.LogWarning("No clothes make a set: the file {Setting} names says no item's category, as one converted by an older server does. Convert it again",
+                $"{ItemOptions.Section}:{nameof(ItemOptions.DefinitionsFile)}");
+        }
+    }
+
+    return setBonuses;
 });
 
 var bingo = BingoCatalog.LoadConfigured(
@@ -271,6 +350,9 @@ builder.Services.AddSingleton<UserInfoHandlers>();
 builder.Services.AddSingleton<FriendSystem>();
 builder.Services.AddSingleton<FriendHandlers>();
 builder.Services.AddSingleton<MessengerRoutes>();
+builder.Services.AddSingleton<GuildSystem>();
+builder.Services.AddSingleton<GuildHandlers>();
+builder.Services.AddSingleton<RankingHandlers>();
 builder.Services.AddSingleton<SoulMateSystem>();
 builder.Services.AddSingleton<ChannelHandlers>();
 builder.Services.AddSingleton<LobbyHandlers>();
@@ -282,6 +364,7 @@ builder.Services.AddSingleton<RoomDirectory>();
 // every match's payment under way.
 builder.Services.AddSingleton<MatchPayouts>();
 builder.Services.AddHostedService(provider => provider.GetRequiredService<MatchPayouts>());
+builder.Services.AddHostedService<RankingUpdates>();
 builder.Services.AddSingleton<RoomHandlers>();
 builder.Services.AddSingleton<MatchHandlers>();
 builder.Services.AddSingleton<ChatHandlers>();
@@ -339,6 +422,7 @@ builder.Services.AddSingleton(provider => new SessionServices(
     provider.GetRequiredService<FriendHandlers>(),
     provider.GetRequiredService<MessengerRoutes>(),
     provider.GetRequiredService<MessengerDispatcher>(),
+    provider.GetRequiredService<GuildSystem>(),
     provider.GetRequiredService<SoulMateSystem>(),
     provider.GetRequiredService<MailSystem>(),
     provider.GetRequiredService<ILogger<ClientSession>>()));

@@ -285,7 +285,7 @@ public sealed class ItemFlowTests
         // The host's character dies, and its ghost is not the guest's.
         await ShotAsync(host, 0, guest);
         await host.SendAsync(new PqGamePlayMakeGhost(0));
-        await EveryoneToldAsync(new PcGamePlayMakeGhost(0, x, y, MatchRules.PlayersTeam), PcGamePlayMakeGhost.TryRead, host, guest);
+        await EveryoneToldAsync(new PcGamePlayMakeGhost(0, x, y, 1), PcGamePlayMakeGhost.TryRead, host, guest);
         await guest.SendAsync(new PcGamePlaySetGhostTarget(0, 0x0102, 0x0304));
         await guest.SendAsync(new PcGamePlaySetGhostPos(0, 0x0102, 0x0304, 0x01));
         await QuietAsync(host, guest);
@@ -382,7 +382,7 @@ public sealed class ItemFlowTests
     {
         await ShotAsync(host, 0, guest);
         await guest.SendAsync(new PqGamePlayMakeGhost(1));
-        await EveryoneToldAsync(new PcGamePlayMakeGhost(1, at.X, at.Y, MatchRules.PlayersTeam), PcGamePlayMakeGhost.TryRead, host, guest);
+        await EveryoneToldAsync(new PcGamePlayMakeGhost(1, at.X, at.Y, 0), PcGamePlayMakeGhost.TryRead, host, guest);
     }
 
     // The host passes its turn, and the guest is passed the pass.

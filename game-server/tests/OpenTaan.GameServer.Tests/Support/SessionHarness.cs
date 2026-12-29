@@ -11,12 +11,14 @@ using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Chat;
 using OpenTaan.GameServer.DataSub;
 using OpenTaan.GameServer.Friends;
+using OpenTaan.GameServer.Guilds;
 using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Lobby;
 using OpenTaan.GameServer.Mail;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Messenger;
 using OpenTaan.GameServer.PlayTime;
+using OpenTaan.GameServer.Rankings;
 using OpenTaan.GameServer.Rooms;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.GameServer.Shop;
@@ -67,6 +69,21 @@ internal static class SessionHarness
         List = [.. Enumerable.Range(1, 5).Select(id => new ChannelSettings { Id = (ushort)id, Name = $"Channel {id}", Capacity = 100 })],
     };
 
+    /// <summary>The guild settings the server ships with, as <c>appsettings.json</c> sets them.</summary>
+    public static GuildOptions ShippedGuildOptions() => new()
+    {
+        MinimumLevel = 11,
+        FoundingCost = 2000,
+        MostMembers = 50,
+        RejoinWait = TimeSpan.FromDays(3),
+        GroupNames = new Dictionary<GuildGrade, string>
+        {
+            [GuildGrade.Master] = "Chủ guild",
+            [GuildGrade.Officer] = "Phó guild",
+            [GuildGrade.Member] = "Thành viên",
+        },
+    };
+
     /// <summary>The room settings the server ships with, as <c>appsettings.json</c> sets them.</summary>
     public static RoomOptions ShippedRoomOptions() => new()
     {
@@ -76,7 +93,7 @@ internal static class SessionHarness
         {
             [ChannelSettings.NormalMode] = [.. Enumerable.Range(1, 21).Select(map => (ushort)map), 200, 201, 202, 203],
         },
-        Missions = new Dictionary<ushort, byte> { [0] = 4 },
+        Missions = new Dictionary<ushort, byte> { [0] = 4, [1] = 5 },
         RandomMaps = new Dictionary<ushort, IReadOnlyList<ushort>>
         {
             [200] = [.. Enumerable.Range(1, 21).Select(map => (ushort)map)],
@@ -130,7 +147,10 @@ internal static class SessionHarness
         FriendshipBonusGold = 30,
         SoulMateWinPoints = 100,
         SoulMateLossPoints = 50,
-        MissionExperience = new Dictionary<ushort, IReadOnlyList<uint>> { [0] = [40, 50, 60] },
+        GuildWinPoints = 10,
+        GuildLossPoints = 5,
+        GuildMedalPoints = 2,
+        MissionExperience = new Dictionary<ushort, IReadOnlyList<uint>> { [0] = [40, 50, 60], [1] = [80, 100, 120] },
         MissionLostShare = 0.25,
         MissionGoldPerExperience = 1.5,
         CardGoldWeight = 60,
@@ -157,6 +177,9 @@ internal static class SessionHarness
     /// <summary>The id of an invented item that renames its owner's character, in <see cref="TestItems"/>.</summary>
     public const uint RenameItemId = 590_001;
 
+    /// <summary>The id of an invented item that gives its owner's character 600 soul points, in <see cref="TestItems"/>.</summary>
+    public const uint SoulPointsItemId = 591_001;
+
     /// <summary>
     /// The id of an invented ring, in <see cref="TestItems"/>: it is given one of the abilities
     /// 7 and 9, one of 32 to 34, and one more of those.
@@ -173,8 +196,12 @@ internal static class SessionHarness
     public static ItemTable TestItems { get; } = new(
     [
         new ItemDefinition(RenameItemId, ItemType.Rename),
+        new ItemDefinition(SoulPointsItemId, ItemType.SoulPoints, SoulPoints: 600),
         new ItemDefinition(BingoMaterialId, ItemType.BingoMaterial),
         new ItemDefinition(510_001, (ItemType)12),
+        new ItemDefinition(510_002, (ItemType)12),
+        new ItemDefinition(520_001, (ItemType)11),
+        new ItemDefinition(520_004, (ItemType)12),
         new ItemDefinition(NecklaceId, (ItemType)23, [[new OptionRange(200, 1, 1)]]),
         new ItemDefinition(RingId, (ItemType)25,
         [
@@ -246,10 +273,15 @@ internal static class SessionHarness
         PasswordHasher? passwords = null,
         ItemDrops? itemDrops = null,
         StartPlaces? startPlaces = null,
+        SetBonuses? setBonuses = null,
+        MissionTurnLimits? missionTurns = null,
         RewardOptions? rewardOptions = null,
         MatchPayouts? payouts = null,
         IFriendStore? friendStore = null,
         ISoulMateStore? soulMateStore = null,
+        IGuildStore? guildStore = null,
+        GuildOptions? guildOptions = null,
+        IRankingStore? rankingStore = null,
         Func<IPAddress>? detectAddress = null,
         ShopCatalog? shop = null,
         ItemTable? items = null,
@@ -263,13 +295,16 @@ internal static class SessionHarness
         var friends = new FriendSystem();
         var friendActions = new FriendHandlers(friendStore, friends, NullLogger<FriendHandlers>.Instance);
         var messenger = new MessengerRoutes();
-        var soulMates = new SoulMateSystem(soulMateStore ?? new InMemorySoulMateStore(memoryCharacters, time), friends);
+        var guildSettings = Options.Create(guildOptions ?? ShippedGuildOptions());
+        guildStore ??= new InMemoryGuildStore(memoryCharacters, guildSettings, time);
+        var guilds = new GuildSystem(guildStore, friends, guildSettings);
+        var clock = new ClientClock(time ?? TimeProvider.System);
+        var soulMates = new SoulMateSystem(soulMateStore ?? new InMemorySoulMateStore(memoryCharacters, time), friends, clock);
         var rewards = Options.Create(rewardOptions ?? ShippedRewardOptions());
         var logins = new LoggedInAccounts();
         payouts ??= new MatchPayouts(characterStore, rewards, time ?? TimeProvider.System, NullLogger<MatchPayouts>.Instance);
         var mail = new MailSystem(characterStore as IMailStore ?? memoryCharacters, logins, payouts,
             time ?? TimeProvider.System, NullLogger<MailSystem>.Instance);
-        var clock = new ClientClock(time ?? TimeProvider.System);
         var inventoryStore = characterStore as IInventoryStore ?? memoryCharacters;
         bingo ??= TestBingo;
         var abilities = new ItemAbilities(items ?? TestItems, random ?? Random.Shared);
@@ -307,9 +342,12 @@ internal static class SessionHarness
             random ?? new Random(1),
             itemDrops ?? TestItemDrops,
             startPlaces ?? StartPlaces.None,
+            setBonuses ?? SetBonuses.None,
+            missionTurns ?? MissionTurnLimits.None,
             rewards,
             payouts,
             friends,
+            guilds,
             soulMates,
             NullLogger<RoomDirectory>.Instance);
         var bingoCards = new BingoHandlers(
@@ -324,7 +362,7 @@ internal static class SessionHarness
             NullLogger<BingoHandlers>.Instance);
 
         var names = new PacketNames();
-        var chat = new ChatHandlers(rooms, friends);
+        var chat = new ChatHandlers(rooms, friends, guilds);
         var dispatcher = new PacketDispatcher(
             accounts,
             characters,
@@ -342,6 +380,7 @@ internal static class SessionHarness
                 characterStore,
                 friendActions,
                 messenger,
+                guilds,
                 soulMates,
                 mail,
                 bingoCards,
@@ -350,7 +389,7 @@ internal static class SessionHarness
             new RoomHandlers(rooms, channels, characterStore, friendActions, roomSettings, NullLogger<RoomHandlers>.Instance),
             new MatchHandlers(rooms, channels, roomSettings, NullLogger<MatchHandlers>.Instance),
             chat,
-            new InventoryHandlers(inventoryStore, characterStore, items ?? TestItems, rooms, clock, time ?? TimeProvider.System,
+            new InventoryHandlers(inventoryStore, characterStore, items ?? TestItems, payouts, rooms, clock, time ?? TimeProvider.System,
                 NullLogger<InventoryHandlers>.Instance),
             new ShopHandlers(shop ?? TestShop, items ?? TestItems, abilities, bingo, characterStore as IShopStore ?? memoryCharacters, characterStore, rooms, clock,
                 time ?? TimeProvider.System, random ?? Random.Shared, NullLogger<ShopHandlers>.Instance),
@@ -374,7 +413,13 @@ internal static class SessionHarness
             friendActions,
             messenger,
             new MessengerDispatcher(
-                friendActions, chat, soulMates, new UserInfoHandlers(characterStore, NullLogger<UserInfoHandlers>.Instance)),
+                friendActions,
+                chat,
+                new GuildHandlers(guilds, payouts, characterStore, rooms, NullLogger<GuildHandlers>.Instance),
+                soulMates,
+                new UserInfoHandlers(characterStore, NullLogger<UserInfoHandlers>.Instance),
+                new RankingHandlers(rankingStore ?? new InMemoryRankingStore(memoryCharacters, time), characterStore, NullLogger<RankingHandlers>.Instance)),
+            guilds,
             soulMates,
             mail,
             NullLogger<ClientSession>.Instance);

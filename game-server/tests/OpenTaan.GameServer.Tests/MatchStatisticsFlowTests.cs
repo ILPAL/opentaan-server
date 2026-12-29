@@ -49,7 +49,7 @@ public sealed class MatchStatisticsFlowTests
         await first.SendAsync(new PqGamePlayMakeGhost(2));
         await QuietAsync(first, second);
         await second.SendAsync(new PqGamePlayMakeGhost(2));
-        await EveryoneToldAsync(new PcGamePlayMakeGhost(2, MatchRules.StartX, MatchRules.StartY, 2), PcGamePlayMakeGhost.TryRead, first, second);
+        await EveryoneToldAsync(new PcGamePlayMakeGhost(2, MatchRules.StartX, MatchRules.StartY, 1), PcGamePlayMakeGhost.TryRead, first, second);
         await second.SendAsync(new PqGamePlayMakeGhost(2));
         await QuietAsync(second, first);
         await FinishedAsync(1, first, second);
@@ -72,7 +72,7 @@ public sealed class MatchStatisticsFlowTests
             await second.SendAsync(new PqGamePlayMakeGhost(3));
         }
 
-        await EveryoneToldAsync(new PcGamePlayMakeGhost(3, 0x0102, 0x0304, 2), PcGamePlayMakeGhost.TryRead, first, second);
+        await EveryoneToldAsync(new PcGamePlayMakeGhost(3, 0x0102, 0x0304, 1), PcGamePlayMakeGhost.TryRead, first, second);
         await FinishedAsync(0, first, second);
 
         var (_, result) = await ResultToldAsync(first, second);
@@ -115,8 +115,8 @@ public sealed class MatchStatisticsFlowTests
         await TeamTurnPassedAsync(2, 1, first, second);
 
         await FireAsync(first, ShotWith(1, Damage(2, 1), Death(2), Damage(3, 1), Death(3)), second);
-        await GhostToldAsync(second, 2, team: 2, first, second);
-        await GhostToldAsync(second, 3, team: 2, first, second);
+        await GhostToldAsync(second, 2, direction: 1, first, second);
+        await GhostToldAsync(second, 3, direction: 0, first, second);
         await FinishedAsync(1, first, second);
 
         var (_, result) = await ResultToldAsync(first, second);
@@ -171,9 +171,9 @@ public sealed class MatchStatisticsFlowTests
         await TeamTurnToldAsync(0, everyone);
 
         await FireAsync(host, ShotWith(0, Damage(2, 1000), Death(2), Damage(3, 1000), Death(3), Damage(6, 1000), Death(6)), enemies, allies, enemy);
-        await GhostToldAsync(enemies, 2, team: 2, everyone);
-        await GhostToldAsync(enemies, 3, team: 2, everyone);
-        await GhostToldAsync(enemy, 6, team: 2, everyone);
+        await GhostToldAsync(enemies, 2, direction: 0, everyone);
+        await GhostToldAsync(enemies, 3, direction: 0, everyone);
+        await GhostToldAsync(enemy, 6, direction: 0, everyone);
         await FinishedAsync(0, everyone);
 
         var (offers, result) = await ResultToldAsync(everyone);
@@ -245,9 +245,9 @@ public sealed class MatchStatisticsFlowTests
         await TeamTurnToldAsync(0, everyone);
         await FireAsync(host, ShotWith(0, Damage(2, 1000), Death(2), Damage(3, 1000), Death(3), Damage(6, 1000), Death(6)),
             enemies, allies, enemy);
-        await GhostToldAsync(enemies, 2, team: 2, everyone);
-        await GhostToldAsync(enemies, 3, team: 2, everyone);
-        await GhostToldAsync(enemy, 6, team: 2, everyone);
+        await GhostToldAsync(enemies, 2, direction: 0, everyone);
+        await GhostToldAsync(enemies, 3, direction: 0, everyone);
+        await GhostToldAsync(enemy, 6, direction: 0, everyone);
         await FinishedAsync(0, everyone);
 
         var (_, result) = await ResultToldAsync(everyone);
@@ -299,8 +299,8 @@ public sealed class MatchStatisticsFlowTests
         await otherEnemy.SendAsync(Loading(3));
         await TeamTurnToldAsync(0, everyone);
         await FireAsync(host, ShotWith(0, Damage(2, 1000), Death(2), Damage(3, 1000), Death(3)), enemy, ally, otherEnemy);
-        await GhostToldAsync(enemy, 2, team: 2, everyone);
-        await GhostToldAsync(otherEnemy, 3, team: 2, everyone);
+        await GhostToldAsync(enemy, 2, direction: 0, everyone);
+        await GhostToldAsync(otherEnemy, 3, direction: 0, everyone);
         await FinishedAsync(0, everyone);
 
         // The captain that won, alive, with a medal and two kills: 10 + 20 + 80 + 2 x 160 + 1000 + 2000
@@ -427,7 +427,7 @@ public sealed class MatchStatisticsFlowTests
         await ItemRelayedAsync(ally, captainGift with { ItemId = 0x0A02 }, everyone);
         await TeamPassedAsync(host, 0, 2, everyone);
         await FireAsync(enemy, ShotWith(2, Damage(1, 1000), Death(1)), host, ally);
-        await GhostToldAsync(ally, 1, team: 1, everyone);
+        await GhostToldAsync(ally, 1, direction: 0, everyone);
         await FinishedAsync(2, everyone);
         await TeamTurnPassedAsync(2, 0, everyone);
 
@@ -551,10 +551,10 @@ public sealed class MatchStatisticsFlowTests
         await EveryoneToldAsync(shot, PcGamePlayScenario.TryRead, others);
     }
 
-    private static async Task GhostToldAsync(Player victim, byte slot, byte team, params Player[] everyone)
+    private static async Task GhostToldAsync(Player victim, byte slot, byte direction, params Player[] everyone)
     {
         await victim.SendAsync(new PqGamePlayMakeGhost(slot));
-        await EveryoneToldAsync(new PcGamePlayMakeGhost(slot, MatchRules.StartX, MatchRules.StartY, team), PcGamePlayMakeGhost.TryRead, everyone);
+        await EveryoneToldAsync(new PcGamePlayMakeGhost(slot, MatchRules.StartX, MatchRules.StartY, direction), PcGamePlayMakeGhost.TryRead, everyone);
     }
 
     private static async Task ItemRelayedAsync(Player giver, PcGamePlayUseItem item, Player[] everyone)

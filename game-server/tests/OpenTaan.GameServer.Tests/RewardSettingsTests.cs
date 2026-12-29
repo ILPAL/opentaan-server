@@ -29,8 +29,10 @@ public sealed class RewardSettingsTests
         Assert.Equal((100u, 100u), (shipped.MvpBonusExperience, shipped.MvpBonusGold));
         Assert.Equal((10u, 30u), (shipped.FriendshipBonusExperience, shipped.FriendshipBonusGold));
         Assert.Equal((100u, 50u), (shipped.SoulMateWinPoints, shipped.SoulMateLossPoints));
-        Assert.Equal([(ushort)0], shipped.MissionExperience.Keys);
+        Assert.Equal((10u, 5u, 2u), (shipped.GuildWinPoints, shipped.GuildLossPoints, shipped.GuildMedalPoints));
+        Assert.Equal([(ushort)0, (ushort)1], shipped.MissionExperience.Keys);
         Assert.Equal([40u, 50u, 60u], shipped.MissionExperience[0]);
+        Assert.Equal([80u, 100u, 120u], shipped.MissionExperience[1]);
         Assert.Equal((0.25, 1.5), (shipped.MissionLostShare, shipped.MissionGoldPerExperience));
         Assert.Equal((60, 30, 40u, 120u, 50u, 20u),
             (shipped.CardGoldWeight, shipped.CardExperienceWeight, shipped.CardMinimumPercent,
@@ -56,7 +58,10 @@ public sealed class RewardSettingsTests
         Assert.Equal((shipped.FriendshipBonusExperience, shipped.FriendshipBonusGold),
             (harness.FriendshipBonusExperience, harness.FriendshipBonusGold));
         Assert.Equal((shipped.SoulMateWinPoints, shipped.SoulMateLossPoints), (harness.SoulMateWinPoints, harness.SoulMateLossPoints));
+        Assert.Equal((shipped.GuildWinPoints, shipped.GuildLossPoints, shipped.GuildMedalPoints),
+            (harness.GuildWinPoints, harness.GuildLossPoints, harness.GuildMedalPoints));
         Assert.Equal(shipped.MissionExperience[0], harness.MissionExperience[0]);
+        Assert.Equal(shipped.MissionExperience[1], harness.MissionExperience[1]);
         Assert.Equal(
             (shipped.CardGoldWeight, shipped.CardExperienceWeight, shipped.CardMinimumPercent,
                 shipped.CardMaximumPercent, shipped.CardGoldFloor, shipped.CardExperienceFloor),
@@ -155,7 +160,7 @@ public sealed class RewardSettingsTests
     }
 
     [Theory]
-    [InlineData("a mission the rooms list without its experience", "gives no experience for mission 1")]
+    [InlineData("a mission the rooms list without its experience", "gives no experience for mission 2")]
     [InlineData("experience for a mission the rooms do not list", "gives experience for mission 5")]
     [InlineData("two amounts for three difficulties", "one amount for each of the 3 difficulties")]
     [InlineData("a negative win multiplier", "WinMultiplier must be a number from 0 up")]
@@ -170,17 +175,17 @@ public sealed class RewardSettingsTests
     public void RewardsTheServerCannotPayWithAreRefusedNamingWhatIsWrong(string settings, string named)
     {
         var rewards = SessionHarness.ShippedRewardOptions();
-        IReadOnlyList<ushort> missions = [0];
+        IReadOnlyList<ushort> missions = [0, 1];
         switch (settings)
         {
             case "a mission the rooms list without its experience":
-                missions = [0, 1];
+                missions = [0, 1, 2];
                 break;
             case "experience for a mission the rooms do not list":
-                rewards.MissionExperience = new Dictionary<ushort, IReadOnlyList<uint>> { [0] = [40, 50, 60], [5] = [1, 2, 3] };
+                rewards.MissionExperience = new Dictionary<ushort, IReadOnlyList<uint>> { [0] = [40, 50, 60], [1] = [80, 100, 120], [5] = [1, 2, 3] };
                 break;
             case "two amounts for three difficulties":
-                rewards.MissionExperience = new Dictionary<ushort, IReadOnlyList<uint>> { [0] = [40, 50] };
+                rewards.MissionExperience = new Dictionary<ushort, IReadOnlyList<uint>> { [0] = [40, 50], [1] = [80, 100, 120] };
                 break;
             case "a negative win multiplier":
                 rewards.WinMultiplier = -0.5;
@@ -226,4 +231,22 @@ public sealed class RewardSettingsTests
     public void TheShippedRewardsAreAcceptedForTheShippedRooms() =>
         Assert.True(new RewardOptionsValidation(Options.Create(SessionHarness.ShippedRoomOptions()))
             .Validate(null, SessionHarness.ShippedRewardOptions()).Succeeded);
+
+    [Theory]
+    [InlineData(MatchEnding.Played, true, 0, 0, 0, 10u)]
+    [InlineData(MatchEnding.Played, false, 0, 0, 0, 5u)]
+    [InlineData(MatchEnding.Played, true, 1, 1, 1, 16u)]
+    [InlineData(MatchEnding.Played, false, 0, 1, 0, 7u)]
+    [InlineData(MatchEnding.GaveUp, true, 0, 0, 0, 0u)]
+    [InlineData(MatchEnding.Left, false, 1, 0, 0, 0u)]
+    public void OnlyWhoeverPlayedToTheEndEarnsItsGuildPointsMoreForAWinAndForEachMedal(
+        MatchEnding ending, bool won, byte force, byte kill, byte support, uint expected)
+    {
+        var rewards = SessionHarness.ShippedRewardOptions();
+        Assert.Equal(expected, MatchRules.GuildPointsOf(ending, won, new MedalAwards(force, kill, support), rewards));
+
+        rewards.GuildMedalPoints = uint.MaxValue;
+        Assert.Equal(force + kill + support > 0 && ending == MatchEnding.Played ? uint.MaxValue : expected,
+            MatchRules.GuildPointsOf(ending, won, new MedalAwards(force, kill, support), rewards));
+    }
 }

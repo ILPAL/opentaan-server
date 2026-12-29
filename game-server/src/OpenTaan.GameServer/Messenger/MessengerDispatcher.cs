@@ -2,6 +2,8 @@ using System.Buffers.Binary;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Chat;
 using OpenTaan.GameServer.Friends;
+using OpenTaan.GameServer.Guilds;
+using OpenTaan.GameServer.Rankings;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.GameServer.SoulMates;
 using OpenTaan.Protocol;
@@ -9,6 +11,8 @@ using OpenTaan.Protocol.Agents;
 using OpenTaan.Protocol.Chat;
 using OpenTaan.Protocol.Connection;
 using OpenTaan.Protocol.Friends;
+using OpenTaan.Protocol.Guilds;
+using OpenTaan.Protocol.Rankings;
 using OpenTaan.Protocol.SoulMates;
 
 namespace OpenTaan.GameServer.Messenger;
@@ -35,30 +39,62 @@ public sealed class MessengerDispatcher
 {
     private readonly Dictionary<uint, Route> _routes;
 
-    public MessengerDispatcher(FriendHandlers friends, ChatHandlers chat, SoulMateSystem soulMates, UserInfoHandlers userInfo)
+    public MessengerDispatcher(
+        FriendHandlers friends,
+        ChatHandlers chat,
+        GuildHandlers guilds,
+        SoulMateSystem soulMates,
+        UserInfoHandlers userInfo,
+        RankingHandlers rankings)
     {
         ArgumentNullException.ThrowIfNull(friends);
         ArgumentNullException.ThrowIfNull(chat);
+        ArgumentNullException.ThrowIfNull(guilds);
         ArgumentNullException.ThrowIfNull(soulMates);
         ArgumentNullException.ThrowIfNull(userInfo);
+        ArgumentNullException.ThrowIfNull(rankings);
 
         _routes = new Dictionary<uint, Route>
         {
             [PqKeepAlive.RegistryId] = Route.Ignored,
             [PcChatMsg.RegistryId] = Route.To<PcChatMsg>(PcChatMsg.TryRead,
-                (primary, characterId, packet, reply, _) => chat.WhisperAsync(primary, characterId, packet, reply)),
+                (primary, characterId, packet, reply, _) => chat.OnMessengerAsync(primary, characterId, packet, reply)),
             [PqAddFriend.RegistryId] = Route.To<PqAddFriend>(PqAddFriend.TryRead, friends.AddAsync),
             [PrAdmitAddFriend.RegistryId] = Route.To<PrAdmitAddFriend>(PrAdmitAddFriend.TryRead, friends.AdmitAsync),
             [PqDelFriend.RegistryId] = Route.To<PqDelFriend>(PqDelFriend.TryRead, friends.DeleteAsync),
             [PqBlockFriend.RegistryId] = Route.To<PqBlockFriend>(PqBlockFriend.TryRead, friends.BlockAsync),
             [PqMyStateChange.RegistryId] = Route.To<PqMyStateChange>(PqMyStateChange.TryRead,
                 (primary, characterId, packet, _, _) => friends.ChangeStateAsync(primary, characterId, packet)),
+            [PqMakeGuild.RegistryId] = Route.To<PqMakeGuild>(PqMakeGuild.TryRead,
+                (primary, characterId, packet, _, _) => guilds.MakeAsync(primary, characterId, packet)),
+            [PqInvitingGuild.RegistryId] = Route.To<PqInvitingGuild>(PqInvitingGuild.TryRead,
+                (primary, characterId, packet, _, _) => guilds.InviteAsync(primary, characterId, packet)),
+            [PaInvitingGuild.RegistryId] = Route.To<PaInvitingGuild>(PaInvitingGuild.TryRead,
+                (primary, characterId, packet, _, _) => guilds.AnswerAsync(primary, characterId, packet)),
+            [PqQuitGuild.RegistryId] = Route.To<PqQuitGuild>(PqQuitGuild.TryRead,
+                (primary, characterId, packet, _, _) => guilds.QuitAsync(primary, characterId, packet)),
+            [PqGuildMemberGrade.RegistryId] = Route.To<PqGuildMemberGrade>(PqGuildMemberGrade.TryRead,
+                (primary, characterId, packet, _, _) => guilds.ChangeGradeAsync(primary, characterId, packet)),
+            [PqSetGuildMaster.RegistryId] = Route.To<PqSetGuildMaster>(PqSetGuildMaster.TryRead,
+                (primary, characterId, packet, _, _) => guilds.HandOverAsync(primary, characterId, packet)),
+            [PqSetGuildMessage.RegistryId] = Route.To<PqSetGuildMessage>(PqSetGuildMessage.TryRead,
+                (primary, characterId, packet, _, _) => guilds.SetNoticeAsync(primary, characterId, packet)),
             [PqSoulMateAddSoulMate.RegistryId] = Route.To<PqSoulMateAddSoulMate>(PqSoulMateAddSoulMate.TryRead, soulMates.InviteAsync),
             [PrSoulMateRequestedAddSoulMate.RegistryId] = Route.To<PrSoulMateRequestedAddSoulMate>(
                 PrSoulMateRequestedAddSoulMate.TryRead, soulMates.AnswerAsync),
             [PqSoulMateDelSoulMate.RegistryId] = Route.To<PqSoulMateDelSoulMate>(PqSoulMateDelSoulMate.TryRead, soulMates.DeleteAsync),
             [PqUserInfo.RegistryId] = Route.To<PqUserInfo>(PqUserInfo.TryRead,
                 (primary, _, packet, _, _) => userInfo.ShowAsync(primary, packet)),
+            [PqRankingTotal.RegistryId] = Route.To<PqRankingTotal>(PqRankingTotal.TryRead,
+                (primary, _, packet, _, _) => rankings.CountPagesAsync(primary, packet)),
+            [PqGetUserRank.RegistryId] = Route.To<PqGetUserRank>(PqGetUserRank.TryRead,
+                (primary, characterId, _, _, _) => rankings.ShowOwnPlaceAsync(primary, characterId)),
+            [PqGetUserRanking.RegistryId] = Route.To<PqGetUserRanking>(PqGetUserRanking.TryRead,
+                (primary, _, packet, _, _) => rankings.ShowPageAsync(primary, packet)),
+            [PqUserRankingSearch.RegistryId] = Route.To<PqUserRankingSearch>(PqUserRankingSearch.TryRead,
+                (primary, _, packet, _, _) => rankings.SearchAsync(primary, packet)),
+            [PqRankUserInfo.RegistryId] = Route.To<PqRankUserInfo>(PqRankUserInfo.TryRead,
+                (primary, _, packet, _, _) => rankings.ShowCharacterAsync(primary, packet)),
         };
     }
 

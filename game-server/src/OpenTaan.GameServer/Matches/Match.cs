@@ -66,6 +66,7 @@ internal sealed class Match : IDisposable
     private readonly HashSet<ClientSession> _answered = [];
     private readonly IReadOnlyDictionary<byte, StartPoint> _starts;
     private readonly Dictionary<byte, (int X, int Y)> _positions = [];
+    private readonly Dictionary<byte, byte> _directions = [];
     private readonly Dictionary<byte, (int X, int Y)> _ghostTargets = [];
     private readonly HashSet<byte> _bonusOwed = [];
     private readonly TurnOrder _turns = new();
@@ -104,7 +105,7 @@ internal sealed class Match : IDisposable
 
     /// <summary>A match of mission <paramref name="missionId"/>, started by the characters in <paramref name="players"/>.</summary>
     /// <param name="missionId">The mission played.</param>
-    /// <param name="levels">How many levels the mission has.</param>
+    /// <param name="levels">The mission's levels, none of them begun.</param>
     /// <param name="seed">The value every client lays the mission out from.</param>
     /// <param name="players">The connection playing the character in each slot, by slot.</param>
     /// <param name="characters">The character in each slot as it starts the match, null for a slot with none, by slot.</param>
@@ -112,13 +113,13 @@ internal sealed class Match : IDisposable
     /// <param name="started">When the match started.</param>
     public static Match OfMission(
         ushort missionId,
-        byte levels,
+        MissionLevels levels,
         uint seed,
         IReadOnlyDictionary<byte, ClientSession> players,
         IReadOnlyList<Character?> characters,
         RewardOptions rewards,
         DateTimeOffset started) =>
-        new(missionId, new MissionLevels(levels), seed, players, characters, PcGameSessionStartGame.NoCaptains, new Dictionary<byte, StartPoint>(), rewards, started);
+        new(missionId, levels, seed, players, characters, PcGameSessionStartGame.NoCaptains, new Dictionary<byte, StartPoint>(), rewards, started);
 
     /// <summary>A match between teams on map <paramref name="mapId"/>, started by the characters in <paramref name="players"/>.</summary>
     /// <param name="mapId">The map played on.</param>
@@ -216,6 +217,13 @@ internal sealed class Match : IDisposable
     /// </summary>
     public ushort TurnCount { get; private set; }
 
+    /// <summary>
+    /// Whether the mission level running has had every turn it allows and its last shot has not
+    /// begun the next level. That loses the mission once every client has played the shot back,
+    /// unless it cleared the mission; see <see cref="Winner"/>. Never in a match between teams.
+    /// </summary>
+    public bool OutOfTurns => HeldLevel is null && Levels?.TurnLimit is { } limit && TurnCount >= limit;
+
     /// <summary>Whether any client has reported the shot being played finished.</summary>
     public bool AnyFinished => _finished.Count > 0;
 
@@ -302,10 +310,23 @@ internal sealed class Match : IDisposable
     /// <summary>
     /// The slot of the character still in the match whose turn comes after the turn of the
     /// one in <paramref name="slot"/>, as <see cref="TurnOrder"/> has it: the teams take turns,
-    /// each through its characters in slot order, and <paramref name="slot"/> plays again only
-    /// when no other can. Null when every character is out.
+    /// each through its characters, the least delayed first, and <paramref name="slot"/> plays
+    /// again only when no other can. Null when every character is out.
     /// </summary>
     public byte? NextInPlay(byte slot) => _turns.After(slot, InPlayOrdered());
+
+    /// <summary>
+    /// Records how long the turn the character in <paramref name="slot"/> has just had took,
+    /// which decides when its team's next round comes to it. A mission's players go in slot
+    /// order whatever their turns take.
+    /// </summary>
+    public void TurnTook(byte slot, uint delay)
+    {
+        if (!IsMission)
+        {
+            _turns.Delayed(slot, delay);
+        }
+    }
 
     /// <summary>Whether the character in <paramref name="slot"/> started the match and is still in it.</summary>
     public bool InPlay(byte slot) => _players.ContainsKey(slot) && !_out.Contains(slot);
@@ -323,6 +344,7 @@ internal sealed class Match : IDisposable
     public void BeginShot(PcGamePlayScenario shot, DateTimeOffset now)
     {
         _stats.RecordShot(this, shot);
+        TurnTook(shot.FiringSlot, shot.Delay);
         Phase = MatchPhase.Shot;
         Step++;
         if (IsMission)
@@ -435,6 +457,16 @@ internal sealed class Match : IDisposable
     public (int X, int Y) PositionOf(byte slot) =>
         _positions.TryGetValue(slot, out var position) ? position : (StartOf(slot).X, StartOf(slot).Y);
 
+    /// <summary>Records which way the character in <paramref name="slot"/> faces now.</summary>
+    public void Turned(byte slot, byte direction) => _directions[slot] = direction;
+
+    /// <summary>
+    /// Which way the character in <paramref name="slot"/> was last reported facing, or faced
+    /// at the start before any report: 0 is right, anything else left.
+    /// </summary>
+    public byte DirectionOf(byte slot) =>
+        _directions.TryGetValue(slot, out var direction) ? direction : (byte)(StartOf(slot).FacesLeft ? 1 : 0);
+
     /// <summary>Where each character still in the match stands, as <see cref="PositionOf"/> has it, in slot order.</summary>
     public IReadOnlyList<(int X, int Y)> InPlayPositions() => [.. InPlayOrdered().Select(PositionOf)];
 
@@ -467,7 +499,8 @@ internal sealed class Match : IDisposable
 
     /// <summary>
     /// The team that has won the match, or null while it goes on: in a mission, the players'
-    /// team once the mission is cleared, even by a shot that also killed its last player;
+    /// team once the mission is cleared, even by a shot that also killed its last player, and
+    /// the mission's own once a level is <see cref="OutOfTurns"/>;
     /// otherwise the other team once one team has nobody left in play. A team that never had
     /// a character in the match, as a mission's own side, is never out. When one shot takes
     /// the last of both teams out, the team whose character fired it wins.
@@ -477,6 +510,11 @@ internal sealed class Match : IDisposable
         if (HeldClear)
         {
             return MatchRules.PlayersTeam;
+        }
+
+        if (OutOfTurns)
+        {
+            return MatchRules.MissionsTeam;
         }
 
         var firstOut = IsTeamOut(1);
@@ -522,8 +560,9 @@ internal sealed class Match : IDisposable
         _players.Keys.Order().Select(slot => (slot, _characters[slot]!.CharacterId, _players[slot]));
 
     /// <summary>
-    /// The abilities of everything the character in <paramref name="slot"/> wore as the match
-    /// started, which its client plays the whole match with; none for a slot no character started in.
+    /// The abilities of every item the character in <paramref name="slot"/> wore as the match
+    /// started, which its client plays the whole match with; none for a slot no character
+    /// started in. What the items gave as a set is not among them: the server pays nothing for it.
     /// </summary>
     public OptionList WornOptions(byte slot) => _characters[slot]?.WornOptions ?? OptionList.Empty;
 

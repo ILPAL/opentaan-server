@@ -16,6 +16,15 @@ public sealed class ClientClockTests
         Assert.Equal(Shown(2026, 12, 22, 17, 15, 28), clock.Now);
     }
 
+    [Fact]
+    public void AMomentIsShownOnTheDayTheHostsClockHadThen()
+    {
+        var clock = new ClientClock(new FixedTime(DateTimeOffset.UnixEpoch, Hanoi));
+
+        Assert.Equal(Shown(2026, 12, 23, 6, 59, 56), clock.At(new DateTimeOffset(2026, 12, 22, 23, 59, 59, TimeSpan.Zero)));
+        Assert.Equal(Shown(2026, 12, 23, 7, 0, 0), clock.At(new DateTimeOffset(2026, 12, 23, 0, 0, 3, 999, TimeSpan.Zero)));
+    }
+
     [Theory]
     [InlineData(29, 0, 32)]
     [InlineData(31, 999, 32)]

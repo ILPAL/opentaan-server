@@ -104,7 +104,7 @@ public sealed class EnemyTurnFlowTests
         await ShotAsync(host, 0, guest);
         await guest.SendAsync(new PqGamePlayMakeGhost(1));
         var (x, y, _) = MatchRules.CommonStart;
-        await EveryoneToldAsync(new PcGamePlayMakeGhost(1, x, y, MatchRules.PlayersTeam), PcGamePlayMakeGhost.TryRead, host, guest);
+        await EveryoneToldAsync(new PcGamePlayMakeGhost(1, x, y, 0), PcGamePlayMakeGhost.TryRead, host, guest);
         await FinishedAsync(0, host, guest);
 
         await EnemiesTurnToldAsync(0, 1, host, guest);

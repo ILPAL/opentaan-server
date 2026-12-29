@@ -91,6 +91,52 @@ public sealed class MatchPayoutsTests
     }
 
     [Fact]
+    public async Task WhatFollowsAPaymentRunsOnceItIsToldAndIsWaitedForAndItsFailureLosesNothing()
+    {
+        var (_, _, payouts, kimi) = await PaidAsync();
+        var order = new ConcurrentQueue<string>();
+        var release = new TaskCompletionSource();
+
+        var payment = payouts.Pay(MatchPaying(kimi), _ => order.Enqueue("told"), async () =>
+        {
+            order.Enqueue("afterwards");
+            await release.Task;
+            throw new IOException("The guilds cannot be reached.");
+        });
+
+        // The payment is done, and so its cards can be paid, while the rest is still under way.
+        Assert.True(await payment.WaitAsync(TimeSpan.FromSeconds(10), Cancel));
+        var stopping = payouts.StopAsync(Cancel);
+        Assert.False(stopping.IsCompleted);
+        release.SetResult();
+        await stopping.WaitAsync(TimeSpan.FromSeconds(10), Cancel);
+        Assert.Equal(["told", "afterwards"], order);
+    }
+
+    [Fact]
+    public async Task NothingFollowsAPaymentGivenUp()
+    {
+        var (store, clock, payouts, kimi) = await PaidAsync();
+        store.FailNext(KeepFailure.BeforeKeeping, KeepFailure.BeforeKeeping, KeepFailure.BeforeKeeping);
+        var followed = false;
+
+        var payment = payouts.Pay(MatchPaying(kimi), _ => { }, () =>
+        {
+            followed = true;
+            return Task.CompletedTask;
+        });
+        for (var retry = 0; retry < 2; retry++)
+        {
+            await RetryWaitingAsync(clock);
+            clock.Advance(TimeSpan.FromSeconds(2));
+        }
+
+        await payouts.WhenPaidAsync().WaitAsync(TimeSpan.FromSeconds(10), Cancel);
+        Assert.False(await payment);
+        Assert.False(followed);
+    }
+
+    [Fact]
     public async Task ACardWhoseCommitAnswerWasLostIsTriedAgainWithoutPayingTwice()
     {
         var (store, clock, payouts, kimi) = await PaidAsync();

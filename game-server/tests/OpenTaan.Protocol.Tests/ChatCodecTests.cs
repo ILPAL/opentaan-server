@@ -31,7 +31,7 @@ public sealed class ChatCodecTests
     [InlineData(1, ChatType.Lobby)]
     [InlineData(2, ChatType.Room)]
     [InlineData(5, ChatType.WhisperFrom)]
-    [InlineData(6, (ChatType)6)]
+    [InlineData(6, ChatType.Guild)]
     [InlineData(255, (ChatType)255)]
     public void ChatKeepsTheWireType(byte wireType, ChatType expected)
     {

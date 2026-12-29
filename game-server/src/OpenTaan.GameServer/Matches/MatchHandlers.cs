@@ -40,7 +40,7 @@ public sealed partial class MatchHandlers(
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(request);
 
-        LogUnless(session, nameof(PqGameSessionStartMissionLevel), rooms.AskForLevel(session, request.Level, request.WantsEnemyTurns));
+        LogUnless(session, nameof(PqGameSessionStartMissionLevel), rooms.AskForLevel(session, request));
         return ValueTask.CompletedTask;
     }
 

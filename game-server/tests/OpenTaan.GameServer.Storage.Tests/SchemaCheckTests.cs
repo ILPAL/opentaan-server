@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using OpenTaan.GameServer.Accounts;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.DataSub;
+using OpenTaan.GameServer.Guilds;
 using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Shop;
 using OpenTaan.GameServer.Matches;
@@ -50,7 +51,7 @@ public sealed class SchemaCheckTests(PostgresServer server)
         var account = (await accounts.CreateAsync("player@example.test", password, Gender.Female, Cancel))!;
         Assert.NotNull(await accounts.ReplacePasswordAsync(account.AccountId, password, Cancel));
 
-        var characters = new PostgresCharacterStore(source);
+        var characters = new PostgresCharacterStore(source, ItemTable.None);
         var parts = new AppearanceSlot[AppearanceSlot.Count];
         parts[1] = new AppearanceSlot(110_001, 1, 2, 3);
         var created = await characters.CreateAsync(account.AccountId, "Rồng", id => new Character(
@@ -94,6 +95,12 @@ public sealed class SchemaCheckTests(PostgresServer server)
             new BingoRewardDefinition(BingoRewardKind.Gold, 9_000, 1, 0, 0, 0, 0), DateTimeOffset.UnixEpoch, Cancel)).Card!;
         Assert.Equal([card], await characters.ReadCardsAsync(created.Character.CharacterId, Cancel));
         Assert.True(await characters.DeleteCardAsync(created.Character.CharacterId, card.CardId, Cancel));
+        var guilds = new PostgresGuildStore(source, Options.Create(new GuildOptions { MostMembers = 1 }));
+        Assert.Equal(GuildOutcome.Done, (await guilds.FoundAsync(created.Character.CharacterId, "RồngVàng", Cancel)).Outcome);
+        Assert.Equal(GuildOutcome.Closed, (await guilds.LeaveAsync(created.Character.CharacterId, Cancel)).Outcome);
+        var rankings = new PostgresRankingStore(source);
+        Assert.True(await rankings.UpdateAsync(DateTimeOffset.UnixEpoch, Cancel));
+        Assert.Equal(created.Character.CharacterId, Assert.Single((await rankings.PageAsync(0, Cancel)).Rows).CharacterId);
         Assert.True(await characters.DeleteAsync(account.AccountId, created.Character.CharacterId, Cancel));
     }
 
@@ -113,7 +120,7 @@ public sealed class SchemaCheckTests(PostgresServer server)
         await PostgresServer.UpgradeFromAsync(database, 10, Cancel);
 
         var source = database.Open();
-        var soulMates = new PostgresSoulMateStore(source, new PostgresCharacterStore(source));
+        var soulMates = new PostgresSoulMateStore(source, new PostgresCharacterStore(source, ItemTable.None));
         var row = Assert.Single(await soulMates.ListAsync(1001, Cancel));
         Assert.Equal((600u, 150u), (row.TotalPoints, row.WeeklyPoints));
     }
@@ -137,7 +144,7 @@ public sealed class SchemaCheckTests(PostgresServer server)
             """, Cancel);
         await PostgresServer.UpgradeFromAsync(database, 11, Cancel);
 
-        var characters = new PostgresCharacterStore(database.Open());
+        var characters = new PostgresCharacterStore(database.Open(), ItemTable.None);
         var started = new DateTimeOffset(2026, 1, 2, 0, 0, 0, TimeSpan.Zero);
         var battle = new MatchRecord(Guid.Parse("1c736d7d-fb1f-4bdb-b1d7-3f2317527832"), 1, 11, 3, null, 1, started, started.AddMinutes(5),
             [new MatchPayment(1001, 0, MatchEnding.Played, true, 0, 0), new MatchPayment(1002, 1, MatchEnding.Played, true, 0, 0)])
@@ -148,6 +155,40 @@ public sealed class SchemaCheckTests(PostgresServer server)
         Assert.All(kept.Values, progress => Assert.Null(progress.SoulPoints));
         Assert.Equal(41u, Assert.Single(await characters.FindByAccountAsync(1001, Cancel)).Info.SoulPoints);
         Assert.Equal(42u, Assert.Single(await characters.FindByAccountAsync(1002, Cancel)).Info.SoulPoints);
+    }
+
+    [Fact]
+    public async Task DroppingTheRankColumnsKeepsEveryOtherCountAndItsLimits()
+    {
+        string[] counts = ["experience", "gold", "league_money", "soul_points", "wins", "losses", "force_medals", "kill_medals", "support_medals"];
+        await using var database = await server.DatabaseAtAsync(21, Cancel);
+        await database.ExecuteAsync($"""
+            INSERT INTO accounts (account_id, player_id, email, hashed_password, gender) VALUES (1001, 1, 'alice@example.test', 'x', 1);
+            INSERT INTO characters (character_id, account_id, slot_index, name, name_key, rank_placement, rank_score, {string.Join(", ", counts)})
+                VALUES (1001, 1001, 0, 'Alice', 'ALICE', 7, 8, {string.Join(", ", counts.Select((_, index) => index + 1))});
+            """, Cancel);
+
+        await PostgresServer.UpgradeFromAsync(database, 22, Cancel);
+
+        var info = (await new PostgresCharacterStore(database.Open(), ItemTable.None).FindByIdAsync(1001, Cancel))!.Info;
+        Assert.Equal([1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u],
+            [info.CurrentExperience, info.Gold, info.LeagueMoney, info.SoulPoints, info.Wins, info.Losses, info.ForceMedals, info.KillMedals, info.SupportMedals]);
+        Assert.Equal((0u, 0u), (info.RankPlacement, info.RankScore));
+        foreach (var count in counts)
+        {
+            foreach (var value in (long[])[-1, uint.MaxValue + 1L])
+            {
+                var refusal = await Assert.ThrowsAsync<Npgsql.PostgresException>(
+                    () => database.ExecuteAsync($"UPDATE characters SET {count} = {value}", Cancel));
+                Assert.Equal((Npgsql.PostgresErrorCodes.CheckViolation, "counts_fit_the_client"), (refusal.SqlState, refusal.ConstraintName));
+            }
+        }
+
+        foreach (var dropped in (string[])["rank_placement", "rank_score"])
+        {
+            var refusal = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => database.ExecuteAsync($"SELECT {dropped} FROM characters", Cancel));
+            Assert.Equal(Npgsql.PostgresErrorCodes.UndefinedColumn, refusal.SqlState);
+        }
     }
 
     [Fact]
@@ -167,9 +208,9 @@ public sealed class SchemaCheckTests(PostgresServer server)
     public async Task ADatabaseNewerThanThisCodeIsAccepted()
     {
         await using var database = await server.NewDatabaseAsync(Cancel);
-        var newer = SchemaCheck.RequiredVersion + 1;
-        await database.ExecuteAsync(Recorded(newer, success: true), Cancel);
         var source = database.Open();
+        var newer = (await SchemaCheck.AppliedVersionAsync(source, Cancel))!.Value + 1;
+        await database.ExecuteAsync(Recorded(newer, success: true), Cancel);
 
         Assert.Equal(newer, await SchemaCheck.AppliedVersionAsync(source, Cancel));
         await Check(source).StartAsync(Cancel);

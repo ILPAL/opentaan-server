@@ -180,8 +180,8 @@ public sealed partial class CharacterHandlers(
     /// <summary>Deletes a character, if it belongs to the account in the slot the request names.</summary>
     /// <remarks>
     /// A deletion always carries the account's characters as they are afterwards: the
-    /// client has no other way to learn what is left. A character with a soul mate must
-    /// end that relationship before it can be deleted.
+    /// client has no other way to learn what is left. A character in a guild or with a soul
+    /// mate must leave them before it can be deleted.
     /// </remarks>
     public async ValueTask DelCharacterAsync(ClientSession session, PqDelCharacter request, CancellationToken cancellationToken)
     {
@@ -197,9 +197,16 @@ public sealed partial class CharacterHandlers(
 
         var account = session.Accounts[request.AccountSlot];
         var deletion = await store.DeleteWithStatusAsync(account.AccountId, request.CharacterId, cancellationToken).ConfigureAwait(false);
-        if (deletion == CharacterDeletion.HasSoulMate)
+        DeleteCharacterStatus? kept = deletion switch
         {
-            session.Send(new PrDelCharacter(DeleteCharacterStatus.HasSoulMate, request.AccountSlot, Catalog: null));
+            CharacterDeletion.InGuild => DeleteCharacterStatus.InGuild,
+            CharacterDeletion.HasSoulMate => DeleteCharacterStatus.HasSoulMate,
+            CharacterDeletion.InGuildAndHasSoulMate => DeleteCharacterStatus.InGuildAndHasSoulMate,
+            _ => null,
+        };
+        if (kept is { } reason)
+        {
+            session.Send(new PrDelCharacter(reason, request.AccountSlot, Catalog: null));
             return;
         }
 
@@ -263,8 +270,8 @@ public sealed partial class CharacterHandlers(
             ExperienceCeiling: bar.Ceiling,
             Gold: start.Gold,
             Gender: account.Gender,
-            RankPlacement: start.RankPlacement,
-            RankScore: start.RankScore,
+            RankPlacement: 0,
+            RankScore: 0,
             LeagueMoney: start.LeagueMoney,
             SoulPoints: start.SoulPoints,
             Wins: start.Wins,

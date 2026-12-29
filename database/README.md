@@ -58,3 +58,6 @@ same transaction as the match's base payment. The match and character key in
 | `V17__character_bingo_play.sql` | The cells filled on each bingo card, and what each completed card gave, kept when the card, character or account is gone |
 | `V18__item_options.sql` | The abilities an item was given for itself, such as those drawn for a ring or the ones a bracelet comes with |
 | `V19__purchase_gold.sql` | The gold a purchase gave the character that made it |
+| `V20__guilds.sql` | Guilds, each with exactly one master among its members, a character in one guild at most, and when a character last left one |
+| `V21__character_ranking.sql` | The ranking of characters as its last update made it, one character to a place, and when that was |
+| `V22__character_rank_columns_dropped.sql` | The place and score of `V5` dropped, which nothing changed. Servers from before `V21` read them, so apply it once none of those runs |

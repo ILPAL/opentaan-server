@@ -1,4 +1,5 @@
 using OpenTaan.GameServer.Characters;
+using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.Protocol.Items;
@@ -32,6 +33,7 @@ internal sealed class Room
 
     private readonly TakenSlot?[] _seats = new TakenSlot?[GameSlotInfo.SlotCount];
     private readonly bool[] _closed = new bool[GameSlotInfo.SlotCount];
+    private readonly SetBonuses _setBonuses;
 
     // The characters volunteering as captain while the room chooses its captains.
     private readonly HashSet<uint> _volunteers = [];
@@ -44,8 +46,13 @@ internal sealed class Room
     /// Only the rules are taken from the request. The status, the player counts and the
     /// map are the server's, and so is the grade, which its host's necklace decides.
     /// </remarks>
-    public Room(ushort number, GameSessionInfo requested, RoomMember host)
+    /// <param name="number">The room's number.</param>
+    /// <param name="requested">The rules asked for.</param>
+    /// <param name="host">Who asked for the room.</param>
+    /// <param name="setBonuses">What the characters in the room have for wearing sets of clothes.</param>
+    public Room(ushort number, GameSessionInfo requested, RoomMember host, SetBonuses setBonuses)
     {
+        _setBonuses = setBonuses;
         Number = number;
         ChannelId = host.ChannelId;
         Name = requested.Name;
@@ -184,7 +191,7 @@ internal sealed class Room
     [
         .. Enumerable.Range(0, _seats.Length)
             .Where(slot => _seats[slot] is not null)
-            .Select(slot => MatchRules.StartOf((byte)slot, startOf((byte)slot), weaponPlayed(_seats[slot]!.WeaponId), options)),
+            .Select(slot => MatchRules.StartOf((byte)slot, startOf((byte)slot), weaponPlayed(_seats[slot]!.WeaponId), AbilitiesOf(_seats[slot]!), options)),
     ];
 
     /// <summary>The level of the character in each slot, null for a slot with none, by slot.</summary>
@@ -499,8 +506,12 @@ internal sealed class Room
         Password: password,
         MapId: MapId);
 
+    // Everything a character in the room has for what it wears, as every client in the room
+    // is sent it: its health and gauge at the start of a match follow from the same list.
+    private OptionList AbilitiesOf(TakenSlot seat) => _setBonuses.AbilitiesOf(seat.Character.Worn);
+
     // The character in a slot, with the weapon its player picked for the match.
-    private static SlotOccupant Occupant(int slot, TakenSlot seat, ClientSession recipient) => new(
+    private SlotOccupant Occupant(int slot, TakenSlot seat, ClientSession recipient) => new(
         seat.Member.PlayerIdFor(recipient),
         seat.Character.CharacterId,
         seat.Character.Name,
@@ -509,7 +520,7 @@ internal sealed class Room
         Seating.TeamOf(slot),
         seat.Character.Appearance,
         seat.WeaponId,
-        seat.Character.WornOptions);
+        AbilitiesOf(seat));
 
     private sealed class TakenSlot(RoomMember member, Character character)
     {

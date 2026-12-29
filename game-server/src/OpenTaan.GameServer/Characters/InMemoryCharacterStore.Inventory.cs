@@ -126,6 +126,39 @@ public sealed partial class InMemoryCharacterStore : IInventoryStore
         }
     }
 
+    public ValueTask<SoulPointsResult> AddSoulPointsAsync(uint characterId, UsedItem item, uint points, DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            if (!_characters.TryGetValue(characterId, out var character))
+            {
+                return ValueTask.FromResult(SoulPointsResult.Refused(SoulPointsOutcome.NoSuchCharacter));
+            }
+
+            var owned = ItemsOf(characterId);
+            if (InventoryRules.Use(owned, item) is not { } use)
+            {
+                return ValueTask.FromResult(SoulPointsResult.Refused(SoulPointsOutcome.NotAsSeen));
+            }
+
+            if (InventoryRules.HasExpired(use.Item.Details, now))
+            {
+                return ValueTask.FromResult(SoulPointsResult.Refused(SoulPointsOutcome.Expired));
+            }
+
+            if (InventoryRules.WithSoulPoints(character.Info.SoulPoints, points) is not { } balance)
+            {
+                return ValueTask.FromResult(SoulPointsResult.Refused(SoulPointsOutcome.Full));
+            }
+
+            _characters[characterId] = character with { Info = character.Info with { SoulPoints = balance } };
+            TakeLocked(characterId, owned, use);
+            return ValueTask.FromResult(new SoulPointsResult(
+                SoulPointsOutcome.Added, ItemsOf(characterId), new HashSet<InventoryKind> { item.Kind }));
+        }
+    }
+
     // Takes what is used of one of owned, the items of an existing character.
     private void TakeLocked(uint characterId, StoredItem[] owned, ItemUse use) =>
         _items[characterId] =
@@ -200,10 +233,17 @@ public sealed partial class InMemoryCharacterStore : IInventoryStore
         var appearance = character.Appearance;
         var owned = ItemsOf(character.CharacterId);
         var equipment = InventoryRules.Equipment(owned);
+        var (place, rankedExperience) = _rankings?.StandingOf(character.CharacterId) ?? default;
         return character with
         {
+            Info = character.Info with
+            {
+                GuildName = _guilds?.NameOf(character.CharacterId) ?? string.Empty,
+                RankPlacement = place,
+                RankScore = rankedExperience,
+            },
             Appearance = new(appearance.Gender, appearance.Field08, appearance.Field0C, InventoryRules.Look(appearance.Slots, equipment)),
-            Worn = InventoryRules.WornOf(owned),
+            Worn = InventoryRules.WornOf(owned, ItemTable),
         };
     }
 }

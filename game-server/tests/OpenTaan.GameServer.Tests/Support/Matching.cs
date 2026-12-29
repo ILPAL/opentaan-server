@@ -21,8 +21,8 @@ internal sealed record SeatOf(Player Player, byte Slot, int Position = 0, bool G
 /// <summary>Brings players into a match and through it, as the client does. Every value is invented.</summary>
 internal static class Matching
 {
-    /// <summary>A request for a mission level, with the values a client sends for one that exists.</summary>
-    public static PqGameSessionStartMissionLevel Asking(byte level) => new(level, 0x0102, 0x0304, true);
+    /// <summary>A request for a mission level, with the values a client sends for one that exists: more turns than any test takes, unless it says how many.</summary>
+    public static PqGameSessionStartMissionLevel Asking(byte level, uint turnLimit = 0x0102) => new(level, turnLimit, 0x0304, true);
 
     /// <summary>Creates a mission room with the host in it, seats each guest, and readies them.</summary>
     public static Task<ushort> MissionRoomAsync(Player host, params Player[] guests) =>
@@ -66,9 +66,13 @@ internal static class Matching
     /// pass, and each is told the turn passes to the character in <paramref name="to"/>.
     /// </summary>
     /// <returns>The boxes the server placed for the next turn.</returns>
-    public static async Task<IReadOnlyList<GameScenarioCommandMakeItemBox>> TeamPassedAsync(Player passer, byte from, byte to, params Player[] players)
+    public static Task<IReadOnlyList<GameScenarioCommandMakeItemBox>> TeamPassedAsync(Player passer, byte from, byte to, params Player[] players) =>
+        TeamPassedAsync(passer, from, to, delay: 0x05060708, players);
+
+    /// <summary>As <see cref="TeamPassedAsync(Player, byte, byte, Player[])"/>, the turn passed having taken <paramref name="delay"/>.</summary>
+    public static async Task<IReadOnlyList<GameScenarioCommandMakeItemBox>> TeamPassedAsync(Player passer, byte from, byte to, uint delay, params Player[] players)
     {
-        var pass = new PcGamePlayPassTurn(from, 0x0102, 0x0304, 0x01, 0x05060708);
+        var pass = new PcGamePlayPassTurn(from, 0x0102, 0x0304, 0x01, delay);
         await passer.SendAsync(pass);
         await EveryoneToldAsync(pass, PcGamePlayPassTurn.TryRead, [.. players.Where(player => player != passer)]);
         return await TeamTurnPassedAsync(from, to, players);
@@ -444,7 +448,7 @@ internal static class Matching
             InitialAngle: 0x11121314,
             [0x64],
             Seed: 0x15161718),
-        TotalStats: 0x191A1B1C,
+        Delay: 0x191A1B1C,
         AmmoAddition: 0x1D1E,
         new IntegrityReport(0x1F202122, 0x23242526, 0x27, 0x28292A2B, 0x2C2D2E2F, 0x30313233));
 

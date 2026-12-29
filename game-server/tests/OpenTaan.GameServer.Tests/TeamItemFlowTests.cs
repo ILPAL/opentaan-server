@@ -253,6 +253,9 @@ public sealed class TeamItemFlowTests
         await FinishedAsync(0, host, second, third);
         await TeamTurnPassedAsync(0, 2, host, second, third);
 
+        // The shot took longer than its teammate's pass, so the teammate has the next round's first turn.
+        await TeamPassedAsync(second, 2, 1, host, second, third);
+        await TeamPassedAsync(third, 1, 2, host, second, third);
         await TeamPassedAsync(second, 2, 1, host, second, third);
         await TeamPassedAsync(third, 1, 2, host, second, third);
         await TeamPassedAsync(second, 2, 0, host, second, third);
@@ -396,7 +399,7 @@ public sealed class TeamItemFlowTests
     private static async Task ThirdDiesAsync(Player host, Player second, Player third)
     {
         await third.SendAsync(new PqGamePlayMakeGhost(1));
-        await EveryoneToldAsync(new PcGamePlayMakeGhost(1, 500, Ground, 1), PcGamePlayMakeGhost.TryRead, host, second, third);
+        await EveryoneToldAsync(new PcGamePlayMakeGhost(1, 500, Ground, 0), PcGamePlayMakeGhost.TryRead, host, second, third);
     }
 
     // The player passes the turn of the character in slot, and the others are passed the pass.
@@ -438,7 +441,7 @@ public sealed class TeamItemFlowTests
                 played.InitialAngle,
                 played.HitSlots,
                 played.Seed),
-            shot.TotalStats,
+            shot.Delay,
             shot.AmmoAddition,
             shot.Integrity);
     }

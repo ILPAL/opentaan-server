@@ -13,6 +13,9 @@ internal static class InventoryRules
     /// </summary>
     internal static readonly DateTimeOffset LastExpiry = new(2079, 6, 1, 0, 0, 0, TimeSpan.Zero);
 
+    /// <summary>The most soul points an item may bring a character to. What a match pays is not held to it.</summary>
+    internal const uint MostSoulPoints = 10_000;
+
     /// <summary>
     /// Where <paramref name="grants"/> go among <paramref name="owned"/>, in the order given, or
     /// null if they do not all fit. An item worn as a part takes it, and the item there moves
@@ -116,7 +119,7 @@ internal static class InventoryRules
     /// </summary>
     /// <remarks>
     /// A move never joins two stacks: the client shows no way to, and the two swap instead.
-    /// Which items may be worn as which part is the client's to check.
+    /// Which items may be worn as which part is checked before: see <see cref="ItemTable.IsWornAs"/>.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">A place is one no inventory has.</exception>
     internal static Placement? Move(IReadOnlyList<StoredItem> owned, SeenItem item, ItemPlace destination, uint destinationItemId)
@@ -164,6 +167,14 @@ internal static class InventoryRules
         return owned.Where(item.Is).Select(stored => (ItemUse?)new ItemUse(stored)).SingleOrDefault();
     }
 
+    /// <summary>
+    /// The soul points a character that has <paramref name="balance"/> of them has once an item
+    /// gives it <paramref name="points"/> more, or null if they do not all fit under
+    /// <see cref="MostSoulPoints"/>: the client does not use an item that would go past it.
+    /// </summary>
+    internal static uint? WithSoulPoints(uint balance, uint points) =>
+        (ulong)balance + points <= MostSoulPoints ? balance + points : null;
+
     /// <summary>Whether <paramref name="item"/> has expired by <paramref name="now"/>: it expires at the moment its expiry names.</summary>
     internal static bool HasExpired(ItemDetails item, DateTimeOffset now) => HasExpired(item.ExpiresAt, now);
 
@@ -184,17 +195,21 @@ internal static class InventoryRules
         return parts;
     }
 
-    /// <summary>What <paramref name="owned"/> has among the equipment with abilities of its own, in the order of the parts.</summary>
-    internal static WornEquipment WornOf(IEnumerable<StoredItem> owned)
+    /// <summary>
+    /// The equipment among <paramref name="owned"/>, in the order of the parts it is worn as,
+    /// without any item worn as a part that <paramref name="itemTable"/> says it is not made for.
+    /// </summary>
+    internal static WornEquipment WornOf(IEnumerable<StoredItem> owned, ItemTable itemTable)
     {
         ArgumentNullException.ThrowIfNull(owned);
+        ArgumentNullException.ThrowIfNull(itemTable);
 
         return new(
         [
             .. owned
-                .Where(item => item.Place.Kind == InventoryKind.Equipment && item.Details.Options is not null)
+                .Where(item => item.Place.Kind == InventoryKind.Equipment && itemTable.IsWornAs(item.Details.ItemId, item.Place.Position))
                 .OrderBy(item => item.Place.Position)
-                .Select(item => new WornAbilities(item.Details.Options!, item.Details.ExpiresAt)),
+                .Select(item => new WornItem(item.Details.ItemId, item.Details.Options, item.Details.ExpiresAt)),
         ]);
     }
 

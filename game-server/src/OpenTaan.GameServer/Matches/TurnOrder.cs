@@ -2,26 +2,42 @@ using OpenTaan.GameServer.Rooms;
 
 namespace OpenTaan.GameServer.Matches;
 
-/// <summary>Which character a match's next turn goes to: the teams take turns, each going through its own characters in slot order.</summary>
+/// <summary>Which character a match's next turn goes to: the teams take turns, and each team goes round its own characters, the least delayed first.</summary>
 /// <remarks>
 /// <para>
-/// After a character of one team, the turn goes to the other team's next character in play:
-/// the first in slot order after the last of that team to have had a turn, or round again
-/// from its lowest. So two against two, seated in slots 0 and 1 against 2 and 3, play 0, 2,
-/// 1, 3, and no team plays twice in a row while the other has a character left.
+/// After a character of one team, the turn goes to the other team, so no team plays twice in
+/// a row while the other has a character left. A team with no character in play is passed
+/// over. Which team a character is on is where its slot is drawn; see <see cref="Seating.TeamOf"/>.
 /// </para>
 /// <para>
-/// A team with no character in play is passed over, so a team left alone plays every turn,
-/// and a mission, whose players are all on one team, goes through them in slot order. Which
-/// team a character is on is where its slot is drawn; see <see cref="Seating.TeamOf"/>.
+/// A team goes round its characters: each has one turn before any has another, so nobody is
+/// kept waiting by a teammate that plays fast. Within a round, the turn goes to the character
+/// whose turns have taken the least so far, and of several to the one in the lowest slot. So
+/// two against two, seated in slots 0 and 1 against 2 and 3, play 0, 2, 1, 3 at first, and
+/// if 0 took longer than 1, then 1, 2 or 3, and 0.
+/// </para>
+/// <para>
+/// Where no delays are given, as in a mission, each round goes in slot order.
 /// </para>
 /// </remarks>
 public sealed class TurnOrder
 {
-    private readonly Dictionary<byte, byte> _lastOfTeam = [];
+    // Every character that has had a turn in the round its team is in.
+    private readonly HashSet<byte> _played = [];
+    private readonly Dictionary<byte, ulong> _delays = [];
 
-    /// <summary>Records that the character in <paramref name="slot"/> has the turn.</summary>
-    public void Played(byte slot) => _lastOfTeam[Seating.TeamOf(slot)] = slot;
+    /// <summary>Records that the character in <paramref name="slot"/> has the turn, which starts its team's next round if it has had one in this.</summary>
+    public void Played(byte slot)
+    {
+        if (!_played.Add(slot))
+        {
+            _played.RemoveWhere(other => Seating.TeamOf(other) == Seating.TeamOf(slot));
+            _played.Add(slot);
+        }
+    }
+
+    /// <summary>Records that the turn the character in <paramref name="slot"/> has just had took <paramref name="delay"/>.</summary>
+    public void Delayed(byte slot, uint delay) => _delays[slot] = DelayOf(slot) + delay;
 
     /// <summary>
     /// The slot of the character whose turn comes after the turn of the one in
@@ -34,23 +50,18 @@ public sealed class TurnOrder
         ArgumentNullException.ThrowIfNull(inPlay);
 
         var team = Seating.TeamOf(slot);
-        return NextOf(OtherTeam(team), inPlay) ?? NextOf(team, inPlay);
+        return NextOf(inPlay.Where(other => Seating.TeamOf(other) != team))
+            ?? NextOf(inPlay.Where(other => Seating.TeamOf(other) == team && other != slot))
+            ?? (inPlay.Contains(slot) ? slot : null);
     }
 
-    private static byte OtherTeam(byte team) => team == 1 ? (byte)2 : (byte)1;
-
-    // The team's next character in play: the first in slot order after the last of the team
-    // to have had a turn, round again from its lowest; its lowest when none of it has had one.
-    private byte? NextOf(byte team, IReadOnlyCollection<byte> inPlay)
+    // The next of a team's characters: the least delayed of those still to play in its round
+    // or, once every one has, of them all; null when there is none.
+    private byte? NextOf(IEnumerable<byte> members)
     {
-        var members = inPlay.Where(slot => Seating.TeamOf(slot) == team).Order().ToArray();
-        if (members.Length == 0)
-        {
-            return null;
-        }
-
-        return _lastOfTeam.TryGetValue(team, out var last)
-            ? members.FirstOrDefault(slot => slot > last, members[0])
-            : members[0];
+        byte[] ordered = [.. members.OrderBy(_played.Contains).ThenBy(DelayOf).ThenBy(slot => slot)];
+        return ordered.Length > 0 ? ordered[0] : null;
     }
+
+    private ulong DelayOf(byte slot) => _delays.GetValueOrDefault(slot);
 }

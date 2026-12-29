@@ -36,6 +36,9 @@ public sealed record MatchPayment(uint CharacterId, byte Slot, MatchEnding Endin
     /// <summary>The medal increments shown in the result row.</summary>
     public MedalAwards Medals { get; init; }
 
+    /// <summary>The points it earned the guild its character is in when the match is kept, if it is in one.</summary>
+    public uint GuildPoints { get; init; }
+
     /// <summary>The part of this payment shown as an accessory bonus in the result row.</summary>
     internal ResultBonus? AccessoryBonus { get; init; }
 
