@@ -9,7 +9,7 @@ public sealed class SoulMateCodecTests
     private const uint RequesterId = 0x11223344;
     private const string Name = "Rồng";
 
-    private static readonly SoulMateInfo Mate = new(MateId, 0x0506, Name, 0x0708090A, 0x11121314, 0x21222324, "Stage");
+    private static readonly SoulMateInfo Mate = new(MateId, 0x0506, Name, new GameDateTime(0x0708090A), 0x11121314, 0x21222324, "Stage");
     private static readonly byte[] MateBytes =
     [
         .. Encoded.UInt32(MateId), .. Encoded.UInt16(0x0506), .. Encoded.Utf16(Name), .. Encoded.UInt32(0x0708090A),
@@ -53,13 +53,6 @@ public sealed class SoulMateCodecTests
         body[^2] = (byte)'x';
         Assert.Equal(PacketError.UnexpectedValue, PcSoulMateAddSoulMate.TryRead(body).Error);
         Assert.Throws<InvalidOperationException>(() => Encoded.Bytes((packet with { Appearances = [] }).Write));
-    }
-
-    [Fact]
-    public void RelationshipDatesUseUtcDaysAndFourSecondTicks()
-    {
-        Assert.Equal(0x00010001u, SoulMateInfo.PackStartDate(new DateTimeOffset(1900, 1, 2, 7, 0, 7, TimeSpan.FromHours(7))));
-        Assert.Equal(0x545FFFFFu, SoulMateInfo.PackStartDate(new DateTimeOffset(2200, 1, 1, 23, 59, 59, TimeSpan.Zero)));
     }
 
     [Fact]

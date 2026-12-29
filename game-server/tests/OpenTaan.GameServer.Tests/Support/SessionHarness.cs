@@ -292,13 +292,13 @@ internal static class SessionHarness
         var guildSettings = Options.Create(guildOptions ?? ShippedGuildOptions());
         guildStore ??= new InMemoryGuildStore(memoryCharacters, guildSettings, time);
         var guilds = new GuildSystem(guildStore, friends, guildSettings);
-        var soulMates = new SoulMateSystem(soulMateStore ?? new InMemorySoulMateStore(memoryCharacters, time), friends);
+        var clock = new ClientClock(time ?? TimeProvider.System);
+        var soulMates = new SoulMateSystem(soulMateStore ?? new InMemorySoulMateStore(memoryCharacters, time), friends, clock);
         var rewards = Options.Create(rewardOptions ?? ShippedRewardOptions());
         var logins = new LoggedInAccounts();
         payouts ??= new MatchPayouts(characterStore, rewards, time ?? TimeProvider.System, NullLogger<MatchPayouts>.Instance);
         var mail = new MailSystem(characterStore as IMailStore ?? memoryCharacters, logins, payouts,
             time ?? TimeProvider.System, NullLogger<MailSystem>.Instance);
-        var clock = new ClientClock(time ?? TimeProvider.System);
         var inventoryStore = characterStore as IInventoryStore ?? memoryCharacters;
         bingo ??= TestBingo;
         var abilities = new ItemAbilities(items ?? TestItems, random ?? Random.Shared);

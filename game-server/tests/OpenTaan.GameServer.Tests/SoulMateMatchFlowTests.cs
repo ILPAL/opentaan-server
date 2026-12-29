@@ -81,6 +81,25 @@ public sealed class SoulMateMatchFlowTests
         await AssertSoulPointUpdateAsync(returned, winPoints);
     }
 
+    [Fact]
+    public async Task TheDayTwoBecameSoulMatesIsTheOneTheHostsClockHad()
+    {
+        // At three in the morning in Hanoi, when it was still the day before in UTC, and seen two days later.
+        var hanoi = TimeZoneInfo.CreateCustomTimeZone("Test +07:00", TimeSpan.FromHours(7), "Test +07:00", "Test +07:00");
+        var characters = new InMemoryCharacterStore();
+        var soulMates = new InMemorySoulMateStore(characters, new FixedTime(new DateTimeOffset(2026, 12, 28, 20, 0, 0, TimeSpan.Zero)));
+        var services = SessionHarness.Services(requireRegistration: false, characterStore: characters, soulMateStore: soulMates,
+            channelOptions: Channels(), time: new FixedTime(new DateTimeOffset(2026, 12, 31, 9, 30, 0, TimeSpan.Zero), hanoi));
+        await using var one = await ArriveAsync(services, ChannelId, "Kimi");
+        await using var other = await ArriveAsync(services, ChannelId, "Linh");
+        await PairAsync(soulMates, one, other);
+
+        await EnterLobbyAsync(one);
+
+        var mate = Assert.Single((await one.ReceiveAsync(PcSoulMateAddSoulMate.TryRead)).MateInfos);
+        Assert.Equal(GameDateTime.FromDateTime(new DateTime(2026, 12, 29, 3, 0, 0, DateTimeKind.Unspecified)), mate.RelationshipStartDate);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

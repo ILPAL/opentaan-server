@@ -199,8 +199,10 @@ commit together, as do accepting a gold letter and crediting its gold.
 Soulmate invitations, replies and removal also use `messenger`. Each character
 can have two soulmates. Invitations expire after two minutes and both sides of
 an accepted relationship are stored together. The lobby restores saved soulmates,
-their presence, and persisted soul-point balances and bonus preferences. The game
-connection accepts changes to the EXP and gold bonus preferences.
+their presence, and persisted soul-point balances and bonus preferences. The day two
+characters became soulmates is shown in the time zone of the host, as
+[every other time](#items-and-the-shop) is. The game connection accepts changes to the
+EXP and gold bonus preferences.
 
 When both soulmates finish on the same team, their shared total and weekly
 counters gain `Rewards:SoulMateWinPoints` for a win or `Rewards:SoulMateLossPoints`
