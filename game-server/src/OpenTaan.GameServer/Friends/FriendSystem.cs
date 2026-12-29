@@ -463,8 +463,7 @@ public sealed class FriendSystem
         var status = record.Relationship switch
         {
             FriendRelationship.Confirmed => FriendStatus.Normal,
-            FriendRelationship.PendingOutgoing => FriendStatus.PendingOutgoing,
-            FriendRelationship.PendingIncoming => FriendStatus.PendingIncoming,
+            FriendRelationship.PendingOutgoing or FriendRelationship.PendingIncoming => FriendStatus.Pending,
             FriendRelationship.Blocked => FriendStatus.Blocked,
             _ => throw new ArgumentOutOfRangeException(nameof(record)),
         };
