@@ -5,14 +5,18 @@ namespace OpenTaan.Protocol.Connection;
 /// <summary>The answer to <see cref="PqFirstPacket"/>.</summary>
 /// <remarks>
 /// No recorded session carries one, so the layout comes from the client's own reader.
-/// A real client answered with status 0 and value 1 goes on to log in; what it does
-/// with other values is not established yet.
+/// A real client answered with status 0 goes on to log in; what it does with other
+/// values is not established yet.
 /// </remarks>
 /// <param name="Status">0 lets the client go on to log in.</param>
-/// <param name="ServerValue">Meaning not established yet; servers have sent 1.</param>
+/// <param name="ServerTime">
+/// The server's time now. The client counts on from it for as long as it runs, and its
+/// count is the time it holds every date it is sent against: when items expire, and
+/// which of its own dated pictures it shows.
+/// </param>
 /// <param name="TrailingBool">Read by the client and discarded. Send 0.</param>
 [WireClass("PrFirstPacket")]
-public sealed record PrFirstPacket(byte Status, uint ServerValue, byte TrailingBool = 0) : IPacket
+public sealed record PrFirstPacket(byte Status, GameDateTime ServerTime, byte TrailingBool = 0) : IPacket
 {
     /// <summary>The id that leads the body, computed from the wire name.</summary>
     public static uint RegistryId => WireIdentity<PrFirstPacket>.RegistryId;
@@ -23,9 +27,9 @@ public sealed record PrFirstPacket(byte Status, uint ServerValue, byte TrailingB
         var reader = new PacketReader(body);
         reader.ExpectRegistryId(RegistryId);
         var status = reader.ReadByte();
-        var serverValue = reader.ReadUInt32();
+        var serverTime = GameDateTime.ReadFrom(ref reader);
         var trailingBool = reader.ReadByte();
-        return reader.Finish(new PrFirstPacket(status, serverValue, trailingBool));
+        return reader.Finish(new PrFirstPacket(status, serverTime, trailingBool));
     }
 
     /// <summary>Writes the body.</summary>
@@ -34,7 +38,7 @@ public sealed record PrFirstPacket(byte Status, uint ServerValue, byte TrailingB
         var writer = new PacketWriter(destination);
         writer.WriteUInt32(RegistryId);
         writer.WriteByte(Status);
-        writer.WriteUInt32(ServerValue);
+        ServerTime.WriteTo(writer);
         writer.WriteByte(TrailingBool);
     }
 }

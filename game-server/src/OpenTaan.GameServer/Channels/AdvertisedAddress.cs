@@ -19,9 +19,12 @@ public enum AddressSource
     /// network; behind a router or in a container, an address the outside cannot reach.
     /// </summary>
     Detected,
+
+    /// <summary>The address a client's own connection arrived at, which that client can reach again.</summary>
+    Reached,
 }
 
-/// <summary>The address the client is told the server's channels are at.</summary>
+/// <summary>An address the client is told to connect to: the channels', or the messenger's.</summary>
 /// <param name="Address">An IPv4 address.</param>
 /// <param name="Port">The TCP port.</param>
 /// <param name="Source">How the address was chosen.</param>
@@ -57,6 +60,18 @@ public sealed record AdvertisedAddress(IPAddress Address, ushort Port, AddressSo
 
         return new AdvertisedAddress(detect(), port, AddressSource.Detected);
     }
+
+    /// <summary>
+    /// The address and port a client's connection arrived at, which that client can reach
+    /// again; null when it is not IPv4, the only kind the client can be told.
+    /// </summary>
+    /// <param name="arrivedAt">The server's end of the client's connection.</param>
+    public static AdvertisedAddress? Reached(EndPoint? arrivedAt) =>
+        arrivedAt is IPEndPoint endPoint
+        && (endPoint.Address.IsIPv4MappedToIPv6 ? endPoint.Address.MapToIPv4() : endPoint.Address) is
+            { AddressFamily: AddressFamily.InterNetwork } address
+            ? new AdvertisedAddress(address, checked((ushort)endPoint.Port), AddressSource.Reached)
+            : null;
 
     /// <summary>
     /// The IPv4 address of the network interface this machine would send from, or the

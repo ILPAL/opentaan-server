@@ -85,7 +85,7 @@ public sealed class CharacterCatalogCodecTests
     [Fact]
     public void AnInventoryIsItsTypeTwoBytesAndAnEmptyItemList()
     {
-        var reply = new PrSelectCharacter([], [new Inventory(0x0A0B0C0D, 0x0E, 0x0F)], [], [], [], []);
+        var reply = new PrSelectCharacter([], [new Inventory(0x0A0B0C0D, 0x0E, 0x0F, [])], [], [], [], []);
 
         byte[] expected =
         [
@@ -100,22 +100,7 @@ public sealed class CharacterCatalogCodecTests
         ];
 
         Assert.Equal(expected, Encoded.Bytes(reply.Write));
-        Assert.Equal(new Inventory(0x0A0B0C0D, 0x0E, 0x0F), Assert.Single(PrSelectCharacter.TryRead(expected).Packet!.ItemInventories));
-    }
-
-    [Fact]
-    public void AnInventoryHoldingItemsIsRefusedUntilItemsAreSupported()
-    {
-        byte[] body =
-        [
-            .. Encoded.UInt32(PrSelectCharacter.RegistryId),
-            .. Encoded.UInt32(0),
-            .. Encoded.UInt32(1),
-            .. Encoded.UInt32(Inventory.RegistryId), .. Encoded.UInt32(2), 0x00, 0x00, .. Encoded.UInt32(1),
-            .. new byte[64],
-        ];
-
-        Assert.Equal(PacketError.Unsupported, PrSelectCharacter.TryRead(body).Error);
+        Assert.Equal(new Inventory(0x0A0B0C0D, 0x0E, 0x0F, []), Assert.Single(PrSelectCharacter.TryRead(expected).Packet!.ItemInventories));
     }
 
     [Fact]

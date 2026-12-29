@@ -15,7 +15,10 @@ namespace OpenTaan.Protocol.Rooms;
 /// </remarks>
 /// <param name="RoomNumber">The room's number, by which every other packet names it.</param>
 /// <param name="Status">Where the room stands. Never 0.</param>
-/// <param name="Grade">Left 0 by the client's create dialog. Meaning not established yet.</param>
+/// <param name="Grade">
+/// <see cref="SuperGrade"/> for a Super room, which the client lists above the others with
+/// an icon and draws with its own background, or 0. The client's create dialog leaves it 0.
+/// </param>
 /// <param name="Name">The room's name.</param>
 /// <param name="GameType">The kind of match the room plays.</param>
 /// <param name="GameMode">The rules its match is played by.</param>
@@ -38,6 +41,9 @@ public sealed record GameSessionInfo(
     string? Password,
     ushort MapId)
 {
+    /// <summary>The <see cref="Grade"/> of a Super room.</summary>
+    public const byte SuperGrade = 1;
+
     /// <summary>The id that leads it, computed from the wire name.</summary>
     public static uint RegistryId => WireIdentity<GameSessionInfo>.RegistryId;
 

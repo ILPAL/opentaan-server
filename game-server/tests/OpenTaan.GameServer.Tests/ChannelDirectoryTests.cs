@@ -141,5 +141,5 @@ public sealed class ChannelDirectoryTests
             ],
             []);
 
-    private static ClientSession NewSession(long id) => new(id, null, Stream.Null, Services);
+    private static ClientSession NewSession(long id) => new(id, null, null, Stream.Null, Services);
 }

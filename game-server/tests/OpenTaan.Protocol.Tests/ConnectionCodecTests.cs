@@ -7,10 +7,10 @@ namespace OpenTaan.Tests.Protocol;
 public sealed class ConnectionCodecTests
 {
     [Fact]
-    public void TheFirstPacketAnswerIsTheStatusThenTheValueThenTheTrailingByte()
+    public void TheFirstPacketAnswerIsTheStatusThenTheServerTimeThenTheTrailingByte()
     {
         // Three different values, so a field written in the wrong place shows.
-        var answer = new PrFirstPacket(0x11, 0x44332211, 0x01);
+        var answer = new PrFirstPacket(0x11, new GameDateTime(0x44332211), 0x01);
 
         byte[] expected = [.. Encoded.UInt32(PrFirstPacket.RegistryId), 0x11, 0x11, 0x22, 0x33, 0x44, 0x01];
 
@@ -21,9 +21,18 @@ public sealed class ConnectionCodecTests
     [Fact]
     public void TheFirstPacketAnswerSendsZeroInTheTrailingByteUnlessToldOtherwise()
     {
-        var written = Encoded.Bytes(new PrFirstPacket(0, 1).Write);
+        var written = Encoded.Bytes(new PrFirstPacket(0, new GameDateTime(1)).Write);
 
         Assert.Equal(0, written[^1]);
+    }
+
+    [Fact]
+    public void AFirstPacketAnswerWhoseTimeOfDayIsPastTheEndOfItsDayIsRefused()
+    {
+        // 21,600 steps of four seconds make a day, so its time of day is a step too late.
+        byte[] body = [.. Encoded.UInt32(PrFirstPacket.RegistryId), 0x00, .. Encoded.UInt32((21_600u << 16) | 1), 0x00];
+
+        Assert.Equal(PacketError.UnexpectedValue, PrFirstPacket.TryRead(body).Error);
     }
 
     [Fact]

@@ -2,6 +2,8 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using Microsoft.Extensions.Options;
+using OpenTaan.GameServer.Channels;
+using OpenTaan.GameServer.Messenger;
 using OpenTaan.GameServer.Sessions;
 
 namespace OpenTaan.GameServer;
@@ -35,6 +37,7 @@ public sealed partial class GameListener(
         var listener = new TcpListener(IPAddress.Parse(settings.BindAddress), settings.Port);
         listener.Start();
         var bound = (IPEndPoint)listener.LocalEndpoint;
+        OpenMessenger(services.Channels.Address);
         _bound.TrySetResult(bound);
         LogListening(logger, bound.Address, bound.Port);
 
@@ -76,7 +79,24 @@ public sealed partial class GameListener(
         finally
         {
             listener.Stop();
+            services.Messenger.StopAdvertising();
             await Task.WhenAll(sessions.Values).ConfigureAwait(false);
+        }
+    }
+
+    // Only a configured address is one the outside is known to reach. Without one, each
+    // client is told the address its own game connection arrived at; see MessengerRoutes.
+    private void OpenMessenger(AdvertisedAddress channels)
+    {
+        if (channels.Source == AddressSource.Configured)
+        {
+            services.Messenger.Open(channels.ToWire());
+            LogMessengerAt(logger, channels.Address, channels.Port);
+        }
+        else
+        {
+            services.Messenger.Open(configured: null);
+            LogMessengerAtEachConnection(logger);
         }
     }
 
@@ -84,8 +104,19 @@ public sealed partial class GameListener(
     {
         try
         {
-            var session = new ClientSession(id, remote, new NetworkStream(socket, ownsSocket: true), services);
+            await using var stream = new NetworkStream(socket, ownsSocket: true);
+            if (services.Messenger.ExpectsFrom(remote.Address)
+                && await MessengerConnection.TryRunAsync(stream, remote.Address, services, stoppingToken).ConfigureAwait(false))
+            {
+                return;
+            }
+
+            var session = new ClientSession(id, remote, socket.LocalEndPoint, stream, services);
             await session.RunAsync(stoppingToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // The host stopped during the messenger lookahead.
         }
         catch (Exception exception)
         {
@@ -100,6 +131,13 @@ public sealed partial class GameListener(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Listening for game clients on {Address}:{Port}")]
     private static partial void LogListening(ILogger logger, IPAddress address, int port);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Clients are told the messenger is at {Address}:{Port}")]
+    private static partial void LogMessengerAt(ILogger logger, IPAddress address, int port);
+
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "Each client is told the messenger is at the address its game connection arrived at")]
+    private static partial void LogMessengerAtEachConnection(ILogger logger);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Refused a connection from {RemoteEndPoint}: {Admission}")]
     private static partial void LogRefused(ILogger logger, IPEndPoint remoteEndPoint, Admission admission);

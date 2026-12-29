@@ -16,8 +16,8 @@ namespace OpenTaan.Protocol.Characters;
 /// <param name="ExperienceCeiling">The total at which the next level begins. Always above the floor.</param>
 /// <param name="Gold">Gold, the everyday currency.</param>
 /// <param name="Gender">The character's gender, which is the account's.</param>
-/// <param name="RankPlacement">Position in the ranking.</param>
-/// <param name="RankScore">Ranking points gathered in total.</param>
+/// <param name="RankPlacement">The character's place in the ranking, or 0 when it has none. Outside its ranking page, the client shows it only from level 71.</param>
+/// <param name="RankScore">The number the character is ranked with, which the client heads as experience in the ranking.</param>
 /// <param name="LeagueMoney">League money, the currency of the league shop.</param>
 /// <param name="SoulPoints">Soul points. Not experience.</param>
 /// <param name="Wins">Matches won.</param>

@@ -1,16 +1,21 @@
 using OpenTaan.GameServer.Characters;
+using OpenTaan.GameServer.Inventories;
+using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Sessions;
+using OpenTaan.Protocol.Items;
 using OpenTaan.Protocol.Lobby;
+using OpenTaan.Protocol.Matches;
 using OpenTaan.Protocol.Rooms;
 
 namespace OpenTaan.GameServer.Rooms;
 
-/// <summary>A room: its rules, its slots, and who hosts it. Changed only under <see cref="RoomDirectory"/>'s lock.</summary>
+/// <summary>A room: its rules, its slots, who hosts it, and the match it plays. Changed only under <see cref="RoomDirectory"/>'s lock.</summary>
 /// <remarks>
 /// <para>
 /// A room has <see cref="GameSlotInfo.SlotCount"/> slots, on two teams as
 /// <see cref="Seating"/> describes. In a mission room the second team's slots are closed
-/// for good: that side of a mission is played by the server.
+/// for good: that side is the mission's own enemies, which every client plays from its own
+/// copy of the mission.
 /// </para>
 /// <para>
 /// What the room holds and what its members and the lobby are sent come from the same
@@ -19,13 +24,19 @@ namespace OpenTaan.GameServer.Rooms;
 /// </remarks>
 internal sealed class Room
 {
-    // The map a new room has: the first map in a room of teams, and 0 in a mission room,
-    // as the reference sessions have them. The create dialog sends 0 for both.
+    /// <summary>The mission a new mission room plays until its host picks another, as the reference sessions have it.</summary>
+    public const ushort FirstMission = 0;
+
+    // The map a new room of teams has, as the reference sessions have it. The create
+    // dialog sends 0 for both kinds of room.
     private const ushort FirstMap = 1;
-    private const ushort MissionMap = 0;
 
     private readonly TakenSlot?[] _seats = new TakenSlot?[GameSlotInfo.SlotCount];
     private readonly bool[] _closed = new bool[GameSlotInfo.SlotCount];
+    private readonly SetBonuses _setBonuses;
+
+    // The characters volunteering as captain while the room chooses its captains.
+    private readonly HashSet<uint> _volunteers = [];
 
     /// <summary>
     /// A room numbered <paramref name="number"/> in <paramref name="host"/>'s channel, with
@@ -33,10 +44,15 @@ internal sealed class Room
     /// </summary>
     /// <remarks>
     /// Only the rules are taken from the request. The status, the player counts and the
-    /// map are the server's, and the field the create dialog leaves at 0 stays 0.
+    /// map are the server's, and so is the grade, which its host's necklace decides.
     /// </remarks>
-    public Room(ushort number, GameSessionInfo requested, RoomMember host)
+    /// <param name="number">The room's number.</param>
+    /// <param name="requested">The rules asked for.</param>
+    /// <param name="host">Who asked for the room.</param>
+    /// <param name="setBonuses">What the characters in the room have for wearing sets of clothes.</param>
+    public Room(ushort number, GameSessionInfo requested, RoomMember host, SetBonuses setBonuses)
     {
+        _setBonuses = setBonuses;
         Number = number;
         ChannelId = host.ChannelId;
         Name = requested.Name;
@@ -44,7 +60,7 @@ internal sealed class Room
         GameType = requested.GameType;
         GameMode = requested.GameMode;
         ChanceMode = requested.ChanceMode;
-        MapId = IsMission ? MissionMap : FirstMap;
+        MapId = IsMission ? FirstMission : FirstMap;
         Host = host;
 
         for (var slot = 0; slot < _closed.Length; slot++)
@@ -83,14 +99,32 @@ internal sealed class Room
     /// <summary>A mission's difficulty: 0, the easiest, until the host changes it. Always 0 outside a mission room.</summary>
     public byte Difficulty { get; private set; }
 
-    /// <summary>Where the room stands: waiting, until matches are played.</summary>
-    public RoomStatus Status => RoomStatus.Waiting;
+    /// <summary>Where the room stands: waiting for players, or playing a match, its result screen included.</summary>
+    public RoomStatus Status { get; private set; } = RoomStatus.Waiting;
+
+    /// <summary>
+    /// Whether it is a Super room, as its host's necklace made it when <see cref="Regrade"/>
+    /// last looked.
+    /// </summary>
+    public bool IsSuper { get; private set; }
+
+    /// <summary>The room's grade, as the client is told it.</summary>
+    public byte Grade => IsSuper ? GameSessionInfo.SuperGrade : (byte)0;
+
+    /// <summary>The match the room plays, from its start until the room waits again, or null.</summary>
+    public Match? Match { get; private set; }
 
     /// <summary>The connection hosting the room.</summary>
     public RoomMember Host { get; private set; }
 
     /// <summary>Whether the room plays missions.</summary>
     public bool IsMission => GameType == GameType.Mission;
+
+    /// <summary>
+    /// Whether the room is choosing its captains: from its host's asking until its match
+    /// starts, or its game mode changes.
+    /// </summary>
+    public bool IsChoosingCaptains { get; private set; }
 
     /// <summary>Whether no slot holds a character.</summary>
     public bool IsEmpty => SeatedCount == 0;
@@ -104,6 +138,16 @@ internal sealed class Room
     /// <summary>The connections in the room, each once, in the order of the first slot each holds.</summary>
     public IReadOnlyList<RoomMember> Members() =>
         [.. _seats.OfType<TakenSlot>().Select(seat => seat.Member).DistinctBy(member => member.Session)];
+
+    /// <summary>The connections with characters on team <paramref name="team"/>, each once, in the order of the first slot each holds there.</summary>
+    public IReadOnlyList<RoomMember> MembersOn(byte team) =>
+    [
+        .. Enumerable.Range(0, _seats.Length)
+            .Where(slot => Seating.TeamOf(slot) == team)
+            .Select(slot => _seats[slot]?.Member)
+            .OfType<RoomMember>()
+            .DistinctBy(member => member.Session),
+    ];
 
     /// <summary>What each slot holds, by index.</summary>
     public IReadOnlyList<SlotUse> Uses() => [.. Enumerable.Range(0, _seats.Length).Select(UseOf)];
@@ -130,6 +174,105 @@ internal sealed class Room
     /// <summary>The connection whose character is in slot <paramref name="slot"/>, which must hold one.</summary>
     public RoomMember MemberIn(byte slot) =>
         _seats[slot]?.Member ?? throw new InvalidOperationException($"Slot {slot} holds no character.");
+
+    /// <summary>Whether every character in the room is ready to start, its host's apart: the host starts the match instead.</summary>
+    public bool GuestsReady => _seats.OfType<TakenSlot>().All(seat => seat.Member.Session == Host.Session || seat.IsReady);
+
+    /// <summary>The connection playing the character in each slot, by slot: the slots holding characters only.</summary>
+    public IReadOnlyDictionary<byte, ClientSession> PlayersBySlot() => Enumerable.Range(0, _seats.Length)
+        .Where(slot => _seats[slot] is not null)
+        .ToDictionary(slot => (byte)slot, slot => _seats[slot]!.Member.Session);
+
+    /// <summary>How each character in the room starts a match, in the order of their slots.</summary>
+    /// <param name="options">The match settings.</param>
+    /// <param name="startOf">Where the character in a slot starts.</param>
+    /// <param name="weaponPlayed">The weapon a character plays with, from the one it picked: asked once for each character.</param>
+    public IReadOnlyList<GameSlotPlayInfo> PlayData(MatchOptions options, Func<byte, StartPoint> startOf, Func<ushort, ushort> weaponPlayed) =>
+    [
+        .. Enumerable.Range(0, _seats.Length)
+            .Where(slot => _seats[slot] is not null)
+            .Select(slot => MatchRules.StartOf((byte)slot, startOf((byte)slot), weaponPlayed(_seats[slot]!.WeaponId), AbilitiesOf(_seats[slot]!), options)),
+    ];
+
+    /// <summary>The level of the character in each slot, null for a slot with none, by slot.</summary>
+    public IReadOnlyList<ushort?> Levels() => [.. _seats.Select(seat => seat?.Character.Info.Level)];
+
+    /// <summary>The character in each slot as it is now, null for a slot with none, by slot.</summary>
+    public IReadOnlyList<Character?> Characters() => [.. _seats.Select(seat => seat?.Character)];
+
+    /// <summary>The id of the character in each slot, null for a slot with none, by slot.</summary>
+    public IReadOnlyList<uint?> CharacterIds() => [.. _seats.Select(seat => seat?.Character.CharacterId)];
+
+    /// <summary>The slots holding characters, in rising order.</summary>
+    public IReadOnlyList<byte> TakenSlots() => [.. Enumerable.Range(0, _seats.Length).Where(slot => _seats[slot] is not null).Select(slot => (byte)slot)];
+
+    /// <summary>How many characters each team holds: the first team's, then the second's.</summary>
+    public (int First, int Second) TeamSizes()
+    {
+        var taken = TakenSlots();
+        return (taken.Count(slot => Seating.TeamOf(slot) == 1), taken.Count(slot => Seating.TeamOf(slot) == 2));
+    }
+
+    /// <summary>Starts <paramref name="match"/>: the room plays it until <see cref="EndMatch"/>, and its choice of captains is over.</summary>
+    public void BeginMatch(Match match)
+    {
+        Match = match ?? throw new ArgumentNullException(nameof(match));
+        Status = RoomStatus.Playing;
+        EndCaptainChoice();
+    }
+
+    /// <summary>Starts choosing the room's captains afresh, with no character volunteering.</summary>
+    public void ChooseCaptains()
+    {
+        _volunteers.Clear();
+        IsChoosingCaptains = true;
+    }
+
+    /// <summary>Whether character <paramref name="characterId"/> volunteers as its team's captain.</summary>
+    public bool Volunteers(uint characterId) => _volunteers.Contains(characterId);
+
+    /// <summary>Has character <paramref name="characterId"/>, which a slot must hold, volunteer as its team's captain.</summary>
+    public void Volunteer(uint characterId)
+    {
+        if (!IsChoosingCaptains || SlotOf(characterId) is null)
+        {
+            throw new InvalidOperationException("Only a character in the room volunteers, while the room chooses its captains.");
+        }
+
+        _volunteers.Add(characterId);
+    }
+
+    /// <summary>Takes character <paramref name="characterId"/>'s volunteering back.</summary>
+    public void Withdraw(uint characterId) => _volunteers.Remove(characterId);
+
+    /// <summary>
+    /// The slots a captain of team <paramref name="team"/> may be drawn from, in rising
+    /// order: those of the team's characters volunteering, or of all its characters when
+    /// none volunteers; none for a team with no character.
+    /// </summary>
+    public IReadOnlyList<byte> CaptainPoolOf(byte team)
+    {
+        var onTeam = TakenSlots().Where(slot => Seating.TeamOf(slot) == team).ToArray();
+        var volunteering = onTeam.Where(slot => _volunteers.Contains(_seats[slot]!.Character.CharacterId)).ToArray();
+        return volunteering.Length > 0 ? volunteering : onTeam;
+    }
+
+    /// <summary>Lets go of the match: the room waits for players again.</summary>
+    public void EndMatch()
+    {
+        Match?.Dispose();
+        Match = null;
+        Status = RoomStatus.Waiting;
+    }
+
+    /// <summary>Makes no character ready, as the client does itself when a match ends.</summary>
+    public void ClearReady()
+    {
+        foreach (var seat in _seats.OfType<TakenSlot>())
+        {
+            seat.IsReady = false;
+        }
+    }
 
     /// <summary>Whether <paramref name="session"/>'s characters are ready to start. They always are together.</summary>
     public bool IsReady(ClientSession session) => _seats.Any(seat => seat?.Member.Session == session && seat.IsReady);
@@ -185,9 +328,17 @@ internal sealed class Room
         _closed[slot] = closed;
     }
 
-    /// <summary>Sets the rules the room's match is played by, its chances, its map, and a mission's difficulty.</summary>
+    /// <summary>
+    /// Sets the rules the room's match is played by, its chances, its map, and a mission's
+    /// difficulty. A change of rules ends the room's choice of captains.
+    /// </summary>
     public void SetOptions(GameMode gameMode, ChanceMode chanceMode, ushort mapId, byte difficulty)
     {
+        if (gameMode != GameMode)
+        {
+            EndCaptainChoice();
+        }
+
         GameMode = gameMode;
         ChanceMode = chanceMode;
         MapId = mapId;
@@ -211,14 +362,49 @@ internal sealed class Room
         }
     }
 
-    /// <summary>Empties every slot <paramref name="session"/> holds, and returns them in rising order.</summary>
+    /// <summary>The character in <paramref name="slot"/>, or null when the slot holds none.</summary>
+    public Character? CharacterAt(int slot) => _seats[slot]?.Character;
+
+    /// <summary>
+    /// Puts <paramref name="character"/>, as it is kept now, in place of the character of the
+    /// same id, in the slot it holds, and returns whether the room held it.
+    /// </summary>
+    public bool Refresh(Character character)
+    {
+        ArgumentNullException.ThrowIfNull(character);
+
+        var held = false;
+        foreach (var seat in _seats.OfType<TakenSlot>().Where(seat => seat.Character.CharacterId == character.CharacterId))
+        {
+            seat.Character = character;
+            held = true;
+        }
+
+        return held;
+    }
+
+    /// <summary>
+    /// Makes the room a Super room if a character of its host's wears a necklace for one that
+    /// has not expired at <paramref name="now"/>, or else an ordinary one, and returns whether
+    /// that changed.
+    /// </summary>
+    public bool Regrade(DateTimeOffset now)
+    {
+        var was = IsSuper;
+        IsSuper = _seats.OfType<TakenSlot>().Any(seat => seat.Member.Session == Host.Session
+            && seat.Character.Worn.OptionsAt(now).Options.Any(option => option.Type == AbilityTypes.SuperRoom));
+        return IsSuper != was;
+    }
+
+    /// <summary>Empties every slot <paramref name="session"/> holds, and returns them in rising order. Its characters no longer volunteer.</summary>
     public IReadOnlyList<byte> Vacate(ClientSession session)
     {
         var freed = new List<byte>();
         for (var slot = 0; slot < _seats.Length; slot++)
         {
-            if (_seats[slot]?.Member.Session == session)
+            if (_seats[slot] is { } seat && seat.Member.Session == session)
             {
+                _volunteers.Remove(seat.Character.CharacterId);
                 _seats[slot] = null;
                 freed.Add((byte)slot);
             }
@@ -257,9 +443,9 @@ internal sealed class Room
     public GameSessionInfoPack Listing() =>
         GameSessionInfoPack.Listing(Info(maxPlayers: OpenCount, Password is null ? null : string.Empty));
 
-    /// <summary>Slot <paramref name="slot"/> as the client is sent it.</summary>
-    public GameSlotInfo SlotInfo(int slot) => _seats[slot] is { } seat
-        ? GameSlotInfo.Taken((byte)slot, Occupant(slot, seat), seat.IsReady)
+    /// <summary>Slot <paramref name="slot"/> as <paramref name="recipient"/> is sent it.</summary>
+    public GameSlotInfo SlotInfo(int slot, ClientSession recipient) => _seats[slot] is { } seat
+        ? GameSlotInfo.Taken((byte)slot, Occupant(slot, seat, recipient), seat.IsReady)
         : _closed[slot] ? GameSlotInfo.Closed((byte)slot) : GameSlotInfo.Open((byte)slot);
 
     /// <summary>Who hosts the room, as the client is told it.</summary>
@@ -267,7 +453,11 @@ internal sealed class Room
     /// The host's player id in both fields, as the reference sessions carry it; see
     /// <see cref="GameSessionOption"/>.
     /// </remarks>
-    public GameSessionOption Option() => new(Host.PlayerId, Host.PlayerId);
+    public GameSessionOption Option(ClientSession recipient)
+    {
+        var hostId = Host.PlayerIdFor(recipient);
+        return new GameSessionOption(hostId, hostId);
+    }
 
     /// <summary>The answer that puts <paramref name="member"/>, already seated, in the room.</summary>
     /// <remarks>
@@ -278,8 +468,8 @@ internal sealed class Room
     /// </remarks>
     public PcGameSessionInit Reply(RoomMember member) => new(
         Record(),
-        Option(),
-        [.. Enumerable.Range(0, _seats.Length).Select(SlotInfo)],
+        Option(member.Session),
+        [.. Enumerable.Range(0, _seats.Length).Select(slot => SlotInfo(slot, member.Session))],
         IsMission ? Difficulty : FirstSlotOf(member.Session),
         TeamOneName: string.Empty,
         TeamTwoName: string.Empty);
@@ -294,13 +484,19 @@ internal sealed class Room
     private SlotUse UseOf(int slot) =>
         _seats[slot] is not null ? SlotUse.Taken : _closed[slot] ? SlotUse.Closed : SlotUse.Open;
 
+    private void EndCaptainChoice()
+    {
+        _volunteers.Clear();
+        IsChoosingCaptains = false;
+    }
+
     private byte FirstSlotOf(ClientSession session) =>
         (byte)Array.FindIndex(_seats, seat => seat?.Member.Session == session);
 
     private GameSessionInfo Info(int maxPlayers, string? password) => new(
         RoomNumber: Number,
         Status: Status,
-        Grade: 0,
+        Grade: Grade,
         Name: Name,
         GameType: GameType,
         GameMode: GameMode,
@@ -310,22 +506,28 @@ internal sealed class Room
         Password: password,
         MapId: MapId);
 
+    // Everything a character in the room has for what it wears, as every client in the room
+    // is sent it: its health and gauge at the start of a match follow from the same list.
+    private OptionList AbilitiesOf(TakenSlot seat) => _setBonuses.AbilitiesOf(seat.Character.Worn);
+
     // The character in a slot, with the weapon its player picked for the match.
-    private static SlotOccupant Occupant(int slot, TakenSlot seat) => new(
-        seat.Member.PlayerId,
+    private SlotOccupant Occupant(int slot, TakenSlot seat, ClientSession recipient) => new(
+        seat.Member.PlayerIdFor(recipient),
         seat.Character.CharacterId,
         seat.Character.Name,
         seat.Character.Info.GuildName,
         seat.Character.Info.Level,
         Seating.TeamOf(slot),
         seat.Character.Appearance,
-        seat.WeaponId);
+        seat.WeaponId,
+        AbilitiesOf(seat));
 
     private sealed class TakenSlot(RoomMember member, Character character)
     {
         public RoomMember Member { get; } = member;
 
-        public Character Character { get; } = character;
+        // Put back as it is kept whenever a match pays it.
+        public Character Character { get; set; } = character;
 
         public bool IsReady { get; set; }
 

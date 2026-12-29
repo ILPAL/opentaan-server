@@ -1,13 +1,20 @@
 # OpenTaan
 
-[![game-server](https://github.com/thedoctor2001/opentaan-server/actions/workflows/game-server.yml/badge.svg)](https://github.com/thedoctor2001/opentaan-server/actions/workflows/game-server.yml)
-[![admin-server](https://github.com/thedoctor2001/opentaan-server/actions/workflows/admin-server.yml/badge.svg)](https://github.com/thedoctor2001/opentaan-server/actions/workflows/admin-server.yml)
-[![stack](https://github.com/thedoctor2001/opentaan-server/actions/workflows/stack.yml/badge.svg)](https://github.com/thedoctor2001/opentaan-server/actions/workflows/stack.yml)
-[![security](https://github.com/thedoctor2001/opentaan-server/actions/workflows/security.yml/badge.svg)](https://github.com/thedoctor2001/opentaan-server/actions/workflows/security.yml)
+**English** | [Tiếng Việt](README.vi.md)
+
+[![game-server](https://github.com/ILPAL/opentaan-server/actions/workflows/game-server.yml/badge.svg)](https://github.com/ILPAL/opentaan-server/actions/workflows/game-server.yml)
+[![admin-server](https://github.com/ILPAL/opentaan-server/actions/workflows/admin-server.yml/badge.svg)](https://github.com/ILPAL/opentaan-server/actions/workflows/admin-server.yml)
+[![stack](https://github.com/ILPAL/opentaan-server/actions/workflows/stack.yml/badge.svg)](https://github.com/ILPAL/opentaan-server/actions/workflows/stack.yml)
+[![security](https://github.com/ILPAL/opentaan-server/actions/workflows/security.yml/badge.svg)](https://github.com/ILPAL/opentaan-server/actions/workflows/security.yml)
 
 An open server for the TAAN online game client: a .NET game server that speaks
 the client's binary TCP protocol, and a Spring Boot back office that lets
 operators look after accounts and the in-game economy.
+
+> Read the [legal notice](#legal-notice) before you use or host this code. You
+> must follow the intellectual property and copyright law that applies to you, in
+> Vietnam that of the Socialist Republic of Vietnam, and you are responsible for
+> what you use.
 
 Two problems shape the design:
 
@@ -32,24 +39,25 @@ flowchart LR
     admin -. "token signing keys" .-> keycloak
     admin --> db[("PostgreSQL 18")]
     flyway["Flyway"] -- "applies database/migrations" --> db
-    game -. "planned" .-> db
+    game --> db
     admin -. "control channel (planned)<br/>kick, mute" .-> game
 ```
 
 | Path | What it is |
 |---|---|
-| [`game-server/`](game-server) | .NET 10 solution: transport, host, architecture tests |
+| [`game-server/`](game-server) | .NET 10 solution: transport, protocol codecs, the game server with its PostgreSQL storage, and their tests |
 | [`admin-server/`](admin-server) | Spring Boot 4 back office, generated from the OpenAPI contract |
 | [`contracts/`](contracts) | What every implementation agrees on, starting with the admin API |
 | [`database/`](database) | Flyway migrations; the only place tables are defined |
 | [`deploy/`](deploy) | Keycloak realm and the script that adds operators |
 | [`secrets/`](secrets) | Local secret files, mounted as Docker secrets; never committed |
+| [`client-data/`](client-data) | Optional local game-client files, mounted into the game server's container |
 | [`docker-compose.yml`](docker-compose.yml) | The whole stack on one machine |
 
 ## Run it
 
-You need Docker. Create the two local secrets, start everything and add yourself
-as an operator:
+Install Docker, create the two local secrets, start the stack and add yourself as
+an operator.
 
 ```sh
 openssl rand -base64 32 | tr -d '\n' > secrets/db_password
@@ -88,7 +96,7 @@ local development only; the browser client uses authorization code with PKCE.
 | Permission tests | `AccountsControllerTest`, `AuditControllerTest`, `OperatorRolesTest` | 401 and 403 paths, role-to-permission mapping, secrets in responses |
 | Architecture rules | ArchUnit, NetArchTest | An endpoint without a permission check, a controller reaching a repository, transport code depending on game code |
 | Real database | Testcontainers | Mappings that do not match the schema the migrations produce; a retry racing the original request |
-| Database constraints | `database/migrations` | A code path that lets an operator approve their own adjustment, a zero amount, a rejection with no reason |
+| Database constraints | `database/migrations` | A code path that lets an operator approve their own adjustment, a zero amount, a rejection with no reason, pay for a match a player gave up or left |
 | Audit trail | `AuditTrailIT`, `AuditChainTest` | An audit entry changed or removed, even with the database trigger switched off; concurrent writers forking the chain; the Java verifier and the database disagreeing on a hash |
 | Whole stack | `.github/workflows/stack.yml` | Wiring, on every pull request: operators sign in through Keycloak, read an account, take a large adjustment through four-eyes approval into the outbox, and an auditor checks the trail those actions left |
 | Security scanning | `.github/workflows/security.yml`, `.github/dependabot.yml` | A fixable HIGH or CRITICAL vulnerability in either image, on every change and weekly; a HIGH or CRITICAL Dockerfile misconfiguration; outdated dependencies, base images and actions. Each image's SBOM is kept with the build |
@@ -98,6 +106,7 @@ local development only; the browser client uses authorization code with PKCE.
 | | Build and test | Needs |
 |---|---|---|
 | Game server | `cd game-server && dotnet test --solution OpenTaan.GameServer.slnx` | .NET SDK 10.0.201+ |
+| Game server, run alone | `cd game-server && dotnet run --project src/OpenTaan.GameServer` (Development: any login creates its account) | .NET SDK 10.0.201+, PostgreSQL 18 and Flyway. See [Run](game-server/README.md#run) for setup. |
 | Admin server | `cd admin-server && ./mvnw verify` | JDK 25 (integration tests also need Docker) |
 
 Each service has its own README with the details.
@@ -130,8 +139,19 @@ checked, with what those checks caught, is in
 | Game server: transport framing, packet cipher and seed schedule | Done |
 | Game protocol: reference sessions, supplied locally, not committed | In progress |
 | Game server: reference sessions replayed through the transport | Done |
-| Game server: packet codecs, verified byte for byte against the sessions | Next |
-| Game server: packet codecs, persistence, game logic | Planned |
+| Game server: packet codecs through the result screen, checked against the sessions | Done |
+| Game server: accounts, characters, matches and their payouts in PostgreSQL | Done |
+| Game server: result cards paying gold or experience on a pick | Done |
+| Game server: scoreboard stats, team payouts based on play, and medals | Done |
+| Game server: inventories, the shop, and moving, wearing, throwing away and using items | Done |
+| Game server: bingo cards bought, filled and claimed for their reward | Done |
+| Game server: the abilities of rings, bracelets and necklaces, with the bonuses they add to a match's pay and the Super room | Done |
+| Game server: the bonuses of worn sets of clothes, items worn only as the part they are made for, and turns ordered by how long each took | Done |
+| Game server: guilds with grades, invitations, a notice, a chat and points from the matches their members play | Done |
+| Game server: a ranking of characters, updated every hour, with pages, a search and a look at each | Done |
+| Game server: missions lost once a level runs out of turns, by the client's own files of the missions where the host has them | Done |
+| Game server: the client's tables read from its own files, their XML or JSON, with commands that identify and convert them | Done |
+| Game server: gifts between characters | Planned |
 | Admin server: account lookup, contract-first API, permission model | Done |
 | Admin server: economy adjustments with four-eyes approval and idempotency keys | Done |
 | Admin server: append-only, hash-chained audit trail | Done |
@@ -140,11 +160,41 @@ checked, with what those checks caught, is in
 
 The full plan, what is done and what comes next: [docs/roadmap.md](docs/roadmap.md).
 
-## Notice
+## Legal notice
 
-This repository contains no files from the game client: no executables, assets or
-data files. Running the game server against a client requires your own copy of
-it. OpenTaan is an independent project and is not affiliated with or endorsed by
-the game's publisher.
+OpenTaan is licensed under the [GNU General Public License v3.0](LICENSE). This
+notice adds no term to that licence: it says who is responsible for what is done
+with the code. The [Vietnamese notice](README.vi.md#thông-báo-pháp-lý) has the
+same meaning.
 
-Licensed under the [GNU General Public License v3.0](LICENSE).
+- **You are responsible for how you use it.** Anyone who uses, changes, hosts or
+  distributes this code is solely responsible for complying with every law that
+  applies to them, including copyright and other intellectual property law,
+  trademark law and the rules for providing online services. Hosting a server
+  that other people play on may need permission from whoever holds the rights to
+  the game, and in some countries a licence to provide online game services.
+- **In Vietnam,** this means the laws of the Socialist Republic of Vietnam, among
+  them:
+  - the Law on Intellectual Property, No. 50/2005/QH11, amended in 2009, 2019 and
+    2022, and most recently by Law No. 131/2025/QH15, in force since 1 April 2026;
+  - Decree No. 147/2024/ND-CP on the management, provision and use of Internet
+    services and online information, which governs online game services, with
+    any decree that amends or replaces it.
+
+  Users answer to the law for what they use and how they use it.
+- **No game client files.** This repository contains no files from the game
+  client: no executables, assets or data files, in their original form or
+  converted (see [ADR 0010](docs/adr/0010-no-game-client-files.md)). Running the
+  game server against a client requires your own, lawfully obtained copy. Do not
+  redistribute the client or any of its files.
+- **Not affiliated.** OpenTaan is an independent project. It is not affiliated
+  with, endorsed by or sponsored by the game's publisher or any other rights
+  holder. "TAAN" and related names and marks belong to their owners, and are used
+  here only to say which client the server works with.
+- **No warranty.** The code is provided "as is", without warranty of any kind,
+  and its authors are not liable for any damage or claim arising from its use,
+  as sections 15 and 16 of the licence state.
+- **Not legal advice.** Nothing here is legal advice. If you are unsure whether
+  what you plan to do is lawful, ask a lawyer.
+- **Rights holders.** If you hold rights in the game and have a concern about this
+  repository, please open an issue.

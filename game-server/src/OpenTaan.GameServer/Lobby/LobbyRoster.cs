@@ -76,6 +76,38 @@ public sealed class LobbyRoster
         }
     }
 
+    /// <summary>
+    /// Puts <paramref name="character"/>, as it is kept now, in place of the character of
+    /// the same id that <paramref name="session"/> plays in its lobby, and shows everyone
+    /// there the change, the player itself included. Returns whether the lobby held it.
+    /// </summary>
+    /// <remarks>
+    /// The client changes a player in its list only by removing it and adding it again,
+    /// and a removal takes the first entry of the id, so the two go as packets of their own.
+    /// </remarks>
+    public bool Refresh(ClientSession session, Character character)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(character);
+
+        lock (_lock)
+        {
+            if (!_members.TryGetValue(session, out var member)
+                || !member.Characters.Any(held => held.CharacterId == character.CharacterId))
+            {
+                return false;
+            }
+
+            _members[session] = member with
+            {
+                Characters = [.. member.Characters.Select(held => held.CharacterId == character.CharacterId ? character : held)],
+            };
+            SendToLobbyLocked(member.ChannelId, PcLobbyUpdateUserList.Removing([character.CharacterId]));
+            SendToLobbyLocked(member.ChannelId, PcLobbyUpdateUserList.Adding([character.Info], [character.Appearance]));
+            return true;
+        }
+    }
+
     /// <summary>Sends <paramref name="packet"/> to everyone in the lobby of <paramref name="channelId"/>.</summary>
     public void Tell(ushort channelId, IPacket packet)
     {
@@ -84,6 +116,22 @@ public sealed class LobbyRoster
         lock (_lock)
         {
             SendToLobbyLocked(channelId, packet);
+        }
+    }
+
+    /// <summary>
+    /// Sends a chat line to everyone in the lobby holding the sender's character
+    /// <paramref name="characterId"/>, each the copy <paramref name="lineFor"/> makes for it.
+    /// </summary>
+    internal void TellChat(ClientSession sender, uint characterId, Func<ClientSession, IPacket> lineFor)
+    {
+        lock (_lock)
+        {
+            if (_members.TryGetValue(sender, out var member)
+                && member.Characters.FirstOrDefault()?.CharacterId == characterId)
+            {
+                SendToLobbyLocked(member.ChannelId, lineFor);
+            }
         }
     }
 
@@ -128,13 +176,15 @@ public sealed class LobbyRoster
         }
     }
 
+    private void SendToLobbyLocked(ushort channelId, IPacket packet) => SendToLobbyLocked(channelId, _ => packet);
+
     // A copy, so the lobby can change while it is being told: a send that finds a
     // connection's queue full closes that connection.
-    private void SendToLobbyLocked(ushort channelId, IPacket packet)
+    private void SendToLobbyLocked(ushort channelId, Func<ClientSession, IPacket> packetFor)
     {
         foreach (var (session, _) in _members.Where(entry => entry.Value.ChannelId == channelId).ToArray())
         {
-            session.Send(packet);
+            session.Send(packetFor(session));
         }
     }
 

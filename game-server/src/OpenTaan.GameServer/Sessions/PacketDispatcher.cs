@@ -1,18 +1,33 @@
 using System.Buffers.Binary;
 using Microsoft.Extensions.Options;
 using OpenTaan.GameServer.Accounts;
+using OpenTaan.GameServer.Bingo;
 using OpenTaan.GameServer.Channels;
 using OpenTaan.GameServer.Characters;
+using OpenTaan.GameServer.Chat;
+using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Lobby;
+using OpenTaan.GameServer.Mail;
+using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Rooms;
+using OpenTaan.GameServer.Shop;
+using OpenTaan.GameServer.SoulMates;
 using OpenTaan.Protocol;
 using OpenTaan.Protocol.Accounts;
+using OpenTaan.Protocol.Bingo;
 using OpenTaan.Protocol.Channels;
 using OpenTaan.Protocol.Characters;
+using OpenTaan.Protocol.Chat;
 using OpenTaan.Protocol.Connection;
 using OpenTaan.Protocol.GamePlay;
+using OpenTaan.Protocol.Items;
 using OpenTaan.Protocol.Lobby;
+using OpenTaan.Protocol.Mail;
+using OpenTaan.Protocol.Matches;
+using OpenTaan.Protocol.Results;
 using OpenTaan.Protocol.Rooms;
+using OpenTaan.Protocol.Shop;
+using OpenTaan.Protocol.SoulMates;
 
 namespace OpenTaan.GameServer.Sessions;
 
@@ -66,6 +81,13 @@ public sealed partial class PacketDispatcher
         ChannelHandlers channels,
         LobbyHandlers lobby,
         RoomHandlers rooms,
+        MatchHandlers matches,
+        ChatHandlers chat,
+        InventoryHandlers inventories,
+        ShopHandlers shop,
+        BingoHandlers bingo,
+        SoulMateSystem soulMates,
+        MailSystem mail,
         PacketNames names,
         IOptions<GameServerOptions> options,
         ILogger<PacketDispatcher> logger)
@@ -75,6 +97,13 @@ public sealed partial class PacketDispatcher
         ArgumentNullException.ThrowIfNull(channels);
         ArgumentNullException.ThrowIfNull(lobby);
         ArgumentNullException.ThrowIfNull(rooms);
+        ArgumentNullException.ThrowIfNull(matches);
+        ArgumentNullException.ThrowIfNull(chat);
+        ArgumentNullException.ThrowIfNull(inventories);
+        ArgumentNullException.ThrowIfNull(shop);
+        ArgumentNullException.ThrowIfNull(bingo);
+        ArgumentNullException.ThrowIfNull(soulMates);
+        ArgumentNullException.ThrowIfNull(mail);
         ArgumentNullException.ThrowIfNull(options);
 
         _names = names;
@@ -94,10 +123,25 @@ public sealed partial class PacketDispatcher
             [PqSelectCharacter.RegistryId] = Route.To<PqSelectCharacter>(PqSelectCharacter.TryRead, characters.SelectCharacterAsync),
             [PqDelCharacter.RegistryId] = Route.To<PqDelCharacter>(PqDelCharacter.TryRead, characters.DelCharacterAsync),
             [PcUpdateCash.RegistryId] = Route.To<PcUpdateCash>(PcUpdateCash.TryRead, accounts.UpdateCashAsync),
+            [PcSoulMateUpdateBonusSetting.RegistryId] = Route.To<PcSoulMateUpdateBonusSetting>(
+                PcSoulMateUpdateBonusSetting.TryRead, soulMates.UpdateBonusAsync),
             [PqGetChannelList.RegistryId] = Route.To<PqGetChannelList>(PqGetChannelList.TryRead, channels.GetChannelListAsync),
             [PqChannelMoveTo.RegistryId] = Route.To<PqChannelMoveTo>(PqChannelMoveTo.TryRead, channels.MoveToAsync),
             [PqLobbyEnter.RegistryId] = Route.To<PqLobbyEnter>(PqLobbyEnter.TryRead, lobby.EnterAsync),
+            [PqSendMail.RegistryId] = Route.To<PqSendMail>(PqSendMail.TryRead, mail.SendLetterAsync),
+            [PqSetMailState.RegistryId] = Route.To<PqSetMailState>(PqSetMailState.TryRead, mail.ChangeStateAsync),
+            [PqAcceptMail.RegistryId] = Route.To<PqAcceptMail>(PqAcceptMail.TryRead, mail.ClaimGoldAsync),
             [PqLobbyLeave.RegistryId] = Route.To<PqLobbyLeave>(PqLobbyLeave.TryRead, lobby.LeaveAsync),
+            [PqUpdateExpiredInventory.RegistryId] = Route.To<PqUpdateExpiredInventory>(
+                PqUpdateExpiredInventory.TryRead, inventories.UpdateExpiredInventoryAsync),
+            [PqMoveInventoryItem.RegistryId] = Route.To<PqMoveInventoryItem>(PqMoveInventoryItem.TryRead, inventories.MoveAsync),
+            [PqDropInventoryItem.RegistryId] = Route.To<PqDropInventoryItem>(PqDropInventoryItem.TryRead, inventories.DropAsync),
+            [PqUseInventoryItem.RegistryId] = Route.To<PqUseInventoryItem>(PqUseInventoryItem.TryRead, inventories.UseAsync),
+            [PqShopBuyItem.RegistryId] = Route.To<PqShopBuyItem>(PqShopBuyItem.TryRead, shop.BuyAsync),
+            [PqDeleteBingoCard.RegistryId] = Route.To<PqDeleteBingoCard>(PqDeleteBingoCard.TryRead, bingo.DeleteAsync),
+            [PqFillBingoCell.RegistryId] = Route.To<PqFillBingoCell>(PqFillBingoCell.TryRead, bingo.FillAsync),
+            [PqRewardBingoCard.RegistryId] = Route.To<PqRewardBingoCard>(PqRewardBingoCard.TryRead, bingo.ClaimAsync),
+            [PcChatMsg.RegistryId] = Route.To<PcChatMsg>(PcChatMsg.TryRead, chat.GeneralAsync),
             [PcUploadWebImage.RegistryId] = Route.To<PcUploadWebImage>(PcUploadWebImage.TryRead, lobby.UploadPortraitAsync),
             [PqLobbyViewRoomSimpleInfo.RegistryId] = Route.To<PqLobbyViewRoomSimpleInfo>(PqLobbyViewRoomSimpleInfo.TryRead, rooms.RoomInfoAsync),
             [PqGameSessionCreate.RegistryId] = Route.To<PqGameSessionCreate>(PqGameSessionCreate.TryRead, rooms.CreateAsync),
@@ -110,13 +154,39 @@ public sealed partial class PacketDispatcher
             [PqGameSessionChangeGameOption.RegistryId] = Route.To<PqGameSessionChangeGameOption>(PqGameSessionChangeGameOption.TryRead, rooms.ChangeOptionsAsync),
             [PqGameSessionOpenCloseSlot.RegistryId] = Route.To<PqGameSessionOpenCloseSlot>(PqGameSessionOpenCloseSlot.TryRead, rooms.OpenOrCloseSlotAsync),
             [PqGameSessionUserExpel.RegistryId] = Route.To<PqGameSessionUserExpel>(PqGameSessionUserExpel.TryRead, rooms.ExpelAsync),
+            [PqGameSessionChiefDecision.RegistryId] = Route.To<PqGameSessionChiefDecision>(PqGameSessionChiefDecision.TryRead, rooms.ChooseCaptainsAsync),
+            [PqGameSessionChallengeChief.RegistryId] = Route.To<PqGameSessionChallengeChief>(PqGameSessionChallengeChief.TryRead, rooms.VolunteerAsync),
+            [PqGameSessionCancelChief.RegistryId] = Route.To<PqGameSessionCancelChief>(PqGameSessionCancelChief.TryRead, rooms.WithdrawAsync),
             [PcTutorialFinished.RegistryId] = Route.To<PcTutorialFinished>(PcTutorialFinished.TryRead, characters.TutorialFinishedAsync),
+            [PqGameSessionStartGame.RegistryId] = Route.To<PqGameSessionStartGame>(PqGameSessionStartGame.TryRead, matches.StartGameAsync),
+            [PqGameSessionStartMissionLevel.RegistryId] = Route.To<PqGameSessionStartMissionLevel>(PqGameSessionStartMissionLevel.TryRead, matches.StartMissionLevelAsync),
+            [PqGameSessionMissionLevelReady.RegistryId] = Route.To<PqGameSessionMissionLevelReady>(PqGameSessionMissionLevelReady.TryRead, matches.MissionLevelReadyAsync),
+            [PcGameSessionFinishMissionEnemyTurn.RegistryId] = Route.To<PcGameSessionFinishMissionEnemyTurn>(PcGameSessionFinishMissionEnemyTurn.TryRead, matches.FinishMissionEnemyTurnAsync),
+            [PcGamePlayGiveUp.RegistryId] = Route.To<PcGamePlayGiveUp>(PcGamePlayGiveUp.TryRead, matches.GiveUpAsync),
+            [PqResultRandSelect.RegistryId] = Route.To<PqResultRandSelect>(PqResultRandSelect.TryRead, matches.RandSelectAsync),
+            [PqResultSelectCard.RegistryId] = Route.To<PqResultSelectCard>(PqResultSelectCard.TryRead, matches.SelectCardAsync),
+            [PcGamePlayLoadingDone.RegistryId] = Route.To<PcGamePlayLoadingDone>(PcGamePlayLoadingDone.TryRead, matches.LoadingDoneAsync),
+            [PcGamePlayScenario.RegistryId] = Route.To<PcGamePlayScenario>(PcGamePlayScenario.TryRead, matches.ScenarioAsync),
+            [PcGamePlayEndScenario.RegistryId] = Route.To<PcGamePlayEndScenario>(PcGamePlayEndScenario.TryRead, matches.EndScenarioAsync),
+            [PcGamePlayPassTurn.RegistryId] = Route.To<PcGamePlayPassTurn>(PcGamePlayPassTurn.TryRead, matches.PassTurnAsync),
+            [PcGamePlayMove.RegistryId] = Route.To<PcGamePlayMove>(PcGamePlayMove.TryRead, matches.MoveAsync),
+            [PcGamePlaySetPos.RegistryId] = Route.To<PcGamePlaySetPos>(PcGamePlaySetPos.TryRead, matches.SetPosAsync),
+            [PcGamePlayDeathByDrop.RegistryId] = Route.To<PcGamePlayDeathByDrop>(PcGamePlayDeathByDrop.TryRead, matches.DeathByDropAsync),
+            [PqGamePlayMakeGhost.RegistryId] = Route.To<PqGamePlayMakeGhost>(PqGamePlayMakeGhost.TryRead, matches.MakeGhostAsync),
 
-            // Reports from a game. Until games are played here, the only game they can
-            // come from is the tutorial, which the client plays alone, so there is
-            // nothing to record.
-            [PcGamePlayNotifyEatItem.RegistryId] = Route.ReadAndDropped<PcGamePlayNotifyEatItem>(PcGamePlayNotifyEatItem.TryRead),
-            [PcGamePlaySetGhostPos.RegistryId] = Route.ReadAndDropped<PcGamePlaySetGhostPos>(PcGamePlaySetGhostPos.TryRead),
+            // What a client tells of a match it loads, which a mission does not wait on: its
+            // enemies, the same ones every client in the room names.
+            [PqGameSessionReportEnemies.RegistryId] = Route.ReadAndDropped<PqGameSessionReportEnemies>(PqGameSessionReportEnemies.TryRead),
+
+            [PcGamePlayUseItem.RegistryId] = Route.To<PcGamePlayUseItem>(PcGamePlayUseItem.TryRead, matches.UseItemAsync),
+            [PcGamePlaySpendItem.RegistryId] = Route.To<PcGamePlaySpendItem>(PcGamePlaySpendItem.TryRead, matches.SpendItemAsync),
+            [PcGamePlayForsakeItem.RegistryId] = Route.To<PcGamePlayForsakeItem>(PcGamePlayForsakeItem.TryRead, matches.ForsakeItemAsync),
+            [PcGamePlayForsakeActiveItem.RegistryId] = Route.To<PcGamePlayForsakeActiveItem>(PcGamePlayForsakeActiveItem.TryRead, matches.ForsakeActiveItemAsync),
+            [PcGamePlayEatItemBox.RegistryId] = Route.To<PcGamePlayEatItemBox>(PcGamePlayEatItemBox.TryRead, matches.EatItemBoxAsync),
+            [PcGamePlayEatBonusItem.RegistryId] = Route.To<PcGamePlayEatBonusItem>(PcGamePlayEatBonusItem.TryRead, matches.EatBonusItemAsync),
+            [PcGamePlayNotifyEatItem.RegistryId] = Route.To<PcGamePlayNotifyEatItem>(PcGamePlayNotifyEatItem.TryRead, matches.NotifyEatItemAsync),
+            [PcGamePlaySetGhostTarget.RegistryId] = Route.To<PcGamePlaySetGhostTarget>(PcGamePlaySetGhostTarget.TryRead, matches.SetGhostTargetAsync),
+            [PcGamePlaySetGhostPos.RegistryId] = Route.To<PcGamePlaySetGhostPos>(PcGamePlaySetGhostPos.TryRead, matches.SetGhostPosAsync),
         };
     }
 

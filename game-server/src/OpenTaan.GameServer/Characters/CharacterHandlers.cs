@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 using OpenTaan.GameServer.Accounts;
+using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.Protocol.Characters;
 using OpenTaan.Protocol.Items;
@@ -23,11 +24,13 @@ namespace OpenTaan.GameServer.Characters;
 /// </remarks>
 public sealed partial class CharacterHandlers(
     ICharacterStore store,
+    IInventoryStore inventories,
+    ItemAbilities abilities,
+    ClientClock clock,
     IOptions<CharacterOptions> options,
     ILogger<CharacterHandlers> logger)
 {
     private const byte SafeSlot = 0;
-    private const ushort StartingLevel = 1;
 
     /// <summary>
     /// Answers whether a character with the name exists. A name no client could have
@@ -116,8 +119,13 @@ public sealed partial class CharacterHandlers(
 
     /// <summary>
     /// Starts play with one character per logged-in account, each of which must belong
-    /// to the account in that position.
+    /// to the account in that position, and sends each one's items.
     /// </summary>
+    /// <remarks>
+    /// Items that have expired are sent as they are. The client finds them, asks about
+    /// them, and tells the player which went when they are taken away. An item that should
+    /// have abilities of its own and has none, such as a ring, is given them here, once.
+    /// </remarks>
     public async ValueTask SelectCharacterAsync(ClientSession session, PqSelectCharacter request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(session);
@@ -146,12 +154,25 @@ public sealed partial class CharacterHandlers(
             selected.Add(character);
         }
 
-        session.SelectCharacters([.. selected.Select(character => character.CharacterId)]);
+        var owned = new List<IReadOnlyList<StoredItem>>(selected.Count);
+        foreach (var characterId in selected.Select(character => character.CharacterId))
+        {
+            var items = await inventories.ReadItemsAsync(characterId, cancellationToken).ConfigureAwait(false);
+            if (abilities.RollMissing(items) is { Count: > 0 } missing)
+            {
+                items = await inventories.GiveOptionsAsync(characterId, missing, cancellationToken).ConfigureAwait(false);
+                LogAbilitiesGiven(logger, session.Id, characterId, missing.Count);
+            }
+
+            owned.Add(items);
+        }
+
+        session.SelectCharacters(selected);
         session.Send(new PrSelectCharacter(
             Characters: [.. selected.Select(character => character.Info)],
-            ItemInventories: Inventories(selected.Count, InventoryKind.Items),
-            EquipmentInventories: Inventories(selected.Count, InventoryKind.Equipment),
-            BingoInventories: Inventories(selected.Count, InventoryKind.Bingo),
+            ItemInventories: Inventories(owned, InventoryKind.Items),
+            EquipmentInventories: Inventories(owned, InventoryKind.Equipment),
+            BingoInventories: Inventories(owned, InventoryKind.Bingo),
             TutorialFlags: [.. selected.Select(character => character.HasFinishedTutorial ? (byte)1 : (byte)0)],
             SlotUnlockFlags: [.. selected.Select(_ => (byte)1)]));
     }
@@ -159,8 +180,8 @@ public sealed partial class CharacterHandlers(
     /// <summary>Deletes a character, if it belongs to the account in the slot the request names.</summary>
     /// <remarks>
     /// A deletion always carries the account's characters as they are afterwards: the
-    /// client has no other way to learn what is left. Characters in a guild or with a
-    /// soul mate will be refused once those exist.
+    /// client has no other way to learn what is left. A character in a guild or with a soul
+    /// mate must leave them before it can be deleted.
     /// </remarks>
     public async ValueTask DelCharacterAsync(ClientSession session, PqDelCharacter request, CancellationToken cancellationToken)
     {
@@ -175,7 +196,21 @@ public sealed partial class CharacterHandlers(
         }
 
         var account = session.Accounts[request.AccountSlot];
-        if (!await store.DeleteAsync(account.AccountId, request.CharacterId, cancellationToken).ConfigureAwait(false))
+        var deletion = await store.DeleteWithStatusAsync(account.AccountId, request.CharacterId, cancellationToken).ConfigureAwait(false);
+        DeleteCharacterStatus? kept = deletion switch
+        {
+            CharacterDeletion.InGuild => DeleteCharacterStatus.InGuild,
+            CharacterDeletion.HasSoulMate => DeleteCharacterStatus.HasSoulMate,
+            CharacterDeletion.InGuildAndHasSoulMate => DeleteCharacterStatus.InGuildAndHasSoulMate,
+            _ => null,
+        };
+        if (kept is { } reason)
+        {
+            session.Send(new PrDelCharacter(reason, request.AccountSlot, Catalog: null));
+            return;
+        }
+
+        if (deletion != CharacterDeletion.Deleted)
         {
             LogNotOwned(logger, session.Id, nameof(PqDelCharacter), request.CharacterId, account.AccountId);
             session.Send(new PrDelCharacter(DeleteCharacterStatus.Failed, request.AccountSlot, Catalog: null));
@@ -224,17 +259,19 @@ public sealed partial class CharacterHandlers(
     private Character NewCharacter(uint characterId, Account account, PqNewCharacter request)
     {
         var start = options.Value.Start;
+        var bar = LevelTable.BarAt(Character.StartingLevel)
+            ?? throw new InvalidOperationException("The first level is in the table of levels");
         var info = new CharacterInfo(
             CharacterId: characterId,
             Name: request.Name,
-            Level: StartingLevel,
+            Level: Character.StartingLevel,
             CurrentExperience: 0,
-            ExperienceFloor: 0,
-            ExperienceCeiling: start.ExperienceCeiling,
+            ExperienceFloor: bar.Floor,
+            ExperienceCeiling: bar.Ceiling,
             Gold: start.Gold,
             Gender: account.Gender,
-            RankPlacement: start.RankPlacement,
-            RankScore: start.RankScore,
+            RankPlacement: 0,
+            RankScore: 0,
             LeagueMoney: start.LeagueMoney,
             SoulPoints: start.SoulPoints,
             Wins: start.Wins,
@@ -244,9 +281,7 @@ public sealed partial class CharacterHandlers(
             SupportMedals: start.SupportMedals,
             GuildName: string.Empty);
 
-        // The two fields the client does not read while drawing carry the character's
-        // id and level, as the reference sessions record them.
-        var appearance = new CharacterAppear(account.Gender, characterId, StartingLevel, CreatorChoices(request.Appearance));
+        var appearance = Character.AppearanceOf(account.Gender, characterId, Character.StartingLevel, CreatorChoices(request.Appearance));
         return new Character(account.AccountId, info, appearance);
     }
 
@@ -256,17 +291,12 @@ public sealed partial class CharacterHandlers(
         return [.. requested.Select((slot, position) => parts.Contains(position) ? slot : default)];
     }
 
-    // Each of a character's inventories, numbered as the client is told them: three per
-    // account slot, in slot order.
-    private static Inventory[] Inventories(int count, InventoryKind kind) =>
-        [.. Enumerable.Range(0, count).Select(slot => new Inventory((uint)((slot * 3) + (int)kind), 0, 0))];
+    private Inventory[] Inventories(List<IReadOnlyList<StoredItem>> owned, InventoryKind kind) =>
+        [.. owned.Select((items, slot) => ClientInventory.Of(slot, kind, items, clock))];
 
-    private enum InventoryKind
-    {
-        Equipment = 1,
-        Items = 2,
-        Bingo = 3,
-    }
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "Connection {ConnectionId}: {Count} item(s) of character {CharacterId} had no abilities of their own and were given them")]
+    private static partial void LogAbilitiesGiven(ILogger logger, long connectionId, uint characterId, int count);
 
     [LoggerMessage(Level = LogLevel.Warning,
         Message = "Connection {ConnectionId} sent {Packet} for account slot {Slot}, which it does not hold; answered for slot 0")]

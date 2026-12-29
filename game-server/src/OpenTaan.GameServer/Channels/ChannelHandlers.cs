@@ -1,3 +1,4 @@
+using OpenTaan.GameServer.Friends;
 using OpenTaan.GameServer.Lobby;
 using OpenTaan.GameServer.PlayTime;
 using OpenTaan.GameServer.Rooms;
@@ -15,6 +16,7 @@ public sealed partial class ChannelHandlers(
     ChannelDirectory channels,
     LobbyRoster lobbies,
     RoomDirectory rooms,
+    FriendSystem friends,
     PlayTimeGrant playTime,
     ILogger<ChannelHandlers> logger)
 {
@@ -36,9 +38,9 @@ public sealed partial class ChannelHandlers(
     /// </para>
     /// <para>
     /// The client also asks to move when its player follows a friend or a guild member:
-    /// it then names no channel and passes the person to follow. Following needs friends
-    /// and guilds, which do not exist yet, so such a move is refused like any move to a
-    /// channel that does not exist: as closed, which the client shows and gets over.
+    /// it then names no channel and passes the person to follow. This server follows no one
+    /// yet, so such a move is refused like any move to a channel that does not exist: as
+    /// closed, which the client shows and gets over.
     /// </para>
     /// <para>
     /// A move that is entered takes the connection out of the lobby it was in, as the
@@ -79,6 +81,7 @@ public sealed partial class ChannelHandlers(
         {
             rooms.Leave(session);
             lobbies.Leave(session);
+            friends.Move(session, FriendLocation.Server);
             LogEntered(logger, session.Id, request.ChannelId);
             playTime.SendTo(session);
         }

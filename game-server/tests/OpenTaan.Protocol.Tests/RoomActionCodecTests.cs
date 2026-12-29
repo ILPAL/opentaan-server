@@ -174,6 +174,17 @@ public sealed class RoomActionCodecTests
     }
 
     [Fact]
+    public void ARoomsNewGradeIsOneByte()
+    {
+        var update = new PcGameSessionUpdateRoomGrade(GameSessionInfo.SuperGrade);
+
+        byte[] expected = [.. Encoded.UInt32(PcGameSessionUpdateRoomGrade.RegistryId), 1];
+
+        Assert.Equal(expected, Encoded.Bytes(update.Write));
+        Assert.Equal(update, PcGameSessionUpdateRoomGrade.TryRead(expected).Packet);
+    }
+
+    [Fact]
     public void AWeaponChangeIsTheCharacterThenTheWeapon()
     {
         var change = new PcGameSessionChangeWeapon(0x01020304, 0x0506);

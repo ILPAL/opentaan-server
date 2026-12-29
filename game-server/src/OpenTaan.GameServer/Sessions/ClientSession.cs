@@ -3,6 +3,7 @@ using System.Buffers.Binary;
 using System.Net;
 using System.Threading.Channels;
 using OpenTaan.GameServer.Accounts;
+using OpenTaan.GameServer.Characters;
 using OpenTaan.Protocol;
 using OpenTaan.Protocol.Handshake;
 using OpenTaan.Transport;
@@ -43,18 +44,22 @@ public sealed partial class ClientSession
     private readonly Channel<ReadOnlyMemory<byte>> _outbound;
     private readonly CancellationTokenSource _closing = new();
     private SessionSeeds _seeds = new(OpenTaanCipher.PlaintextSeed);
+    private readonly Lock _selectionLock = new();
+    private volatile CharacterSelection _selection = new([], []);
     private int _closeReason = NotClosed;
 
     /// <summary>Wraps an accepted connection. Nothing is sent until <see cref="RunAsync"/>.</summary>
-    public ClientSession(long id, EndPoint? remoteEndPoint, Stream stream, SessionServices services)
+    public ClientSession(long id, EndPoint? remoteEndPoint, EndPoint? localEndPoint, Stream stream, SessionServices services)
     {
         ArgumentNullException.ThrowIfNull(stream);
         ArgumentNullException.ThrowIfNull(services);
 
         Id = id;
         RemoteEndPoint = remoteEndPoint;
+        LocalEndPoint = localEndPoint;
         _stream = stream;
         _services = services;
+        Closing = _closing.Token;
         _outbound = Channel.CreateBounded<ReadOnlyMemory<byte>>(new BoundedChannelOptions(services.Options.SendQueueCapacity)
         {
             SingleReader = true,
@@ -68,6 +73,9 @@ public sealed partial class ClientSession
     /// <summary>Where the connection came from.</summary>
     public EndPoint? RemoteEndPoint { get; }
 
+    /// <summary>The address and port of this server the connection arrived at: what its client dialed.</summary>
+    public EndPoint? LocalEndPoint { get; }
+
     /// <summary>The accounts this connection logged in with, one per slot. Empty before login.</summary>
     public IReadOnlyList<Account> Accounts { get; private set; } = [];
 
@@ -75,32 +83,54 @@ public sealed partial class ClientSession
     public bool IsLoggedIn => Accounts.Count > 0;
 
     /// <summary>
-    /// The id the client knows this connection's player by, or 0 before login: the first
-    /// account's, which the login is answered with.
+    /// The private id the client is given for this connection's player, or 0 before login.
     /// </summary>
     /// <remarks>
-    /// The client keeps the one id its login was answered with, whichever slots it plays,
-    /// and tells its own slots in a room, and the host's, by it. So the login answer and
-    /// every slot this connection holds carry this same value, never each account's own.
+    /// The client keeps the id from login and uses it to recognize its own slots and host
+    /// status. The messenger also repeats it when it connects, so it is sent only to this client.
     /// </remarks>
-    public uint PlayerId => IsLoggedIn ? Accounts[0].LocalPlayerId : 0;
+    public uint PlayerId { get; private set; }
+
+    /// <summary>The account's player id as the other players in a room see it.</summary>
+    public uint PublicPlayerId => IsLoggedIn ? Accounts[0].LocalPlayerId : 0;
+
+    /// <summary>
+    /// The id <paramref name="recipient"/>'s client knows this connection's player by: the
+    /// login id when it is this connection's own client, the public id for every other player.
+    /// </summary>
+    public uint PlayerIdFor(ClientSession recipient) => recipient == this ? PlayerId : PublicPlayerId;
+
+    internal bool IsClosing => Volatile.Read(ref _closeReason) != NotClosed;
+
+    /// <summary>
+    /// Cancelled once the connection begins to close, for any reason, the server stopping
+    /// included. Work done for this connection elsewhere, such as on its messenger, can wait
+    /// on it: it stays usable after the connection is gone.
+    /// </summary>
+    internal CancellationToken Closing { get; }
 
     /// <summary>The characters this connection plays, one per account in slot order. Empty until selected.</summary>
-    public IReadOnlyList<uint> SelectedCharacterIds { get; private set; } = [];
+    public IReadOnlyList<uint> SelectedCharacterIds => _selection.Ids;
+
+    internal IReadOnlyList<(uint Id, string Name)> SelectedCharacterNames => _selection.Names;
 
     /// <summary>
     /// Records the characters this connection plays, replacing any earlier choice, as the
     /// client may choose again on the same connection.
     /// </summary>
-    public void SelectCharacters(IReadOnlyList<uint> characterIds)
+    public void SelectCharacters(IReadOnlyList<Character> characters)
     {
-        ArgumentNullException.ThrowIfNull(characterIds);
-        if (characterIds.Count != Accounts.Count)
+        ArgumentNullException.ThrowIfNull(characters);
+        if (characters.Count != Accounts.Count)
         {
-            throw new ArgumentException("A connection plays one character per account it logged in with.", nameof(characterIds));
+            throw new ArgumentException("A connection plays one character per account it logged in with.", nameof(characters));
         }
 
-        SelectedCharacterIds = characterIds;
+        var characterIds = characters.Select(character => character.CharacterId).ToArray();
+        if (!SelectedCharacterIds.SequenceEqual(characterIds))
+        {
+            ReplaceSelection(new CharacterSelection(characterIds, [.. characters.Select(character => (character.CharacterId, character.Name))]));
+        }
     }
 
     /// <summary>Forgets every selection, once one of the selected characters is deleted.</summary>
@@ -108,9 +138,52 @@ public sealed partial class ClientSession
     {
         if (SelectedCharacterIds.Contains(deletedCharacterId))
         {
-            SelectedCharacterIds = [];
+            ReplaceSelection(new CharacterSelection([], []));
         }
     }
+
+    /// <summary>
+    /// Gives a character this connection plays the name it was renamed to, where the
+    /// connection and the friends online know it by name: the sender of its chat, and the
+    /// character a whisper to that name goes to. The members of its guild are shown the name.
+    /// The selection itself stays as it was.
+    /// </summary>
+    internal void Rename(uint characterId, string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        lock (_selectionLock)
+        {
+            var selection = _selection;
+            if (!selection.Ids.Contains(characterId))
+            {
+                return;
+            }
+
+            // The same list of ids, so that what is sent for this selection is still sent.
+            _selection = selection with
+            {
+                Names = [.. selection.Names.Select(entry => entry.Id == characterId ? (entry.Id, name) : entry)],
+            };
+        }
+
+        _services.Friends.Rename(this, characterId, name);
+        _services.Guilds.Rename(characterId, name);
+    }
+
+    private void ReplaceSelection(CharacterSelection selection)
+    {
+        _services.Messenger.Withdraw(this);
+        var previous = SelectedCharacterIds;
+        lock (_selectionLock)
+        {
+            _selection = selection;
+        }
+        _services.Guilds.Leave(this);
+        _services.SoulMates.Leave(this);
+        _services.Friends.Leave(this, previous);
+    }
+
+    private sealed record CharacterSelection(IReadOnlyList<uint> Ids, IReadOnlyList<(uint Id, string Name)> Names);
 
     private ILogger Logger => _services.Logger;
 
@@ -127,6 +200,7 @@ public sealed partial class ClientSession
         var holder = _services.LoggedIn.TryClaim(this, accounts);
         if (holder is null)
         {
+            PlayerId = _services.Messenger.PlayerIdFor(accounts[0].LocalPlayerId);
             Accounts = accounts;
         }
 
@@ -134,12 +208,36 @@ public sealed partial class ClientSession
     }
 
     /// <summary>
+    /// Keeps <paramref name="cash"/> as the cash of the account in <paramref name="accountSlot"/>,
+    /// once the store has it, so the client is told it when it asks.
+    /// </summary>
+    internal void KeepCash(int accountSlot, uint cash) =>
+        Accounts = [.. Accounts.Select((account, slot) => slot == accountSlot ? account with { Cash = cash } : account)];
+
+    /// <summary>
     /// Queues <paramref name="packet"/> to be sent. Never blocks: a queue that is full
     /// means the client has stopped reading, and the connection is closed.
     /// </summary>
-    public void Send(IPacket packet)
+    public void Send(IPacket packet) => TrySend(packet);
+
+    internal void SendForSelection(IReadOnlyList<uint> selection, IPacket packet)
+    {
+        lock (_selectionLock)
+        {
+            if (ReferenceEquals(SelectedCharacterIds, selection))
+            {
+                Send(packet);
+            }
+        }
+    }
+
+    internal bool TrySend(IPacket packet)
     {
         ArgumentNullException.ThrowIfNull(packet);
+        if (IsClosing)
+        {
+            return false;
+        }
 
         var body = new ArrayBufferWriter<byte>();
         packet.Write(body);
@@ -151,13 +249,16 @@ public sealed partial class ClientSession
             // packet that did it can still be named.
             LogOversized(Logger, Id, Describe(body.WrittenSpan), body.WrittenCount, TransportLimits.MaxEncryptedBody);
             Close(CloseReason.OversizedReply);
-            return;
+            return false;
         }
 
-        if (!_outbound.Writer.TryWrite(body.WrittenMemory))
+        if (_outbound.Writer.TryWrite(body.WrittenMemory))
         {
-            Close(CloseReason.SendQueueFull);
+            return true;
         }
+
+        Close(CloseReason.SendQueueFull);
+        return false;
     }
 
     /// <summary>Ends the connection. Only the first reason is kept; later calls do nothing.</summary>
@@ -165,6 +266,7 @@ public sealed partial class ClientSession
     {
         if (Interlocked.CompareExchange(ref _closeReason, (int)reason, NotClosed) == NotClosed)
         {
+            _services.Messenger.Withdraw(this);
             _outbound.Writer.TryComplete();
             _closing.Cancel();
         }
@@ -217,6 +319,9 @@ public sealed partial class ClientSession
             _services.Rooms.Leave(this);
             _services.Lobbies.Leave(this);
             _services.Channels.Leave(this);
+            _services.Guilds.Leave(this);
+            _services.SoulMates.Leave(this);
+            _services.Friends.Leave(this, SelectedCharacterIds);
             _services.LoggedIn.Release(this, Accounts);
 
             await writing.ConfigureAwait(false);

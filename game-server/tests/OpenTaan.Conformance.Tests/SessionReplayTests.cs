@@ -3,13 +3,23 @@ using System.Buffers.Binary;
 using System.Reflection;
 using OpenTaan.GameServer.Channels;
 using OpenTaan.GameServer.Characters;
+using OpenTaan.GameServer.Matches;
+using OpenTaan.GameServer.Rooms;
+using OpenTaan.GameServer.Sessions;
 using OpenTaan.Protocol;
 using OpenTaan.Protocol.Accounts;
+using OpenTaan.Protocol.Agents;
+using OpenTaan.Protocol.Bingo;
 using OpenTaan.Protocol.Channels;
 using OpenTaan.Protocol.Characters;
 using OpenTaan.Protocol.Data;
+using OpenTaan.Protocol.GamePlay;
+using OpenTaan.Protocol.Guilds;
+using OpenTaan.Protocol.Items;
 using OpenTaan.Protocol.Lobby;
+using OpenTaan.Protocol.Matches;
 using OpenTaan.Protocol.Rooms;
+using OpenTaan.Protocol.Shop;
 using OpenTaan.Tests.GameServer;
 using OpenTaan.Transport;
 
@@ -57,12 +67,24 @@ namespace OpenTaan.Tests.Conformance;
 /// lobby is entered with is compared: every recorded one is empty, as no room exists yet.
 /// </para>
 /// <para>
+/// The list of a character's bingo cards is not compared either. The recordings give every
+/// character a card and fill its place for the reward with something else, where this
+/// server gives no card for nothing. Nor is a player's being told to forget its guild, which
+/// the recordings never say on entering a lobby, where this server says it once to a player
+/// in no guild, as its client may still show the guild of a character played before.
+/// </para>
+/// <para>
 /// A few kinds of recorded value are adjusted before comparing, and only those:
 /// <list type="bullet">
 ///   <item>A character's appearance carries its account's gender, where the recordings
 ///   carry 0, a placeholder of the server they were recorded from; the client draws a
 ///   character's default parts by that gender. So does every new character's, and every
 ///   character's in a room's slots, which the recordings carry the same way.</item>
+///   <item>A character has no place in the ranking and no number there, as it is new, where
+///   the recordings give every one 1 for both, a placeholder.</item>
+///   <item>A purchase this server refuses is answered with the client's message for an
+///   error it does not explain, where the recordings answer every refusal with its message
+///   for an item sold only in a PC room.</item>
 ///   <item>The channel list carries no level range, where the recordings carry one that
 ///   the server they were recorded from never applied: their new characters enter
 ///   channels below its minimum. This server advertises only what it applies.</item>
@@ -71,9 +93,44 @@ namespace OpenTaan.Tests.Conformance;
 ///   <item>In a mission room, the reply to a player entering carries the mission's
 ///   difficulty, as the reply to its creator does. The recordings carry the player's slot
 ///   there, so a player entering was shown a difficulty the room did not have.</item>
+///   <item>The start of a mission lists how each character starts, and only the
+///   characters, where the recordings also list the mission's own side, closed slots the
+///   client skips.</item>
+///   <item>The start of a match names no captain for either team, where the recordings
+///   name slot 1 for the first team and slot 0 for the second. The client gives a captain
+///   an extra shot with every shot in any game mode, so those named a captain for the first
+///   team whenever slot 1 held a character, and none for the second, as slot 0 is on the
+///   first team.</item>
 /// </list>
 /// Each recorded answer is decoded, those values set, and the answer encoded again, so
 /// every other byte is still compared as recorded.
+/// </para>
+/// <para>
+/// Four kinds of step end the session's replay, as this server answers them differently by
+/// design. A client reporting a mission level ready before any level was asked for is not
+/// answered: the recordings report level 0 ready first and ask for level 1 after, where a
+/// real client asks for level 1 once it has loaded, and reports a level ready once it has
+/// been told the level begins. A box a ghost catches is passed on to every client, the
+/// catcher's included, where the recordings answer none. And a player giving up is not
+/// passed on, since no client has anything to do with it, and the match's end pays no
+/// reward yet, where the recordings pass it on and pay one. A player volunteering another
+/// player's character as captain is told alone that it was not taken, where the recordings
+/// tell everyone the character volunteers: the client offers the choice only for its
+/// player's own characters. The match's seed and its
+/// automatic card picks are drawn as the recordings have them, 0 and the first card left,
+/// and the start of each turn lets no item box drop, as theirs do, nor does the server place
+/// any of its own before it, as theirs never do.
+/// </para>
+/// <para>
+/// One kind of recorded answer is not expected, as this server does not send it by design:
+/// an answer that no item has expired. The client keeps only the last such answer for a
+/// character, so an empty one could take the place of the items it is about to show the
+/// player; this server answers only when items have expired.
+/// </para>
+/// <para>
+/// One recorded request is sent as the client sends it: the request for a room's captains,
+/// which the recordings send with a byte the client never writes; see
+/// <see cref="ScriptedRequests"/>.
 /// </para>
 /// <para>
 /// One recorded answer is replaced by design: a channel move answered with a reconnect.
@@ -94,10 +151,7 @@ public sealed class SessionReplayTests
         CreatorParts = SessionHarness.ShippedCharacterOptions().CreatorParts,
         Start = new CharacterStart
         {
-            ExperienceCeiling = 300,
             Gold = 1_000_000,
-            RankPlacement = 1,
-            RankScore = 1,
             LeagueMoney = 1,
             Wins = 1,
             Losses = 1,
@@ -106,6 +160,10 @@ public sealed class SessionReplayTests
             SupportMedals = 1,
         },
     };
+
+    // The match settings the sessions were recorded with: a fixed turn wind and no item
+    // boxes dropped by a turn or its shot.
+    private static readonly MatchOptions RecordedMatchOptions = RecordedMatchSettings();
 
     // Every packet this server has a codec for, by registry id.
     private static readonly HashSet<uint> Implemented =
@@ -119,9 +177,13 @@ public sealed class SessionReplayTests
     // What the replay does not compare; see the remarks.
     private static readonly HashSet<uint> NotCompared =
     [
+        // This replay opens game sessions directly. The listener owns messenger sockets.
+        PcGameAgentList.RegistryId,
         PcLobbyInitUserList.RegistryId,
         PcLobbyUpdateUserList.RegistryId,
         PcLobbyUpdateRoomList.RegistryId,
+        PcSetBingoCardList.RegistryId,
+        PcNotifyChange.RegistryId,
     ];
 
     [Fact]
@@ -149,7 +211,9 @@ public sealed class SessionReplayTests
             gameMasters: session.World?.GmAccountEmails,
             handshakeKeys: () => new HandshakeKeys(nextHandshake!.FirstSeed, nextHandshake.SecondSeed, nextHandshake.Shift),
             characterOptions: RecordedCharacterOptions,
-            channelOptions: RecordedChannelOptions(session));
+            channelOptions: RecordedChannelOptions(session),
+            matchOptions: RecordedMatchOptions,
+            random: new RecordedChance());
 
         var connections = new Dictionary<string, Connection>(StringComparer.Ordinal);
         var recordedValues = new RecordedValues();
@@ -197,7 +261,7 @@ public sealed class SessionReplayTests
                 var body = Convert.FromHexString(inbound);
                 var expected = exchange.Frames
                     .Select(frame => (To: frame.To ?? participant, Body: frame.Body()))
-                    .Where(frame => IsImplemented(frame.Body) && !NotCompared.Contains(RegistryIdOf(frame.Body)))
+                    .Where(frame => IsImplemented(frame.Body) && !NotCompared.Contains(RegistryIdOf(frame.Body)) && !IsUnsentByDesign(frame.Body))
                     .ToArray();
 
                 if (!services.Dispatcher.Routes(RegistryIdOf(body)) || expected.Any(frame => !connections.ContainsKey(frame.To)))
@@ -216,7 +280,13 @@ public sealed class SessionReplayTests
                     continue;
                 }
 
-                await connection.Client.SendBodyAsync(body);
+                var roomNumber = services.Rooms.RoomOf(connection.Session);
+                if (IsAnsweredDifferentlyByDesign(body, recordedValues, connection.Session))
+                {
+                    break;
+                }
+
+                await connection.Client.SendBodyAsync(ScriptedRequests.AsTheClientSendsIt(body));
                 var reconnects = false;
                 foreach (var (to, recorded) in expected)
                 {
@@ -229,7 +299,7 @@ public sealed class SessionReplayTests
                     }
                     else
                     {
-                        Compare(failures, where, recordedValues.Adjusted(recorded), await ReceiveComparedAsync(connections[to]));
+                        Compare(failures, where, recordedValues.Adjusted(recorded, roomNumber), await ReceiveComparedAsync(connections[to]));
                     }
 
                     compared++;
@@ -332,6 +402,29 @@ public sealed class SessionReplayTests
         }
     }
 
+    // A client reporting a mission level ready that no recorded step has begun, a box a
+    // ghost caught, a player giving up, or a player volunteering a character not its own
+    // as captain; see the remarks.
+    private static bool IsAnsweredDifferentlyByDesign(byte[] body, RecordedValues recordedValues, ClientSession sender) =>
+        RegistryIdOf(body) switch
+        {
+            var id when id == PqGameSessionMissionLevelReady.RegistryId => !recordedValues.HasBegun(PqGameSessionMissionLevelReady.TryRead(body).Packet!.Level),
+            var id when id == PqGameSessionChallengeChief.RegistryId => !sender.SelectedCharacterIds.Contains(PqGameSessionChallengeChief.TryRead(body).Packet!.CharacterId),
+            var id => id == PcGamePlayEatItemBox.RegistryId || id == PcGamePlayGiveUp.RegistryId,
+        };
+
+    private static MatchOptions RecordedMatchSettings()
+    {
+        var options = SessionHarness.ShippedMatchOptions();
+        options.ItemBoxesPerTurn = 0;
+        options.PlacedItemBoxesPerTurn = 0;
+        options.TurnWind = 20;
+        return options;
+    }
+
+    private static bool IsUnsentByDesign(byte[] body) =>
+        RegistryIdOf(body) == PcExpiredItem.RegistryId && PcExpiredItem.TryRead(body).Packet is { Items.Count: 0 };
+
     private static bool IsThrottleRefusal(Exchange exchange) =>
         exchange.Frames.Count == 1
         && PrUserLogin.TryRead(exchange.Frames[0].Body()).Packet is PrUserLoginFailed { Reason: LoginRefusalReason.Penalty };
@@ -360,6 +453,13 @@ public sealed class SessionReplayTests
     {
         private readonly Dictionary<uint, Gender> _genders = [];
         private readonly Dictionary<ushort, byte> _missionDifficulties = [];
+        private readonly HashSet<byte> _levelsBegun = [];
+
+        /// <summary>Whether room <paramref name="number"/> was recorded as created to play missions.</summary>
+        public bool IsMissionRoom(ushort number) => _missionDifficulties.ContainsKey(number);
+
+        /// <summary>Whether a recorded step began mission level <paramref name="level"/>.</summary>
+        public bool HasBegun(byte level) => _levelsBegun.Contains(level);
 
         /// <summary>Learns from <paramref name="recorded"/>, sent in answer to <paramref name="request"/>.</summary>
         public void Learn(byte[] request, byte[] recorded)
@@ -386,11 +486,18 @@ public sealed class SessionReplayTests
                                  && PcGameSessionInit.TryRead(recorded).Packet is { Room.GameType: GameType.Mission } reply:
                     _missionDifficulties[reply.Room.RoomNumber] = reply.Difficulty;
                     break;
+
+                case var id when id == PcGameSessionStartMissionLevel.RegistryId:
+                    _levelsBegun.Add(PcGameSessionStartMissionLevel.TryRead(recorded).Packet!.Level);
+                    break;
             }
         }
 
-        /// <summary><paramref name="recorded"/>, with the adjustments the remarks above describe.</summary>
-        public byte[] Adjusted(byte[] recorded)
+        /// <summary>
+        /// <paramref name="recorded"/>, sent in answer to a request from a participant in room
+        /// <paramref name="roomNumber"/>, or in none, with the adjustments the remarks above describe.
+        /// </summary>
+        public byte[] Adjusted(byte[] recorded, ushort? roomNumber)
         {
             var adjusted = new ArrayBufferWriter<byte>();
             switch (RegistryIdOf(recorded))
@@ -398,11 +505,23 @@ public sealed class SessionReplayTests
                 case var id when id == PrNewCharacter.RegistryId
                                  && PrNewCharacter.TryRead(recorded).Packet is { Catalog: { } catalog } answer:
                     // Each new character's appearance gets its account's gender, which the
-                    // character's own description carries.
+                    // character's own description carries, and the character no place in the ranking.
                     var appearances = catalog.Appearances
                         .Select((appearance, position) => appearance with { Gender = catalog.Characters[position].Gender })
                         .ToArray();
-                    (answer with { Catalog = new CharacterCatalog(catalog.Characters, appearances) }).Write(adjusted);
+                    (answer with { Catalog = new CharacterCatalog([.. catalog.Characters.Select(Unranked)], appearances) }).Write(adjusted);
+                    break;
+
+                case var id when id == PrSelectCharacter.RegistryId
+                                 && PrSelectCharacter.TryRead(recorded).Packet is { } selected:
+                    (selected with { Characters = [.. selected.Characters.Select(Unranked)] }).Write(adjusted);
+                    break;
+
+                // A refused purchase is answered with the client's message for an error it
+                // does not explain.
+                case var id when id == PrShopBuyItem.RegistryId
+                                 && PrShopBuyItem.TryRead(recorded).Packet is { Status: BuyStatus.PcRoomOnly } refused:
+                    (refused with { Status = BuyStatus.Failed }).Write(adjusted);
                     break;
 
                 case var id when id == PrGetChannelList.RegistryId
@@ -430,12 +549,28 @@ public sealed class SessionReplayTests
                     new PcGameSessionUpdateSlot(update.Change, WithGender(update.Slot), update.TeamName).Write(adjusted);
                     break;
 
+                // A start names no captain. A mission's lists only the characters; a start
+                // between teams lists both teams, as recorded.
+                case var id when id == PcGameSessionStartGame.RegistryId
+                                 && PcGameSessionStartGame.TryRead(recorded).Packet is { } start:
+                    var isMission = roomNumber is { } number && IsMissionRoom(number);
+                    new PcGameSessionStartGame(
+                        start.MapId,
+                        isMission ? [.. start.Players.Where(player => Seating.TeamOf(player.SlotIndex) == 1)] : start.Players,
+                        start.Wind,
+                        start.Field24,
+                        PcGameSessionStartGame.NoCaptains,
+                        start.MissionSeed).Write(adjusted);
+                    break;
+
                 default:
                     return recorded;
             }
 
             return adjusted.WrittenSpan.ToArray();
         }
+
+        private static CharacterInfo Unranked(CharacterInfo character) => character with { RankPlacement = 0, RankScore = 0 };
 
         private void LearnGenders(CharacterCatalog catalog)
         {
@@ -464,7 +599,16 @@ public sealed class SessionReplayTests
                     occupant.Level,
                     occupant.Team,
                     occupant.Appearance with { Gender = gender },
-                    occupant.WeaponId));
+                    occupant.WeaponId,
+                    occupant.Options));
         }
+    }
+
+    /// <summary>Chance as the recordings have it: a match's seed of 0, and the first of the result cards left.</summary>
+    private sealed class RecordedChance : Random
+    {
+        public override long NextInt64(long minValue, long maxValue) => minValue;
+
+        public override int Next(int maxValue) => 0;
     }
 }

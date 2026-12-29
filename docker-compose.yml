@@ -110,6 +110,21 @@ services:
   game-server:
     build:
       context: ./game-server
+    depends_on:
+      postgres:
+        condition: service_healthy
+      flyway:
+        condition: service_completed_successfully
+    environment:
+      # The password is not here: the server reads every file in /run/secrets as a
+      # setting named after the file, so db_password comes from the secret.
+      ConnectionStrings__Game: Host=postgres;Port=5432;Database=opentaan;Username=opentaan
+    secrets: [db_password]
+    # Read-only mount for deployments that set Matches:ItemDropsFile, Matches:StartPlacesFile,
+    # Rooms:MissionFiles, Shop:CatalogFile, Items:DefinitionsFile, Items:SetBonusesFile or
+    # Bingo:CardsFile; client-data/README.md says how to name the files, and TZ, in docker-compose.override.yml.
+    volumes:
+      - ./client-data:/app/client-data:ro
     ports:
       - "${GAME_PORT:-2180}:2180"
     restart: unless-stopped

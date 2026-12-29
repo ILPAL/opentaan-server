@@ -21,23 +21,14 @@ public sealed class CharacterOptions
     public IReadOnlyList<int> CreatorParts { get; set; } = [];
 }
 
-/// <summary>What a new character starts with. Every new character starts at level 1, with no experience.</summary>
+/// <summary>
+/// What a new character starts with. Every new character starts at level 1, with no
+/// experience, and the first level's bar; see <see cref="LevelTable"/>.
+/// </summary>
 public sealed class CharacterStart
 {
-    /// <summary>
-    /// The experience at which level 2 begins. Must be above zero: the client draws the
-    /// experience bar by dividing by it, with no guard against zero.
-    /// </summary>
-    public uint ExperienceCeiling { get; set; }
-
     /// <summary>Gold.</summary>
     public uint Gold { get; set; }
-
-    /// <summary>Position in the ranking.</summary>
-    public uint RankPlacement { get; set; }
-
-    /// <summary>Ranking points.</summary>
-    public uint RankScore { get; set; }
 
     /// <summary>League money.</summary>
     public uint LeagueMoney { get; set; }

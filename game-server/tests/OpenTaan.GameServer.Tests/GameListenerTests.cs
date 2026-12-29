@@ -3,12 +3,18 @@ using System.Net.Sockets;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using OpenTaan.GameServer;
+using OpenTaan.GameServer.Channels;
+using OpenTaan.GameServer.Characters;
+using OpenTaan.GameServer.Friends;
+using OpenTaan.GameServer.Guilds;
+using OpenTaan.GameServer.Rankings;
+using OpenTaan.GameServer.Sessions;
 using OpenTaan.Protocol.Characters;
 
 namespace OpenTaan.Tests.GameServer;
 
 /// <summary>The listener, on a real port chosen by the system.</summary>
-public sealed class GameListenerTests
+public sealed partial class GameListenerTests
 {
     [Fact]
     public async Task EveryConnectionGetsItsOwnSessionAndHandshake()
@@ -56,24 +62,50 @@ public sealed class GameListenerTests
         private readonly GameListener _listener;
         private readonly IPEndPoint _endPoint;
 
-        private RunningServer(GameListener listener, IPEndPoint endPoint)
+        private RunningServer(GameListener listener, SessionServices services, IPEndPoint endPoint)
         {
             _listener = listener;
+            Services = services;
             _endPoint = endPoint;
         }
 
-        public static async Task<RunningServer> StartAsync(GameServerOptions options)
+        /// <summary>What the server's sessions share.</summary>
+        public SessionServices Services { get; }
+
+        public static async Task<RunningServer> StartAsync(
+            GameServerOptions options,
+            bool requireRegistration = true,
+            IPAddress? bindAddress = null,
+            ChannelOptions? channelOptions = null,
+            Func<IPAddress>? detectAddress = null,
+            IFriendStore? friendStore = null,
+            ICharacterStore? characterStore = null,
+            IGuildStore? guildStore = null,
+            GuildOptions? guildOptions = null,
+            CharacterOptions? characterOptions = null,
+            IRankingStore? rankingStore = null)
         {
-            options.BindAddress = IPAddress.Loopback.ToString();
+            options.BindAddress = (bindAddress ?? IPAddress.Loopback).ToString();
             options.Port = 0;
 
-            var listener = new GameListener(
-                Options.Create(options),
-                SessionHarness.Services(options: options),
-                NullLogger<GameListener>.Instance);
+            var services = SessionHarness.Services(
+                options: options,
+                requireRegistration: requireRegistration,
+                channelOptions: channelOptions,
+                detectAddress: detectAddress,
+                friendStore: friendStore,
+                characterStore: characterStore,
+                guildStore: guildStore,
+                guildOptions: guildOptions,
+                characterOptions: characterOptions,
+                rankingStore: rankingStore);
+            var listener = new GameListener(Options.Create(options), services, NullLogger<GameListener>.Instance);
 
             await listener.StartAsync(CancellationToken.None);
-            return new RunningServer(listener, await listener.BoundEndPoint.WaitAsync(TimeSpan.FromSeconds(10)));
+            var bound = await listener.BoundEndPoint.WaitAsync(TimeSpan.FromSeconds(10));
+
+            // Bound to the loopback address or to every address, the listener answers there.
+            return new RunningServer(listener, services, new IPEndPoint(IPAddress.Loopback, bound.Port));
         }
 
         public async Task<Socket> ConnectSocketAsync()
@@ -85,6 +117,9 @@ public sealed class GameListenerTests
 
         public async Task<LoopbackClient> ConnectAsync() =>
             await LoopbackClient.AttachAsync(await ConnectSocketAsync());
+
+        public async Task<LoopbackClient> ConnectMessengerAsync() =>
+            LoopbackClient.AttachPlaintext(await ConnectSocketAsync());
 
         public async ValueTask DisposeAsync()
         {

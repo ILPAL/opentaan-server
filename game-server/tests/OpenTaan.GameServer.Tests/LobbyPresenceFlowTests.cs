@@ -7,6 +7,8 @@ using OpenTaan.Protocol;
 using OpenTaan.Protocol.Accounts;
 using OpenTaan.Protocol.Channels;
 using OpenTaan.Protocol.Characters;
+using OpenTaan.Protocol.Friends;
+using OpenTaan.Protocol.Guilds;
 using OpenTaan.Protocol.Lobby;
 using OpenTaan.Transport;
 
@@ -288,7 +290,8 @@ public sealed class LobbyPresenceFlowTests
     private static SessionServices Services() =>
         SessionHarness.Services(requireRegistration: false, store: new InMemoryAccountStore(0), channelOptions: Channels());
 
-    // Moves to the channel unless it already has, enters its lobby, and returns who it lists.
+    // Moves to the channel unless it already has, having been in a lobby before, enters its
+    // lobby, and returns who it lists.
     private static async Task<IReadOnlyList<uint>> EnterAsync(Connection connection, ushort channelId, bool alreadyMoved = false)
     {
         if (!alreadyMoved)
@@ -302,7 +305,25 @@ public sealed class LobbyPresenceFlowTests
 
         var list = await connection.Client.ReceiveAsync<PcLobbyInitUserList>(PcLobbyInitUserList.TryRead);
         Assert.Equal(list.Characters.Select(character => character.CharacterId), list.Appearances.Select(appearance => appearance.Field08));
-        return [.. list.Characters.Select(character => character.CharacterId)];
+        await connection.Client.ReceiveAsync<PcFriendFirst>(PcFriendFirst.TryRead);
+        Assert.Empty((await connection.Client.ReceiveAsync<PcFriendList>(PcFriendList.TryRead)).Friends);
+        var seen = list.Characters.Select(character => character.CharacterId).ToList();
+
+        // On a first entry it is told it has no guild, and may be told of others entering before that.
+        while (!alreadyMoved)
+        {
+            var body = await connection.Client.ReceiveBodyAsync();
+            if (PcNotifyChange.TryRead(body).Succeeded)
+            {
+                break;
+            }
+
+            var update = PcLobbyUpdateUserList.TryRead(body).Packet!;
+            Assert.Empty(update.RemovedCharacterIds);
+            seen.AddRange(update.Characters.Select(character => character.CharacterId));
+        }
+
+        return seen;
     }
 
     private static async Task<IReadOnlyList<uint>> RemovedAsync(Connection connection)

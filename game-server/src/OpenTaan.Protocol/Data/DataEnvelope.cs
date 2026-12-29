@@ -28,7 +28,9 @@ namespace OpenTaan.Protocol.Data;
 /// </remarks>
 public static class DataEnvelope
 {
-    private const byte Signature = (byte)'S';
+    /// <summary>The byte every envelope starts with.</summary>
+    public const byte Signature = (byte)'S';
+
     private const byte CompressedFlag = 0x01;
     private const byte ScrambledFlag = 0x02;
     private const int HeaderSize = sizeof(byte) + sizeof(byte) + sizeof(uint);
@@ -84,10 +86,23 @@ public static class DataEnvelope
     /// <param name="maximumSize">The most bytes the contents may have. Anything a client sent needs a limit.</param>
     /// <param name="contents">The contents, or empty when the envelope is refused.</param>
     /// <returns><see cref="PacketError.None"/>, or why the envelope was refused.</returns>
-    public static PacketError TryUnwrap(ReadOnlySpan<byte> envelope, int maximumSize, out byte[] contents)
+    public static PacketError TryUnwrap(ReadOnlySpan<byte> envelope, int maximumSize, out byte[] contents) =>
+        TryUnwrap(envelope, maximumSize, out contents, out _);
+
+    /// <summary>
+    /// Unwraps an envelope, refusing contents larger than <paramref name="maximumSize"/>, and
+    /// says how it was wrapped.
+    /// </summary>
+    /// <param name="envelope">The envelope, from its signature to its last byte.</param>
+    /// <param name="maximumSize">The most bytes the contents may have.</param>
+    /// <param name="contents">The contents, or empty when the envelope is refused.</param>
+    /// <param name="wrapping">How the envelope wraps them, which <see cref="Wrap"/> takes to wrap them so again.</param>
+    /// <returns><see cref="PacketError.None"/>, or why the envelope was refused.</returns>
+    public static PacketError TryUnwrap(ReadOnlySpan<byte> envelope, int maximumSize, out byte[] contents, out EnvelopeWrapping wrapping)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maximumSize);
         contents = [];
+        wrapping = default;
 
         if (envelope.Length < HeaderSize)
         {
@@ -160,6 +175,7 @@ public static class DataEnvelope
         }
 
         contents = unwrapped;
+        wrapping = new EnvelopeWrapping(declaredSize is not null, scrambleKey);
         return PacketError.None;
     }
 

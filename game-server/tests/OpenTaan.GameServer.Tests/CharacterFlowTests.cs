@@ -1,5 +1,8 @@
+using Microsoft.Extensions.Options;
 using OpenTaan.GameServer.Characters;
+using OpenTaan.GameServer.Guilds;
 using OpenTaan.GameServer.Sessions;
+using OpenTaan.GameServer.SoulMates;
 using OpenTaan.Protocol;
 using OpenTaan.Protocol.Accounts;
 using OpenTaan.Protocol.Characters;
@@ -178,9 +181,9 @@ public sealed class CharacterFlowTests
         var selection = await connection.Client.ReceiveAsync<PrSelectCharacter>(PrSelectCharacter.TryRead);
 
         Assert.Equal([first, second], selection.Characters);
-        Assert.Equal([new Inventory(2, 0, 0), new Inventory(5, 0, 0)], selection.ItemInventories);
-        Assert.Equal([new Inventory(1, 0, 0), new Inventory(4, 0, 0)], selection.EquipmentInventories);
-        Assert.Equal([new Inventory(3, 0, 0), new Inventory(6, 0, 0)], selection.BingoInventories);
+        Assert.Equal([new Inventory(2, 0, 0, []), new Inventory(5, 0, 0, [])], selection.ItemInventories);
+        Assert.Equal([new Inventory(1, 0, 0, []), new Inventory(4, 0, 0, [])], selection.EquipmentInventories);
+        Assert.Equal([new Inventory(3, 0, 0, []), new Inventory(6, 0, 0, [])], selection.BingoInventories);
         Assert.Equal([0, 0], selection.TutorialFlags);
         Assert.Equal([1, 1], selection.SlotUnlockFlags);
     }
@@ -235,6 +238,71 @@ public sealed class CharacterFlowTests
 
         await connection.Client.SendAsync(new PqConfirmName(0, "Kimi"));
         Assert.Equal(ConfirmNameStatus.Available, (await connection.Client.ReceiveAsync<PrConfirmName>(PrConfirmName.TryRead)).Status);
+    }
+
+    [Fact]
+    public async Task ACharacterWithASoulMateCanOnlyBeDeletedAfterEndingTheRelationship()
+    {
+        var characters = new InMemoryCharacterStore();
+        var soulMates = new InMemorySoulMateStore(characters);
+        var services = SessionHarness.Services(requireRegistration: false, characterStore: characters, soulMateStore: soulMates);
+        await using var owner = await SessionHarness.ConnectAsync(services, Cancel);
+        await using var other = await SessionHarness.ConnectAsync(services, Cancel);
+        await LogInAsync(owner, "owner@example.test");
+        await LogInAsync(other, "other@example.test");
+        var character = await CreateAsync(owner, 0, "Kimi");
+        var mate = await CreateAsync(other, 0, "Rồng");
+        Assert.Equal(SoulMateOutcome.Invited,
+            (await soulMates.InviteAsync(character.CharacterId, mate.Name, static _ => true, Cancel)).Outcome);
+        Assert.Equal(SoulMateOutcome.Accepted,
+            (await soulMates.AnswerAsync(mate.CharacterId, character.CharacterId, true, static _ => true, Cancel)).Outcome);
+
+        var deletion = new PqDelCharacter(0, character.CharacterId);
+        await other.Client.SendAsync(deletion);
+        Assert.Equal(new PrDelCharacter(DeleteCharacterStatus.Failed, 0, Catalog: null),
+            await other.Client.ReceiveAsync<PrDelCharacter>(PrDelCharacter.TryRead));
+
+        await owner.Client.SendAsync(deletion);
+        Assert.Equal(new PrDelCharacter(DeleteCharacterStatus.HasSoulMate, 0, Catalog: null),
+            await owner.Client.ReceiveAsync<PrDelCharacter>(PrDelCharacter.TryRead));
+        Assert.True(await characters.IsNameTakenAsync(character.Name, Cancel));
+
+        Assert.Equal(SoulMateOutcome.Deleted, (await soulMates.DeleteAsync(character.CharacterId, mate.CharacterId, Cancel)).Outcome);
+        await owner.Client.SendAsync(deletion);
+        Assert.Equal(DeleteCharacterStatus.Deleted, (await owner.Client.ReceiveAsync<PrDelCharacter>(PrDelCharacter.TryRead)).Status);
+    }
+
+    [Fact]
+    public async Task ACharacterInAGuildCanOnlyBeDeletedAfterLeavingItAndIsToldOfASoulMateToo()
+    {
+        var characters = new InMemoryCharacterStore();
+        var soulMates = new InMemorySoulMateStore(characters);
+        var rules = SessionHarness.ShippedGuildOptions();
+        (rules.MinimumLevel, rules.FoundingCost) = (1, 0);
+        var guilds = new InMemoryGuildStore(characters, Options.Create(rules));
+        var services = SessionHarness.Services(requireRegistration: false, characterStore: characters, soulMateStore: soulMates, guildStore: guilds);
+        await using var owner = await SessionHarness.ConnectAsync(services, Cancel);
+        await using var other = await SessionHarness.ConnectAsync(services, Cancel);
+        await LogInAsync(owner, "owner@example.test");
+        await LogInAsync(other, "other@example.test");
+        var character = await CreateAsync(owner, 0, "Kimi");
+        var mate = await CreateAsync(other, 0, "Rồng");
+        Assert.Equal(GuildOutcome.Done, (await guilds.FoundAsync(character.CharacterId, "RồngVàng", Cancel)).Outcome);
+        await soulMates.InviteAsync(character.CharacterId, mate.Name, static _ => true, Cancel);
+        await soulMates.AnswerAsync(mate.CharacterId, character.CharacterId, true, static _ => true, Cancel);
+
+        Assert.Equal(new PrDelCharacter(DeleteCharacterStatus.InGuildAndHasSoulMate, 0, Catalog: null), await DeletedAsync());
+        await soulMates.DeleteAsync(character.CharacterId, mate.CharacterId, Cancel);
+        Assert.Equal(new PrDelCharacter(DeleteCharacterStatus.InGuild, 0, Catalog: null), await DeletedAsync());
+        Assert.True(await characters.IsNameTakenAsync(character.Name, Cancel));
+        Assert.Equal(GuildOutcome.Closed, (await guilds.LeaveAsync(character.CharacterId, Cancel)).Outcome);
+        Assert.Equal(DeleteCharacterStatus.Deleted, (await DeletedAsync()).Status);
+
+        async Task<PrDelCharacter> DeletedAsync()
+        {
+            await owner.Client.SendAsync(new PqDelCharacter(0, character.CharacterId));
+            return await owner.Client.ReceiveAsync<PrDelCharacter>(PrDelCharacter.TryRead);
+        }
     }
 
     [Fact]
