@@ -39,7 +39,7 @@ namespace OpenTaan.Tests.Storage;
 public sealed partial class PostgresServer : IAsyncLifetime
 {
     private const string PostgresImage = "postgres:18.6";
-    private const string FlywayImage = "flyway/flyway:13.7.0";
+    private const string FlywayImage = "flyway/flyway:13.15.0";
     private const string ServerVariable = "OPENTAAN_TEST_POSTGRES";
 
     // In the containers only, which nothing outside this run can reach.
