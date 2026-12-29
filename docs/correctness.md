@@ -114,6 +114,11 @@ The expensive bugs happen when two requests arrive at the same moment.
 - Twenty-four matches that earn points for the same two guilds are kept at once, each
   naming the characters in another order, while both guilds change their notice and
   their members' grades. Every match is kept and every point counts.
+- The ranking is updated again and again while matches pay the characters in it, others
+  are deleted and new ones are made. Every update and every match is kept, and in the end
+  every character left has one place, with none missing between them. Eight servers that
+  ask for the same update at once make it once, so the change of place it shows is the one
+  since the update before.
 
 Each race passes whichever way it goes, so a pass only means something if both
 ways come up. Counted once over sixty rounds of each, both did: the expulsion
@@ -672,6 +677,21 @@ with real tokens:
   new name. The shop's table and the table of items were each checked, but never one
   against the other. Where the client's own files are there, a test now asks of every item
   for sale whether it is worn, fills a bingo card, or does something the server knows.
+- **A guild where a team belongs.** A profile showed its character's guild twice, the second
+  time with the guild's place among the guilds after it. The layout has a name and a number
+  there, and says nothing of what they are, so the guild was a guess, marked as one. The
+  ranking settled it: the client heads the same two values there as the character's team in
+  the league, and fills the same line of its own player's panel with the player's team and
+  its score. The packets now name them so, and a test holds the line empty.
+- **Limits that would have gone with a column.** Two columns the ranking replaced were named
+  in the one check that keeps a character's gold, experience, record and medals within what
+  the client can be sent. PostgreSQL drops a check along with any column it names, without a
+  word, so dropping the two would have taken the limits off the other nine. The migration
+  makes the check again, and a test tries a value too low and one too high in each.
+- **A check that checked nothing.** Of 14 mistakes planted in the updates of the ranking, one
+  passed every test: letting the time between two updates be longer than a day. No test was
+  missing. Such a time is refused already, since a day does not hold a whole number of them,
+  so the check on its length could never decide anything, and was removed.
 
 ## The game server: bytes, not types
 
@@ -762,7 +782,7 @@ change a room, where this server lists who is there and tells them of each playe
 who comes or goes and each room that opens, changes or closes. Nor is a player's being
 told on its first lobby entry that it is in no guild, which the recordings never say.
 These are checked through real connections instead, change by change. A few
-recorded values are placeholders, such as a room's team names, or the closed slots a recorded mission start lists
+recorded values are placeholders, such as a room's team names, a new character's place in the ranking, or the closed slots a recorded mission start lists
 for the mission's own side; each is set to what this server sends before
 comparing, and the replay names every one of them. Three kinds of recorded step
 end their session by design: a recorded mission reports a level ready before it

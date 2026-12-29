@@ -184,9 +184,9 @@ time and sends no other request until the answer arrives, so every request is
 answered once, as not found when there is no such character or it cannot be read.
 The answer goes on the game connection, which the client takes it from as well, so
 it arrives even if the messenger is lost meanwhile. Each answer opens or closes the
-client's view of the player, so none is sent unasked. The guild line shows the
-character's guild and the guild's place among the guilds; it stays empty for a
-character in none.
+client's view of the player, so none is sent unasked. It names the character's guild,
+and shows its place in the [ranking](#ranking) from level 71. The line for a team of
+the league stays empty, as there are no teams.
 
 Mail is kept per selected character. Player letters can reach offline characters.
 Postage is 100 gold for a normal letter and 200 for a love or battle letter.
@@ -383,6 +383,43 @@ sends one request at a time and waits for its answer, so each is answered once, 
 fails, on the game connection.
 
 Guilds earn points from matches; see [Matches](#matches).
+
+## Ranking
+
+A player opens the ranking from the lobby, with its button or the K key. The client has
+both only when its own server file turns the ranking on.
+
+**The order.** The higher level comes first, then the more experience, force medals, kill
+medals and support medals, in that order, and of two characters with as many of each the
+older. The level follows from the experience, so medals decide only between characters
+with exactly the same experience. Every character is ranked, from level 1.
+
+**Updates.** The characters are ranked again every hour, on the hour
+(`Ranking:UpdateEvery`). Until the next update a character's place, level and experience
+in the ranking stay as they were found, so the order always agrees with the numbers beside
+it. The change of place is the one since the update before. A character made since has no
+place yet, and one that is deleted leaves its place empty. A server that starts makes the
+update that was due last, unless it was made already, and one that fails is logged and
+tried again a minute later. The client's page says that characters are ranked at 3 in the
+morning every day: that text is the client's own, and does not follow the setting.
+
+**The page.** It opens with the player's own place, on the page that place is on, ten
+characters to a page. The client asks for pages past the end, from its button for the last
+page and from the one that goes on, and is shown the last. How many pages there are is
+sent with each, as an update can change it while the page is open. A search, by name or by
+place, shows the page the character is on and marks its row; the page is sent first, since
+the client marks the row without checking that it has it. A character that is picked is
+shown with the level, experience and place it was ranked with, and its medals, looks and
+guild as they are now.
+
+**Teams.** The client can rank the teams of a league as well, on a tab it has only when its
+server file turns the league on. There are no teams, so it is told of none, and a search
+for one finds nothing.
+
+The client asks on the messenger, and is answered on the game connection. A ranking that
+cannot be read is logged and answered with nothing to show. Below level 71 the client says
+"not ranked" in profiles and in the player's own panel, whatever place the character has;
+its ranking page has no such limit.
 
 ## Channels and the lobby
 
@@ -996,7 +1033,7 @@ reach: this machine's own, the local network's, or a VPN's. Stop the server with
 Players who reach the host over a VPN, whatever its software, dial the host's
 address on that network. Leave `Channels:Server:PublicAddress` unset. Each player
 is then told that the messenger is at the address their own game connection
-arrived at. Friends, whispers, soulmates and guilds go through the messenger. Players over
+arrived at. Friends, whispers, soulmates, guilds and the ranking go through the messenger. Players over
 the VPN, on the host's local network and on the host itself can all use them at
 the same time.
 
@@ -1056,6 +1093,7 @@ dotnet run --project src/OpenTaan.GameServer -- --GameServer:Port=2181 --PlayTim
 | `Guilds:MostMembers` | `50` | The most members a guild may have, its master included, from 1 to 500. A guild that has more keeps them. |
 | `Guilds:RejoinWait` | `3.00:00:00` | How long a character that left a guild by its own choice waits before it can join another. `00:00:00` for no wait. |
 | `Guilds:GroupNames` | `Chủ guild`, `Phó guild`, `Thành viên` | What the client lists the members under, by grade: `Master`, `Officer` and `Member`, each of 1 to 32 characters. |
+| `Ranking:UpdateEvery` | `01:00:00` | How often the characters are ranked again, counted from midnight on the host's clock. At least a minute, and a day must hold a whole number of them. Once a day is `1.00:00:00`; `24:00:00` means 24 days, and is refused. |
 | `Accounts:Start:Cash` | `0` | The cash a new account starts with. |
 | `Channels:Server:Name`, `Channels:Server:Type` | `Alpha`, `1` | The group the channels are listed under. The client uses the type only to pick the group it shows first, by level. |
 | `Channels:Server:PublicAddress`, `Channels:Server:PublicPort` | none, `GameServer:Port` | The IPv4 address and port the client is told the channels and the messenger are at. With no address set, the channels use the one worked out at start-up and the messenger each connection's own; see above. |
