@@ -36,7 +36,7 @@ public sealed class PostgresCharacterStoreTests(PostgresServer server) : Charact
             }),
             Kimi(character => character with { Info = character.Info with { ExperienceCeiling = ExperienceCeiling + 1 } }),
             Kimi(character => character with { Info = character.Info with { GuildName = "Rồng Vàng" } }),
-            Kimi(character => character with { Appearance = character.Appearance with { Field08 = character.CharacterId + 1 } }),
+            Kimi(character => character with { Appearance = character.Appearance with { BodyId = character.CharacterId + 1 } }),
             Kimi(character => character with { HasFinishedTutorial = true }),
         ];
 

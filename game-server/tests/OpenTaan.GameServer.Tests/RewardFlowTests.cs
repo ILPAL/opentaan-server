@@ -139,7 +139,7 @@ public sealed class RewardFlowTests
         await using var later = await ArriveAsync(services, ChannelId, "Linh");
         var kimi = (await SeatedAsync(later, room, host, guest)).Slots[0].Occupant!;
 
-        Assert.Equal((2, 2), (kimi.Level, kimi.Appearance.Field0C));
+        Assert.Equal((2, 2), (kimi.Level, kimi.Appearance.WeaponId));
         await QuietAsync(host, guest);
     }
 

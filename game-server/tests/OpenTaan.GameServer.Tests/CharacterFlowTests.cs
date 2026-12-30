@@ -48,7 +48,7 @@ public sealed class CharacterFlowTests
                 created);
 
             var appearance = Assert.Single(answer.Catalog.Appearances);
-            Assert.Equal((Gender.Male, created.CharacterId, (ushort)1), (appearance.Gender, appearance.Field08, appearance.Field0C));
+            Assert.Equal((Gender.Male, created.CharacterId, (ushort)1), (appearance.Gender, appearance.BodyId, appearance.WeaponId));
 
             await connection.Client.SendAsync(new PqExistCharacter("rỒNG"));
             Assert.True((await connection.Client.ReceiveAsync<PrExistCharacter>(PrExistCharacter.TryRead)).Exists);

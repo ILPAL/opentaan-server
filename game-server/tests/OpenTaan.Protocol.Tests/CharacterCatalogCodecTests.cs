@@ -23,7 +23,7 @@ public sealed class CharacterCatalogCodecTests
         Assert.Equal(Character, Assert.Single(read.Packet.Catalog!.Characters));
 
         var appearance = Assert.Single(read.Packet.Catalog.Appearances);
-        Assert.Equal((Appearance.Gender, Appearance.Field08, Appearance.Field0C), (appearance.Gender, appearance.Field08, appearance.Field0C));
+        Assert.Equal((Appearance.Gender, Appearance.BodyId, Appearance.WeaponId), (appearance.Gender, appearance.BodyId, appearance.WeaponId));
         Assert.Equal(Slots, appearance.Slots);
     }
 

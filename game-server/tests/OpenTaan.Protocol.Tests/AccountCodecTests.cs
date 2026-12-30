@@ -127,7 +127,7 @@ public sealed class AccountCodecTests
             Catalogs: [CharacterCatalog.Empty],
             Field28: 0,
             Field2C: "Nam",
-            Field30: 0);
+            InPcRoom: 0);
         var body = Encoded.Bytes(answer.Write);
 
         var result = PrUserLogin.TryRead(body);

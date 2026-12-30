@@ -39,9 +39,9 @@ public sealed record Character(uint AccountId, CharacterInfo Info, CharacterAppe
     public OptionList WornOptions => Worn.Options;
 
     /// <summary>
-    /// How a character with <paramref name="parts"/> looks: with its account's gender, and the
-    /// two fields the client does not read while drawing carrying the character's id and
-    /// level, as the reference sessions record them.
+    /// How a character with <paramref name="parts"/> looks, with its account's gender. Its body
+    /// and weapon carry the character's id and level, as the reference sessions record them:
+    /// the client shows neither.
     /// </summary>
     public static CharacterAppear AppearanceOf(Gender gender, uint characterId, ushort level, IReadOnlyList<AppearanceSlot> parts) =>
         new(gender, characterId, level, parts);

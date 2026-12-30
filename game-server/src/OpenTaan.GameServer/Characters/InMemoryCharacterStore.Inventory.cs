@@ -242,7 +242,7 @@ public sealed partial class InMemoryCharacterStore : IInventoryStore
                 RankPlacement = place,
                 RankScore = rankedExperience,
             },
-            Appearance = new(appearance.Gender, appearance.Field08, appearance.Field0C, InventoryRules.Look(appearance.Slots, equipment)),
+            Appearance = new(appearance.Gender, appearance.BodyId, appearance.WeaponId, InventoryRules.Look(appearance.Slots, equipment)),
             Worn = InventoryRules.WornOf(owned, ItemTable),
         };
     }

@@ -281,7 +281,7 @@ public abstract partial class CharacterStoreContract
 
         var character = (await (await ReopenAsync(store)).FindByAccountAsync(1001, Cancel))[0];
         Assert.Equal((2, 310u, 300u, 791u), (character.Info.Level, character.Info.CurrentExperience, character.Info.ExperienceFloor, character.Info.ExperienceCeiling));
-        Assert.Equal((ushort)2, character.Appearance.Field0C);
+        Assert.Equal((ushort)2, character.Appearance.WeaponId);
     }
 
     [Fact]

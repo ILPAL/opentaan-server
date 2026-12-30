@@ -4,23 +4,17 @@ namespace OpenTaan.Protocol.Characters;
 
 /// <summary>How a character looks, as the character lists carry it.</summary>
 /// <remarks>
-/// <para>
-/// Fields whose meaning is not established yet are named after where the client keeps
-/// them, such as <see cref="Field08"/>.
-/// </para>
-/// <para>
 /// The client can attach one more object of any type after the parts, behind a
 /// presence flag. Nothing this server sends needs it, so it is never sent, and an
 /// appearance that carries one is refused as <see cref="PacketError.Unsupported"/>:
 /// its size cannot be known without reading it.
-/// </para>
 /// </remarks>
-/// <param name="Gender">The character's gender, which decides the body drawn under the parts.</param>
-/// <param name="Field08">Not read when the client draws the character, as far as is known.</param>
-/// <param name="Field0C">A key the client looks up for one of the parts. Meaning not established yet.</param>
+/// <param name="Gender">The character's gender, which decides the hair, eyes, mouth and clothes the client draws where a part is empty.</param>
+/// <param name="BodyId">The body the parts are drawn on. The client has only one, and draws it whatever this says.</param>
+/// <param name="WeaponId">The weapon in the character's hand, or 0 for none. The client sets it itself wherever it shows one: to the weapon of the room's slot, or in a match to the one the character plays with.</param>
 /// <param name="Slots">The parts, exactly <see cref="AppearanceSlot.Count"/> of them.</param>
 [WireClass("CharacterAppear")]
-public sealed record CharacterAppear(Gender Gender, uint Field08, ushort Field0C, IReadOnlyList<AppearanceSlot> Slots)
+public sealed record CharacterAppear(Gender Gender, uint BodyId, ushort WeaponId, IReadOnlyList<AppearanceSlot> Slots)
 {
     /// <summary>The id that leads it, computed from the wire name.</summary>
     public static uint RegistryId => WireIdentity<CharacterAppear>.RegistryId;
@@ -40,8 +34,8 @@ public sealed record CharacterAppear(Gender Gender, uint Field08, ushort Field0C
     public bool Equals(CharacterAppear? other) =>
         other is not null
         && Gender == other.Gender
-        && Field08 == other.Field08
-        && Field0C == other.Field0C
+        && BodyId == other.BodyId
+        && WeaponId == other.WeaponId
         && Slots.SequenceEqual(other.Slots);
 
     /// <summary>A hash of the fields and every part, consistent with <see cref="Equals(CharacterAppear)"/>.</summary>
@@ -49,8 +43,8 @@ public sealed record CharacterAppear(Gender Gender, uint Field08, ushort Field0C
     {
         var hash = new HashCode();
         hash.Add(Gender);
-        hash.Add(Field08);
-        hash.Add(Field0C);
+        hash.Add(BodyId);
+        hash.Add(WeaponId);
         foreach (var slot in Slots)
         {
             hash.Add(slot);
@@ -63,23 +57,23 @@ public sealed record CharacterAppear(Gender Gender, uint Field08, ushort Field0C
     {
         reader.ExpectRegistryId(RegistryId);
         var gender = (Gender)reader.ReadByte();
-        var field08 = reader.ReadUInt32();
-        var field0C = reader.ReadUInt16();
+        var bodyId = reader.ReadUInt32();
+        var weaponId = reader.ReadUInt16();
         var slots = AppearanceSlot.ReadAll(ref reader);
         if (reader.ReadBoolean())
         {
             reader.Fail(PacketError.Unsupported);
         }
 
-        return new CharacterAppear(gender, field08, field0C, slots);
+        return new CharacterAppear(gender, bodyId, weaponId, slots);
     }
 
     internal void WriteTo(PacketWriter writer)
     {
         writer.WriteUInt32(RegistryId);
         writer.WriteByte((byte)Gender);
-        writer.WriteUInt32(Field08);
-        writer.WriteUInt16(Field0C);
+        writer.WriteUInt32(BodyId);
+        writer.WriteUInt16(WeaponId);
         AppearanceSlot.WriteAll(writer, Slots);
         writer.WriteBoolean(false);
     }

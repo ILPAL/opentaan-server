@@ -18,10 +18,10 @@ namespace OpenTaan.Protocol.Rooms;
 /// <param name="Nonce">The number the client drew.</param>
 /// <param name="Seal">A value the client derives from <see cref="Nonce"/>.</param>
 /// <param name="Verdict">What the client found, encoded against <see cref="Nonce"/>.</param>
-/// <param name="Field0C">Set only when the client has something to report.</param>
-/// <param name="Field10">Set only when the client has something to report.</param>
-/// <param name="Field14">Set only when the client has something to report.</param>
-public readonly record struct IntegrityReport(uint Nonce, uint Seal, byte Verdict, uint Field0C, uint Field10, uint Field14)
+/// <param name="FailedBlock">The block of its code that failed the check, encoded against <see cref="Nonce"/>. Set only when the client has something to report.</param>
+/// <param name="ExpectedChecksum">The checksum the block should have, encoded and set in the same way.</param>
+/// <param name="ActualChecksum">The checksum the block has, encoded and set in the same way.</param>
+public readonly record struct IntegrityReport(uint Nonce, uint Seal, byte Verdict, uint FailedBlock, uint ExpectedChecksum, uint ActualChecksum)
 {
     /// <summary>Bytes it occupies.</summary>
     internal const int Size = (5 * sizeof(uint)) + sizeof(byte);
@@ -34,8 +34,8 @@ public readonly record struct IntegrityReport(uint Nonce, uint Seal, byte Verdic
         writer.WriteUInt32(Nonce);
         writer.WriteUInt32(Seal);
         writer.WriteByte(Verdict);
-        writer.WriteUInt32(Field0C);
-        writer.WriteUInt32(Field10);
-        writer.WriteUInt32(Field14);
+        writer.WriteUInt32(FailedBlock);
+        writer.WriteUInt32(ExpectedChecksum);
+        writer.WriteUInt32(ActualChecksum);
     }
 }
