@@ -11,23 +11,7 @@ public sealed partial class InMemoryCharacterStore : IQuestStore
     {
         lock (_lock)
         {
-            if (!_characters.TryGetValue(characterId, out var character))
-            {
-                return ValueTask.FromResult<CharacterQuests?>(null);
-            }
-
-            if (!_quests.TryGetValue(characterId, out var quests))
-            {
-                _quests.Add(characterId, quests = []);
-            }
-
-            var level = character.Info.Level;
-            foreach (var given in QuestRules.Due(catalog, level, [.. quests.Values], clock, now))
-            {
-                quests[given.QuestId] = given;
-            }
-
-            return ValueTask.FromResult<CharacterQuests?>(new CharacterQuests(level, [.. quests.Values]));
+            return ValueTask.FromResult(_characters.ContainsKey(characterId) ? GiveDueLocked(characterId, catalog, clock, now) : null);
         }
     }
 
@@ -35,7 +19,7 @@ public sealed partial class InMemoryCharacterStore : IQuestStore
     {
         lock (_lock)
         {
-            if (_quests.GetValueOrDefault(characterId)?.GetValueOrDefault(questId) is not { } quest || !QuestRules.MayDrop(catalog, quest, clock, now))
+            if (QuestOf(characterId, questId) is not { } quest || !QuestRules.MayDrop(catalog, quest, clock, now))
             {
                 return ValueTask.FromResult(false);
             }
@@ -43,5 +27,58 @@ public sealed partial class InMemoryCharacterStore : IQuestStore
             _quests[characterId][questId] = StoredQuest.Given(questId, quest.TakenAt) with { State = QuestState.Dropped, EndedAt = now };
             return ValueTask.FromResult(true);
         }
+    }
+
+    // Memory keeps no record of claims, as it keeps none of purchases.
+    public ValueTask<QuestClaim> ClaimAsync(uint characterId, QuestReceipt claim, QuestCatalog catalog, ClientClock clock, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(claim);
+
+        lock (_lock)
+        {
+            if (QuestOf(characterId, claim.Quest.Id) is not { State: QuestState.Active } quest)
+            {
+                return ValueTask.FromResult(QuestClaim.Refused(QuestClaimOutcome.NoSuchQuest));
+            }
+
+            var character = _characters[characterId];
+            var level = character.Info.Level;
+            if (!QuestRules.IsDone(claim.Quest, quest, level))
+            {
+                return ValueTask.FromResult(QuestClaim.Refused(QuestClaimOutcome.NotDone));
+            }
+
+            if (GiveLocked(characterId, claim.Grants, now) is not { } placement)
+            {
+                return ValueTask.FromResult(QuestClaim.Refused(QuestClaimOutcome.InventoryFull));
+            }
+
+            var pay = QuestRules.PayOf(claim.Rewards, claim.Doubled, level);
+            var progress = CharacterProgress.Of(character.Info).WithExperience(pay.Experience).WithGold(pay.Gold);
+            _characters[characterId] = character.WithProgress(progress);
+            _quests[characterId][quest.QuestId] = quest with { State = QuestState.Claimed, EndedAt = now };
+            return ValueTask.FromResult(new QuestClaim(
+                QuestClaimOutcome.Claimed, level, progress, GiveDueLocked(characterId, catalog, clock, now), ItemsOf(characterId), placement.Changed));
+        }
+    }
+
+    private StoredQuest? QuestOf(uint characterId, uint questId) => _quests.GetValueOrDefault(characterId)?.GetValueOrDefault(questId);
+
+    // Gives an existing character what is due to it, and returns all it has.
+    private CharacterQuests GiveDueLocked(uint characterId, QuestCatalog catalog, ClientClock clock, DateTimeOffset now)
+    {
+        if (!_quests.TryGetValue(characterId, out var quests))
+        {
+            _quests.Add(characterId, quests = []);
+        }
+
+        var level = _characters[characterId].Info.Level;
+        var given = QuestRules.Due(catalog, level, [.. quests.Values], clock, now);
+        foreach (var quest in given)
+        {
+            quests[quest.QuestId] = quest;
+        }
+
+        return new CharacterQuests(level, [.. quests.Values]) { Given = given };
     }
 }

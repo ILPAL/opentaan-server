@@ -1,6 +1,8 @@
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.DataSub;
 using OpenTaan.GameServer.Inventories;
+using OpenTaan.GameServer.Matches;
+using OpenTaan.GameServer.Quests;
 using OpenTaan.GameServer.Rooms;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.Protocol.Bingo;
@@ -23,6 +25,8 @@ public sealed partial class BingoHandlers(
     ItemTable itemTable,
     ItemAbilities abilities,
     RoomDirectory rooms,
+    QuestHandlers quests,
+    MatchPayouts payouts,
     ClientClock clock,
     TimeProvider time,
     ILogger<BingoHandlers> logger)
@@ -117,8 +121,15 @@ public sealed partial class BingoHandlers(
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(request);
 
-        var reward = await ClaimRewardAsync(session, request, cancellationToken).ConfigureAwait(false);
-        session.Send(new PrRewardBingoCard(request.CharacterSlot, request.CardId, reward is null ? null : ClientBingo.RewardOf(reward)));
+        var slot = request.CharacterSlot;
+        var given = await ClaimRewardAsync(session, request, cancellationToken).ConfigureAwait(false);
+        session.Send(new PrRewardBingoCard(slot, request.CardId, given is null ? null : ClientBingo.RewardOf(given.Value.Reward)));
+
+        // After the answer: the card is gone by now, whatever becomes of the quests.
+        if (given is { Claim: { Progress: { } progress, LevelBefore: var levelBefore } } && progress.Level != levelBefore)
+        {
+            await quests.LevelRoseAsync(session, slot, session.SelectedCharacterIds[slot], levelBefore, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private async ValueTask<(BingoFill Fill, BingoCardDefinition Definition)?> FillCellAsync(
@@ -143,7 +154,7 @@ public sealed partial class BingoHandlers(
     }
 
     // The reward given, once what it changed is sent, or null when none is.
-    private async ValueTask<BingoRewardDefinition?> ClaimRewardAsync(ClientSession session, PqRewardBingoCard request, CancellationToken cancellationToken)
+    private async ValueTask<(BingoRewardDefinition Reward, BingoClaim Claim)?> ClaimRewardAsync(ClientSession session, PqRewardBingoCard request, CancellationToken cancellationToken)
     {
         var slot = request.CharacterSlot;
         if (await FindAsync(session, slot, request.CardId, cancellationToken).ConfigureAwait(false) is not var (characterId, card, definition))
@@ -152,8 +163,8 @@ public sealed partial class BingoHandlers(
             return null;
         }
 
-        var now = time.GetUtcNow();
-        var claim = await store.ClaimAsync(characterId, card.CardId, definition, GrantsOf(card.Reward, now), now, cancellationToken).ConfigureAwait(false);
+        var claim = await payouts.InProgressOrderAsync(
+            () => ClaimInTurnAsync(session, slot, characterId, card, definition, cancellationToken), cancellationToken).ConfigureAwait(false);
         if (claim.Outcome != BingoClaimOutcome.Claimed)
         {
             LogClaimRefused(logger, session.Id, request.CardId, slot, claim.Outcome);
@@ -161,13 +172,29 @@ public sealed partial class BingoHandlers(
         }
 
         LogClaimed(logger, session.Id, characterId, card.CardId, card.Reward.Kind, card.Reward.ItemIdOrAmount);
+        return (card.Reward, claim);
+    }
+
+    // Kept and told in the order of every payment, so that the client is never left with an
+    // older total than a match's.
+    private async ValueTask<BingoClaim> ClaimInTurnAsync(ClientSession session, byte slot, uint characterId, StoredBingoCard card,
+        BingoCardDefinition definition, CancellationToken cancellationToken)
+    {
+        if (await characters.FindByIdAsync(characterId, cancellationToken).ConfigureAwait(false) is not { } character)
+        {
+            return BingoClaim.Refused(BingoClaimOutcome.NoSuchCard);
+        }
+
+        var now = time.GetUtcNow();
+        var claim = await store.ClaimAsync(characterId, card.CardId, definition, GrantsOf(card.Reward, now), now, cancellationToken).ConfigureAwait(false);
         SendInventories(session, slot, claim.Items, claim.Changed);
         if (claim.Progress is { } progress)
         {
-            await SendProgressAsync(session, slot, characterId, card.Reward.Kind, progress, cancellationToken).ConfigureAwait(false);
+            SendProgress(session, slot, card.Reward.Kind, progress);
+            rooms.KeepProgress(session, character.WithProgress(progress), claim.LevelBefore);
         }
 
-        return card.Reward;
+        return claim;
     }
 
     // A card of the character in a slot, and what the client's table says of it, or null when
@@ -219,8 +246,7 @@ public sealed partial class BingoHandlers(
         static ushort VariantOf(uint variant) => variant > ushort.MaxValue ? (ushort)0 : (ushort)variant;
     }
 
-    private async ValueTask SendProgressAsync(ClientSession session, byte slot, uint characterId, BingoRewardKind kind, CharacterProgress progress,
-        CancellationToken cancellationToken)
+    private static void SendProgress(ClientSession session, byte slot, BingoRewardKind kind, CharacterProgress progress)
     {
         if (kind == BingoRewardKind.Gold)
         {
@@ -230,12 +256,6 @@ public sealed partial class BingoHandlers(
 
         var bar = LevelTable.BarAt(progress.Level)!.Value;
         session.Send(new PcUpdateExp(slot, progress.Level, progress.Experience, bar.Floor, bar.Ceiling));
-
-        // Everyone who sees the character sees its level.
-        if (await characters.FindByIdAsync(characterId, cancellationToken).ConfigureAwait(false) is { } character)
-        {
-            rooms.Refresh(session, character);
-        }
     }
 
     private void SendInventories(ClientSession session, byte slot, IReadOnlyList<StoredItem> items, IReadOnlySet<InventoryKind> changed)

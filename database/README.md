@@ -62,3 +62,4 @@ same transaction as the match's base payment. The match and character key in
 | `V21__character_ranking.sql` | The ranking of characters as its last update made it, one character to a place, and when that was |
 | `V22__character_rank_columns_dropped.sql` | The place and score of `V5` dropped, which nothing changed. Servers from before `V21` read them, so apply it once none of those runs |
 | `V23__character_quests.sql` | The quests each character was given, how each stands, and how often each of its goals was done |
+| `V24__character_quest_claims.sql` | What each claim of a quest's reward gave, with its items |

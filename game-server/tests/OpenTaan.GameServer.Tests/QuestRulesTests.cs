@@ -1,5 +1,6 @@
 using OpenTaan.GameServer;
 using OpenTaan.GameServer.Inventories;
+using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Quests;
 using OpenTaan.GameServer.Rooms;
 using OpenTaan.Protocol.Quests;
@@ -162,6 +163,54 @@ public sealed class QuestRulesTests
         var level = new ReachLevelGoal(5);
         Assert.Equal((1, 0, 1, 1), (QuestRules.TargetOf(level), QuestRules.CountOf(level, 7, 4), QuestRules.CountOf(level, 0, 5), QuestRules.CountOf(level, 0, 6)));
     }
+
+    [Fact]
+    public void AQuestIsDoneOnceEveryGoalIsAndAtOnceWithNone()
+    {
+        var quest = Quest(Once) with { Goals = [new KillGoal(3), new ReachLevelGoal(5)] };
+
+        Assert.False(QuestRules.IsDone(quest, Counting(0, 3), level: 4));
+        Assert.False(QuestRules.IsDone(quest, Counting(0, 2), level: 5));
+        Assert.False(QuestRules.IsDone(quest, Counting(1, 3), level: 5));
+        Assert.True(QuestRules.IsDone(quest, Counting(0, 3), level: 5));
+        Assert.True(QuestRules.IsDone(quest, Counting(0, 9), level: 6));
+        Assert.True(QuestRules.IsDone(quest with { Goals = [] }, StoredQuest.Given(Once, Noon), level: 1));
+    }
+
+    [Fact]
+    public void RewardsArePaidTogetherAndTwiceOverWhenDoubled()
+    {
+        QuestRewardDefinition[] rewards =
+            [new ExperienceReward(100), new GoldReward(30), new LevelExperienceReward(1000), new GoldReward(7), new ItemReward(701, 5)];
+
+        Assert.Equal(new Earning(1_260, 37), QuestRules.PayOf(rewards, doubled: false, level: 5));
+        Assert.Equal(new Earning(2_520, 74), QuestRules.PayOf(rewards, doubled: true, level: 5));
+        Assert.Equal(new Earning(0, 0), QuestRules.PayOf([new ItemReward(701)], doubled: true, level: 5));
+    }
+
+    // What the client prints for each, worked out apart from the server. In double precision
+    // 300 at level 3 would be 310, and 1100 at level 68 would be 27540.
+    [Theory]
+    [InlineData(105, 1, 105)]
+    [InlineData(105, 2, 105)]
+    [InlineData(100, 3, 100)]
+    [InlineData(100, 4, 110)]
+    [InlineData(3, 10, 0)]
+    [InlineData(300, 3, 320)]
+    [InlineData(1000, 5, 1160)]
+    [InlineData(240, 30, 940)]
+    [InlineData(1100, 68, 27530)]
+    [InlineData(1000, 70, 27600)]
+    [InlineData(1000, 71, 28980)]
+    [InlineData(1000, 72, 28980)]
+    [InlineData(1000, 109, 28980)]
+    public void ExperienceThatRisesWithTheLevelIsWhatTheClientPrints(uint amount, ushort level, uint expected)
+    {
+        Assert.Equal(expected, QuestRules.LevelExperienceOf(amount, level));
+    }
+
+    private static StoredQuest Counting(byte goal, ushort count) =>
+        StoredQuest.Given(Once, Noon) with { Counts = new Dictionary<byte, ushort> { [goal] = count } };
 
     private static QuestDefinition Quest(uint id) => new(id, $"Quest {id}", "Do it.")
     {

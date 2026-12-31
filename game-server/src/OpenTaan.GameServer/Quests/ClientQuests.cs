@@ -34,6 +34,49 @@ internal static class ClientQuests
             [.. catalog.Quests.Select(quest => quest.Id).Where(id => given.GetValueOrDefault(id) is { State: QuestState.Claimed })]);
     }
 
+    /// <summary>A quest given to the character in <paramref name="slot"/> since its list was sent. The client adds it at the end and marks it new.</summary>
+    internal static QcStart StartOf(byte slot, QuestCatalog catalog, StoredQuest quest, ushort level)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(quest);
+
+        var place = catalog.Quests.TakeWhile(definition => definition.Id != quest.QuestId).Count();
+        return new QcStart(slot, quest.QuestId, InfoOf(catalog.Quests[place], (ushort)place, quest, level));
+    }
+
+    /// <summary>
+    /// What the client is told when the character in <paramref name="slot"/> rises from
+    /// <paramref name="levelBefore"/>: each goal of a level it has now reached, and each quest
+    /// that finishes.
+    /// </summary>
+    internal static IEnumerable<IPacket> LevelNewsOf(byte slot, QuestCatalog catalog, CharacterQuests character, ushort levelBefore)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(character);
+
+        // One given just now is sent whole, with the level as it is.
+        foreach (var quest in character.Quests.Where(quest => quest.State == QuestState.Active && !character.Given.Contains(quest)))
+        {
+            if (catalog.Find(quest.QuestId) is not { } definition)
+            {
+                continue;
+            }
+
+            var reached = Enumerable.Range(0, definition.Goals.Count)
+                .Where(index => definition.Goals[index] is ReachLevelGoal goal && goal.Level > levelBefore && goal.Level <= character.Level)
+                .ToArray();
+            foreach (var index in reached)
+            {
+                yield return new QcObjectiveUpdate(slot, quest.QuestId, (uint)index, Count: 1, Field20: 0, Field24: 0);
+            }
+
+            if (reached.Length > 0 && QuestRules.IsDone(definition, quest, character.Level))
+            {
+                yield return new QcComplete(slot, quest.QuestId);
+            }
+        }
+    }
+
     /// <summary>A quest as the client shows it, with how far a character at <paramref name="level"/> has got.</summary>
     /// <param name="definition">The quest.</param>
     /// <param name="place">Its place in the host's file, which is its place in its group.</param>

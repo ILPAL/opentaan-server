@@ -74,6 +74,7 @@ public abstract partial class CharacterStoreContract
         var kept = (await GiveAsync(await ReopenAsync(store), kimi, GivenAt.AddHours(2)))!.Quests;
         Assert.Equal(2, kept.Count);
         Assert.All(given, seen => Assert.Equal(kept, seen!.Quests));
+        Assert.Equal(kept, Assert.Single(given, seen => seen!.Given.Count > 0)!.Given.OrderBy(quest => quest.QuestId));
     }
 
     [Fact]

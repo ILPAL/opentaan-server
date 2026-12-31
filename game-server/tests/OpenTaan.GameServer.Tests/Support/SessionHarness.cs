@@ -352,6 +352,17 @@ internal static class SessionHarness
             guilds,
             soulMates,
             NullLogger<RoomDirectory>.Instance);
+        var questHandlers = new QuestHandlers(
+            quests ?? QuestCatalog.None,
+            characterStore as IQuestStore ?? memoryCharacters,
+            characterStore,
+            items ?? TestItems,
+            abilities,
+            rooms,
+            payouts,
+            clock,
+            time ?? TimeProvider.System,
+            NullLogger<QuestHandlers>.Instance);
         var bingoCards = new BingoHandlers(
             bingo,
             characterStore as IBingoStore ?? memoryCharacters,
@@ -359,15 +370,11 @@ internal static class SessionHarness
             items ?? TestItems,
             abilities,
             rooms,
+            questHandlers,
+            payouts,
             clock,
             time ?? TimeProvider.System,
             NullLogger<BingoHandlers>.Instance);
-        var questHandlers = new QuestHandlers(
-            quests ?? QuestCatalog.None,
-            characterStore as IQuestStore ?? memoryCharacters,
-            clock,
-            time ?? TimeProvider.System,
-            NullLogger<QuestHandlers>.Instance);
 
         var names = new PacketNames();
         var chat = new ChatHandlers(rooms, friends, guilds);

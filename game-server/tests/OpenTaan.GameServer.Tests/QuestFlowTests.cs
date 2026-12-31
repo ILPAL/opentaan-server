@@ -43,7 +43,7 @@ public sealed class QuestFlowTests
             await EnterLobbyAsync(player);
             for (byte slot = 0; slot < 2; slot++)
             {
-                var list = await ListAsync(player);
+                var list = await ListAsync(player, checkIn: entry == 0);
                 Assert.Equal(slot, list.CharacterSlot);
                 Assert.Equal([First, CheckIn, Hunt], IdsOf(list));
                 Assert.Empty(list.CompletedQuestIds);
@@ -60,7 +60,7 @@ public sealed class QuestFlowTests
         await using var player = await ArriveAsync(server.Services, ChannelId, "Kimi");
         await EnterLobbyAsync(player);
 
-        var checkIn = (await ListAsync(player)).Quests.Single(quest => quest.QuestId == CheckIn);
+        var checkIn = (await ListAsync(player, checkIn: true)).Quests.Single(quest => quest.QuestId == CheckIn);
 
         Assert.Equal(("Điểm danh", QuestInfo.DailySortGroup), (checkIn.Title, checkIn.SortGroup));
         Assert.Empty(checkIn.Objectives);
@@ -72,8 +72,8 @@ public sealed class QuestFlowTests
         var server = Server();
         await using var player = await ArriveAsync(server.Services, ChannelId, "Kimi", "Rong");
         await EnterLobbyAsync(player);
-        await ListAsync(player);
-        await ListAsync(player);
+        await ListAsync(player, checkIn: true);
+        await ListAsync(player, checkIn: true);
         await server.EarnAsync(player.CharacterIds[1], experience: 300);
 
         await EnterLobbyAsync(player);
@@ -91,7 +91,7 @@ public sealed class QuestFlowTests
         var server = Server(time);
         await using var player = await ArriveAsync(server.Services, ChannelId, "Kimi");
         await EnterLobbyAsync(player);
-        await ListAsync(player);
+        await ListAsync(player, checkIn: true);
 
         Assert.Equal(QuestAbandonStatus.Refused, await DropAsync(player, 0, Hunt));
 
@@ -114,8 +114,8 @@ public sealed class QuestFlowTests
         var server = Server();
         await using var player = await ArriveAsync(server.Services, ChannelId, "Kimi", "Rong");
         await EnterLobbyAsync(player);
-        await ListAsync(player);
-        await ListAsync(player);
+        await ListAsync(player, checkIn: true);
+        await ListAsync(player, checkIn: true);
 
         Assert.Equal(QuestAbandonStatus.Dropped, await DropAsync(player, 1, First));
 
@@ -134,29 +134,12 @@ public sealed class QuestFlowTests
         var server = Server();
         await using var player = await ArriveAsync(server.Services, ChannelId, "Kimi");
         await EnterLobbyAsync(player);
-        await ListAsync(player);
+        await ListAsync(player, checkIn: true);
 
         Assert.Equal(QuestAbandonStatus.Refused, await DropAsync(player, slot, questId));
 
         await EnterLobbyAsync(player);
         Assert.Equal([First, CheckIn, Hunt], IdsOf(await ListAsync(player)));
-    }
-
-    [Fact]
-    public async Task AClaimIsAnsweredAsFailedAndTheQuestStays()
-    {
-        var server = Server();
-        await using var player = await ArriveAsync(server.Services, ChannelId, "Kimi");
-        await EnterLobbyAsync(player);
-        await ListAsync(player);
-
-        await player.SendAsync(new QqReward(0, CheckIn, ChoiceIndex: null));
-
-        Assert.Equal(new QrReward(0, CheckIn, QuestRewardStatus.Failed, null), await player.ReceiveAsync<QrReward>(QrReward.TryRead));
-        await EnterLobbyAsync(player);
-        var list = await ListAsync(player);
-        Assert.Contains(CheckIn, IdsOf(list));
-        Assert.Empty(list.CompletedQuestIds);
     }
 
     [Fact]
@@ -197,7 +180,17 @@ public sealed class QuestFlowTests
         Assert.Empty((await ListAsync(player)).Quests);
     }
 
-    private static Task<PcUpdateQuestList> ListAsync(Player player) => player.ReceiveAsync<PcUpdateQuestList>(PcUpdateQuestList.TryRead);
+    // A character's list and, on the entry that gives it the day's check-in, that it is done.
+    private static async Task<PcUpdateQuestList> ListAsync(Player player, bool checkIn = false)
+    {
+        var list = await player.ReceiveAsync<PcUpdateQuestList>(PcUpdateQuestList.TryRead);
+        if (checkIn)
+        {
+            Assert.Equal(new QcComplete(list.CharacterSlot, CheckIn), await player.ReceiveAsync<QcComplete>(QcComplete.TryRead));
+        }
+
+        return list;
+    }
 
     private static IEnumerable<uint> IdsOf(PcUpdateQuestList list) => list.Quests.Select(quest => quest.QuestId);
 

@@ -39,6 +39,9 @@ public sealed class QuestCatalog
     /// <summary>The client takes this quest's description for a format string.</summary>
     private const uint FormatStringQuest = 10;
 
+    /// <summary>The last of the random maps, after which the client has none.</summary>
+    private const ushort LastMap = 203;
+
     /// <summary>The last weapon a player may pick. The client crashes on a weapon it does not know.</summary>
     private const ushort LastWeapon = 11;
 
@@ -160,6 +163,7 @@ public sealed class QuestCatalog
         : string.IsNullOrWhiteSpace(quest.Description) || quest.Description.Length > MaxDescriptionLength ? $"the description must have text and be at most {MaxDescriptionLength} characters long"
         : quest.Description.Any(c => char.IsControl(c) && c is not ('\r' or '\n')) ? "the only control characters allowed in the description are carriage return and line feed"
         : quest.Goals.Count > MaxGoals ? $"it may have at most {MaxGoals} goals"
+        : quest.Goals.OfType<ReachLevelGoal>().Count() > 1 ? "it may ask for one level, as the highest takes in the others"
         : quest.Rewards.Count > MaxRewards ? $"it may have at most {MaxRewards} rewards"
         : quest.Choices.Count > MaxRewards ? $"it may have at most {MaxRewards} choices"
         : quest.Goals.Count == 0 && !quest.Daily ? "only a daily quest may have no goals"
@@ -181,6 +185,7 @@ public sealed class QuestCatalog
         ShowEmotionGoal emotion when !Enum.IsDefined(emotion.Emotion) => "emotion must name a waiting room emotion",
         PlayMatchesGoal { TeamSize: < 1 or > MaxTeamSize } => $"teamSize must be from 1 to {MaxTeamSize} or left out",
         PlayMatchesGoal { Mode: { } mode } when !Enum.IsDefined(mode) => "mode must name a game mode or be left out",
+        PlayMapGoal { Map: > LastMap } map => $"map {map.Map} is past {LastMap}, the last the client can name in a quest",
         PlayMapGoal map when !rooms.MapsByChannelMode.Values.Any(maps => maps.Contains(map.Map)) =>
             $"map {map.Map} must be offered by a channel mode in {RoomOptions.Section}:{nameof(RoomOptions.MapsByChannelMode)}",
         PlayWeaponGoal { Weapon: > LastWeapon } => $"weapon must be from 0 to {LastWeapon}",
@@ -195,6 +200,8 @@ public sealed class QuestCatalog
         ItemReward item when items.Find(item.ItemId) is null => $"item {item.ItemId} must be in the item table",
         ItemReward { Quantity: 0 or > MaxQuantity } => $"quantity must be from 1 to {MaxQuantity}",
         ItemReward { Days: 0 } => "days must be at least 1 or left out for an item that lasts for ever",
+        ItemReward { Quantity: > 1 } item when items.Find(item.ItemId)!.Part is not null => $"quantity must be 1, as item {item.ItemId} is worn; list it once for each",
+        ItemReward { Days: not null } item when items.Find(item.ItemId)!.Type == ItemType.BingoMaterial => $"days must be left out, as item {item.ItemId} is a bingo material, which never expires",
         _ => null,
     };
 

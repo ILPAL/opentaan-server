@@ -1,3 +1,5 @@
+using OpenTaan.GameServer.Matches;
+
 namespace OpenTaan.GameServer.Quests;
 
 /// <summary>The rules of being given a quest, doing it and dropping it, which every store applies.</summary>
@@ -57,6 +59,67 @@ internal static class QuestRules
         return quest is { State: QuestState.Active }
             && catalog.Find(quest.QuestId) is { } definition
             && !(definition.Daily && clock.DayOf(quest.TakenAt) >= clock.DayOf(now));
+    }
+
+    /// <summary>Whether a character at <paramref name="level"/> has done all <paramref name="definition"/> asks for. A quest with no goals is done as it is given.</summary>
+    internal static bool IsDone(QuestDefinition definition, StoredQuest quest, ushort level)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentNullException.ThrowIfNull(quest);
+        return definition.Goals
+            .Select((goal, index) => (Goal: goal, Counted: quest.Counts.GetValueOrDefault((byte)index)))
+            .All(goal => CountOf(goal.Goal, goal.Counted, level) >= TargetOf(goal.Goal));
+    }
+
+    /// <summary>
+    /// The experience and gold <paramref name="rewards"/> pay a character at
+    /// <paramref name="level"/>, all together, twice over when <paramref name="doubled"/>.
+    /// </summary>
+    /// <remarks>The client prints each amount as it works it out itself, so the sums are the client's.</remarks>
+    internal static Earning PayOf(IEnumerable<QuestRewardDefinition> rewards, bool doubled, ushort level)
+    {
+        ArgumentNullException.ThrowIfNull(rewards);
+
+        ulong experience = 0;
+        ulong gold = 0;
+        foreach (var reward in rewards)
+        {
+            experience += reward switch
+            {
+                ExperienceReward flat => flat.Amount,
+                LevelExperienceReward rising => LevelExperienceOf(rising.Amount, level),
+                _ => 0,
+            };
+            gold += reward is GoldReward paid ? paid.Amount : 0;
+        }
+
+        var times = doubled ? 2u : 1u;
+        return new Earning((uint)Math.Min(experience * times, uint.MaxValue), (uint)Math.Min(gold * times, uint.MaxValue));
+    }
+
+    /// <summary>
+    /// What <paramref name="amount"/> of experience that rises with the level is worth at
+    /// <paramref name="level"/>: 5% more than at the level before from level 3 to 71, to the
+    /// nearest ten, and the amount itself below that.
+    /// </summary>
+    internal static uint LevelExperienceOf(uint amount, ushort level)
+    {
+        const ushort LastFlatLevel = 2;
+        const ushort LastRisingLevel = 71;
+        if (level <= LastFlatLevel)
+        {
+            return amount;
+        }
+
+        // Step by step and in single precision, as the client does it: anything finer comes to
+        // ten more or less for some amounts.
+        float worth = amount;
+        for (var reached = LastFlatLevel; reached < Math.Min(level, LastRisingLevel); reached++)
+        {
+            worth *= 1.05f;
+        }
+
+        return 10 * (uint)((worth * 0.1f) + 0.5f);
     }
 
     /// <summary>How often <paramref name="goal"/> must be done; a level is reached once.</summary>

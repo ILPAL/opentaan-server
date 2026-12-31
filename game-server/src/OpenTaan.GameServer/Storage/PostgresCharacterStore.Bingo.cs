@@ -115,7 +115,7 @@ public sealed partial class PostgresCharacterStore : IBingoStore
             (long)card.Reward.ItemIdOrAmount, (long)card.Reward.Quantity, now.ToUniversalTime()).ConfigureAwait(false);
         var items = await ReadLockedAsync(connection, transaction, characterId, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return new BingoClaim(BingoClaimOutcome.Claimed, items, placement.Changed, progress);
+        return new BingoClaim(BingoClaimOutcome.Claimed, items, placement.Changed, progress) { LevelBefore = before.Level };
     }
 
     // A card of a character whose row the transaction has locked, or null when it owns no such card.

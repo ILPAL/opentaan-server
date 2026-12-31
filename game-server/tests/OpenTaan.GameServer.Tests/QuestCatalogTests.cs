@@ -54,11 +54,15 @@ public sealed class QuestCatalogTests : IDisposable
         }
         """;
 
-    private static readonly ItemTable Items = new([new ItemDefinition(701, ItemType.Rename), new ItemDefinition(702, ItemType.Clothes)]);
+    private static readonly ItemTable Items = new(
+    [
+        new ItemDefinition(701, ItemType.Rename), new ItemDefinition(702, ItemType.SoulPoints),
+        new ItemDefinition(704, ItemType.Clothes), new ItemDefinition(705, ItemType.BingoMaterial),
+    ]);
 
     private static readonly RoomOptions Rooms = new()
     {
-        MapsByChannelMode = new Dictionary<byte, IReadOnlyList<ushort>> { [3] = [17], [6] = [200] },
+        MapsByChannelMode = new Dictionary<byte, IReadOnlyList<ushort>> { [3] = [17], [6] = [200, 204] },
         RandomMapExtras = [42],
     };
 
@@ -334,6 +338,8 @@ public sealed class QuestCatalogTests : IDisposable
         { "ghost or shot", WithGoal(new CatchItemBoxesGoal(ItemBoxCatch.CardGame, 1)) },
         { "Rooms:MapsByChannelMode", WithGoal(new PlayMapGoal(42, 1)) },
         { "Rooms:MapsByChannelMode", WithGoal(new PlayMapGoal(201, 1)) },
+        { "map 204 is past 203", WithGoal(new PlayMapGoal(204, 1)) },
+        { "one level", Quest with { Goals = [new ReachLevelGoal(3), new KillGoal(1), new ReachLevelGoal(5)] } },
         { "weapon", WithGoal(new PlayWeaponGoal(12, 1)) },
         { "amount", Quest with { Rewards = [new ExperienceReward(0)] } },
         { "amount", Quest with { Rewards = [new GoldReward(QuestCatalog.MaxAmount + 1)] } },
@@ -342,6 +348,8 @@ public sealed class QuestCatalogTests : IDisposable
         { "quantity", Quest with { Rewards = [new ItemReward(701, 0)] } },
         { "quantity", Quest with { Rewards = [new ItemReward(701, QuestCatalog.MaxQuantity + 1)] } },
         { "days", Quest with { Rewards = [new ItemReward(701, Days: 0)] } },
+        { "quantity must be 1, as item 704", Quest with { Rewards = [new ItemReward(704, 2)] } },
+        { "days must be left out, as item 705", Quest with { Choices = [new GoldReward(1), new ItemReward(705, 3, Days: 7)] } },
     };
 
     [Theory]

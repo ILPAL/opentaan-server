@@ -79,7 +79,7 @@ public sealed partial class InMemoryCharacterStore : IBingoStore
             }
 
             _bingoCards[characterId].Remove(card);
-            return ValueTask.FromResult(new BingoClaim(BingoClaimOutcome.Claimed, ItemsOf(characterId), placement.Changed, progress));
+            return ValueTask.FromResult(new BingoClaim(BingoClaimOutcome.Claimed, ItemsOf(characterId), placement.Changed, progress) { LevelBefore = character.Info.Level });
         }
     }
 

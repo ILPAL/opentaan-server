@@ -1,4 +1,5 @@
 using Npgsql;
+using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Quests;
 
 namespace OpenTaan.GameServer.Storage;
@@ -20,6 +21,15 @@ public sealed partial class PostgresCharacterStore : IQuestStore
 
     private const string DropQuestSql = "UPDATE character_quests SET state = 'dropped', ended_at = $3 WHERE character_id = $1 AND quest_id = $2";
 
+    private const string ClaimQuestSql = "UPDATE character_quests SET state = 'claimed', ended_at = $3 WHERE character_id = $1 AND quest_id = $2";
+
+    private const string RecordQuestClaimSql =
+        "INSERT INTO character_quest_claims (account_id, character_id, quest_id, taken_at, doubled, experience, gold, claimed_at) " +
+        "VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING claim_id";
+
+    private const string RecordQuestItemSql =
+        "INSERT INTO character_quest_claim_items (claim_id, line, item_id, quantity, expires_at) VALUES ($1, $2, $3, $4, $5)";
+
     private const string ForgetGoalsSql = "DELETE FROM character_quest_goals WHERE character_id = $1 AND quest_id = ANY ($2)";
 
     public async ValueTask<CharacterQuests?> GiveDueAsync(uint characterId, QuestCatalog catalog, ClientClock clock, DateTimeOffset now, CancellationToken cancellationToken)
@@ -31,17 +41,9 @@ public sealed partial class PostgresCharacterStore : IQuestStore
             return null;
         }
 
-        var quests = await ReadQuestsLockedAsync(connection, transaction, characterId, cancellationToken).ConfigureAwait(false);
-        var given = QuestRules.Due(catalog, character.Level, quests, clock, now).Select(quest => (long)quest.QuestId).ToArray();
-        if (given.Length > 0)
-        {
-            await ExecuteAsync(connection, transaction, ForgetGoalsSql, cancellationToken, (long)characterId, given).ConfigureAwait(false);
-            await ExecuteAsync(connection, transaction, GiveQuestsSql, cancellationToken, (long)characterId, given, now.ToUniversalTime()).ConfigureAwait(false);
-            quests = await ReadQuestsLockedAsync(connection, transaction, characterId, cancellationToken).ConfigureAwait(false);
-        }
-
+        var quests = await GiveDueLockedAsync(connection, transaction, characterId, character.Level, catalog, clock, now, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return new CharacterQuests(character.Level, quests);
+        return quests;
     }
 
     public async ValueTask<bool> DropAsync(uint characterId, uint questId, QuestCatalog catalog, ClientClock clock, DateTimeOffset now, CancellationToken cancellationToken)
@@ -59,6 +61,72 @@ public sealed partial class PostgresCharacterStore : IQuestStore
         await ExecuteAsync(connection, transaction, DropQuestSql, cancellationToken, (long)characterId, (long)questId, now.ToUniversalTime()).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return true;
+    }
+
+    public async ValueTask<QuestClaim> ClaimAsync(uint characterId, QuestReceipt claim, QuestCatalog catalog, ClientClock clock, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(claim);
+
+        var questId = claim.Quest.Id;
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        if (await LockBuyerAsync(connection, transaction, characterId, cancellationToken).ConfigureAwait(false) is not { } owner
+            || (await ReadQuestsLockedAsync(connection, transaction, characterId, cancellationToken).ConfigureAwait(false))
+                .Find(quest => quest.QuestId == questId) is not { State: QuestState.Active } quest)
+        {
+            return QuestClaim.Refused(QuestClaimOutcome.NoSuchQuest);
+        }
+
+        if (!QuestRules.IsDone(claim.Quest, quest, owner.Level))
+        {
+            return QuestClaim.Refused(QuestClaimOutcome.NotDone);
+        }
+
+        if (await GiveLockedAsync(connection, transaction, characterId, claim.Grants, now, cancellationToken).ConfigureAwait(false) is not { } placement)
+        {
+            return QuestClaim.Refused(QuestClaimOutcome.InventoryFull);
+        }
+
+        // The row is locked, so it is there.
+        var before = (await ProgressAsync(connection, transaction, characterId, cancellationToken).ConfigureAwait(false))!.Value;
+        var pay = QuestRules.PayOf(claim.Rewards, claim.Doubled, owner.Level);
+        var progress = before.WithExperience(pay.Experience).WithGold(pay.Gold);
+        await UpdateProgressAsync(connection, transaction, characterId, progress, cancellationToken).ConfigureAwait(false);
+        await ExecuteAsync(connection, transaction, ClaimQuestSql, cancellationToken, (long)characterId, (long)questId, now.ToUniversalTime()).ConfigureAwait(false);
+
+        var claimId = (long)(await ScalarAsync(connection, transaction, RecordQuestClaimSql, cancellationToken,
+            (long)owner.AccountId, (long)characterId, (long)questId, quest.TakenAt.ToUniversalTime(), claim.Doubled,
+            (long)pay.Experience, (long)pay.Gold, now.ToUniversalTime()).ConfigureAwait(false))!;
+        for (var line = 0; line < claim.Grants.Count; line++)
+        {
+            var item = claim.Grants[line];
+            await ExecuteAsync(connection, transaction, RecordQuestItemSql, cancellationToken,
+                claimId, (short)line, (long)item.ItemId, (int)item.Quantity,
+                InventoryRules.ExpiryOf(item, now) is { } expires ? (object)expires : DBNull.Value).ConfigureAwait(false);
+        }
+
+        var quests = await GiveDueLockedAsync(connection, transaction, characterId, progress.Level, catalog, clock, now, cancellationToken).ConfigureAwait(false);
+        var items = await ReadLockedAsync(connection, transaction, characterId, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return new QuestClaim(QuestClaimOutcome.Claimed, owner.Level, progress, quests, items, placement.Changed);
+    }
+
+    // Gives a character whose row the transaction has locked what is due to it, and returns all it has.
+    private static async Task<CharacterQuests> GiveDueLockedAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, uint characterId, ushort level,
+        QuestCatalog catalog, ClientClock clock, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var quests = await ReadQuestsLockedAsync(connection, transaction, characterId, cancellationToken).ConfigureAwait(false);
+        var given = QuestRules.Due(catalog, level, quests, clock, now);
+        if (given.Count > 0)
+        {
+            var ids = given.Select(quest => (long)quest.QuestId).ToArray();
+            await ExecuteAsync(connection, transaction, ForgetGoalsSql, cancellationToken, (long)characterId, ids).ConfigureAwait(false);
+            await ExecuteAsync(connection, transaction, GiveQuestsSql, cancellationToken, (long)characterId, ids, now.ToUniversalTime()).ConfigureAwait(false);
+            quests = await ReadQuestsLockedAsync(connection, transaction, characterId, cancellationToken).ConfigureAwait(false);
+        }
+
+        // As they were read back: the database keeps a moment less finely than the clock.
+        return new CharacterQuests(level, quests) { Given = [.. given.Select(quest => quests.Find(kept => kept.QuestId == quest.QuestId)!)] };
     }
 
     // The quests of a character whose row the transaction has locked.

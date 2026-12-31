@@ -36,4 +36,8 @@ public sealed record StoredQuest(uint QuestId, QuestState State, DateTimeOffset 
 /// <summary>The quests a character was given, in the order of their ids, and the level that decides what else it can have.</summary>
 /// <param name="Level">The character's level.</param>
 /// <param name="Quests">Every quest it was given, however it stands.</param>
-public sealed record CharacterQuests(ushort Level, IReadOnlyList<StoredQuest> Quests);
+public sealed record CharacterQuests(ushort Level, IReadOnlyList<StoredQuest> Quests)
+{
+    /// <summary>Those of them it was given just now, in the order of the host's file.</summary>
+    public IReadOnlyList<StoredQuest> Given { get; init; } = [];
+}

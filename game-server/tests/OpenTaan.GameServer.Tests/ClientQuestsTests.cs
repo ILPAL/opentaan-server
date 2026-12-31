@@ -112,6 +112,56 @@ public sealed class ClientQuestsTests
         Assert.Equal([new QOjtParamKillEnemy(0, 0, 0, 3, 0)], ObjectivesOf(1, new Dictionary<byte, ushort> { [1] = 2, [7] = 5 }, new KillGoal(3)));
     }
 
+    [Fact]
+    public void AQuestGivenSinceTheListWasSentIsSentWithItsPlaceInTheFile()
+    {
+        var catalog = new QuestCatalog([Quest(9), Quest(3) with { Goals = [new ReachLevelGoal(4)] }, Quest(4)], Items, Rooms);
+
+        var start = ClientQuests.StartOf(1, catalog, StoredQuest.Given(3, DateTimeOffset.UnixEpoch), level: 4);
+
+        Assert.Equal((1, 3u, 3u, 1), (start.CharacterSlot, start.QuestId, start.Quest.QuestId, start.Quest.Order));
+        Assert.Equal([new QOjtParamAchieveLevel(0, 0, 1, 1, 0, 4)], start.Quest.Objectives);
+    }
+
+    [Fact]
+    public void ARiseTellsOfEachLevelJustReachedAndOfEachQuestThatFinishesWithIt()
+    {
+        QuestGoal[][] goals =
+        [
+            [new ReachLevelGoal(3)],
+            [new KillGoal(3), new ReachLevelGoal(4)],
+            [new KillGoal(3), new ReachLevelGoal(5)],
+            [new ReachLevelGoal(2)],
+            [new ReachLevelGoal(6)],
+            [new KillGoal(3)],
+            [new ReachLevelGoal(5)],
+            [new ReachLevelGoal(5)],
+        ];
+        var catalog = new QuestCatalog([.. goals.Select((asked, index) => Quest((uint)(11 + index)) with { Goals = asked })], Items, Rooms);
+        var given = Had(17, QuestState.Active);
+        var character = new CharacterQuests(5,
+        [
+            Had(11, QuestState.Active), Had(12, QuestState.Active), Had(13, QuestState.Active) with { Counts = new Dictionary<byte, ushort> { [0] = 3 } },
+            Had(14, QuestState.Active), Had(15, QuestState.Active), Had(16, QuestState.Active), given, Had(18, QuestState.Claimed),
+
+            // Taken out of the file since.
+            Had(80, QuestState.Active),
+        ])
+        {
+            Given = [given],
+        };
+
+        // From level 2 to 5: 12 still lacks its kills, 14 was reached before and 15 is not yet.
+        Assert.Equal(
+            [
+                new QcObjectiveUpdate(1, 11, 0, 1, 0, 0), new QcComplete(1, 11),
+                new QcObjectiveUpdate(1, 12, 1, 1, 0, 0),
+                new QcObjectiveUpdate(1, 13, 1, 1, 0, 0), new QcComplete(1, 13),
+            ],
+            ClientQuests.LevelNewsOf(1, catalog, character, levelBefore: 2));
+        Assert.Empty(ClientQuests.LevelNewsOf(1, catalog, character, levelBefore: 5));
+    }
+
     private static QuestDefinition Quest(uint id) => new(id, $"Quest {id}", $"Do {id}.") { Goals = [new KillGoal(3)], Rewards = [new GoldReward(5)] };
 
     private static StoredQuest Had(uint questId, QuestState state) =>

@@ -42,12 +42,10 @@ internal static class InventoryRules
         ArgumentNullException.ThrowIfNull(owned);
         ArgumentNullException.ThrowIfNull(grants);
 
-        // Expiries are kept to the second, so that every store reads back the time it was given.
-        var grantedAt = DateTimeOffset.FromUnixTimeSeconds(now.ToUnixTimeSeconds());
         var items = owned.Select(item => (Uid: (ulong?)item.ItemUid, item.Place, item.Details)).ToList();
         foreach (var grant in grants)
         {
-            var details = DetailsOf(grant, grantedAt);
+            var details = DetailsOf(grant, now);
             ItemPlace place;
             if (grant.WornAs is { } part)
             {
@@ -257,7 +255,7 @@ internal static class InventoryRules
         }
     }
 
-    private static ItemDetails DetailsOf(ItemGrant grant, DateTimeOffset grantedAt)
+    private static ItemDetails DetailsOf(ItemGrant grant, DateTimeOffset now)
     {
         if (grant.ItemId == 0 || grant.Quantity == 0)
         {
@@ -275,16 +273,22 @@ internal static class InventoryRules
             throw new ArgumentOutOfRangeException(nameof(grant), grant, "An item not worn goes on the items page, or in the bingo inventory as a bingo material, which is never worn and never expires.");
         }
 
-        DateTimeOffset? expiresAt = grant.Days switch
-        {
-            null => grant.ExpiresAt is { } expiry ? DateTimeOffset.FromUnixTimeSeconds(expiry.ToUnixTimeSeconds()) : null,
-            0 => throw new ArgumentOutOfRangeException(nameof(grant), grant, "An item that expires lasts at least a day."),
-            { } days => grantedAt.AddDays(days),
-        };
+        var expiresAt = ExpiryOf(grant, now);
         return expiresAt >= LastExpiry
             ? throw new ArgumentOutOfRangeException(nameof(grant), grant, "The client cannot show a day that far ahead.")
             : new ItemDetails(grant.ItemId, grant.Quantity, expiresAt, grant.Variant1, grant.Variant2, grant.Variant3, grant.Options);
     }
+
+    /// <summary>When an item given by <paramref name="grant"/> at <paramref name="now"/> expires, to the second as every store keeps it, or null if it never does.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">It lasts no days.</exception>
+    internal static DateTimeOffset? ExpiryOf(ItemGrant grant, DateTimeOffset now) => grant.Days switch
+    {
+        null => grant.ExpiresAt is { } expiry ? ToTheSecond(expiry) : null,
+        0 => throw new ArgumentOutOfRangeException(nameof(grant), grant, "An item that expires lasts at least a day."),
+        { } days => ToTheSecond(now).AddDays(days),
+    };
+
+    private static DateTimeOffset ToTheSecond(DateTimeOffset time) => DateTimeOffset.FromUnixTimeSeconds(time.ToUnixTimeSeconds());
 
     // The stack lowest on the items page that an item given with these details joins, if
     // it stacks at all.
