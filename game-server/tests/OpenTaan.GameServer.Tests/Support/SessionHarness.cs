@@ -18,6 +18,7 @@ using OpenTaan.GameServer.Mail;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Messenger;
 using OpenTaan.GameServer.PlayTime;
+using OpenTaan.GameServer.Quests;
 using OpenTaan.GameServer.Rankings;
 using OpenTaan.GameServer.Rooms;
 using OpenTaan.GameServer.Sessions;
@@ -285,7 +286,8 @@ internal static class SessionHarness
         Func<IPAddress>? detectAddress = null,
         ShopCatalog? shop = null,
         ItemTable? items = null,
-        BingoCatalog? bingo = null)
+        BingoCatalog? bingo = null,
+        QuestCatalog? quests = null)
     {
         store ??= new InMemoryAccountStore();
         var memoryCharacters = characterStore as InMemoryCharacterStore
@@ -360,6 +362,12 @@ internal static class SessionHarness
             clock,
             time ?? TimeProvider.System,
             NullLogger<BingoHandlers>.Instance);
+        var questHandlers = new QuestHandlers(
+            quests ?? QuestCatalog.None,
+            characterStore as IQuestStore ?? memoryCharacters,
+            clock,
+            time ?? TimeProvider.System,
+            NullLogger<QuestHandlers>.Instance);
 
         var names = new PacketNames();
         var chat = new ChatHandlers(rooms, friends, guilds);
@@ -384,6 +392,7 @@ internal static class SessionHarness
                 soulMates,
                 mail,
                 bingoCards,
+                questHandlers,
                 Options.Create(portraitOptions ?? new PortraitOptions()),
                 NullLogger<LobbyHandlers>.Instance),
             new RoomHandlers(rooms, channels, characterStore, friendActions, roomSettings, NullLogger<RoomHandlers>.Instance),
@@ -394,6 +403,7 @@ internal static class SessionHarness
             new ShopHandlers(shop ?? TestShop, items ?? TestItems, abilities, bingo, characterStore as IShopStore ?? memoryCharacters, characterStore, rooms, clock,
                 time ?? TimeProvider.System, random ?? Random.Shared, NullLogger<ShopHandlers>.Instance),
             bingoCards,
+            questHandlers,
             soulMates,
             mail,
             names,

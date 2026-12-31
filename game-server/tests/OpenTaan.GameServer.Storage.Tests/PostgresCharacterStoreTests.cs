@@ -4,6 +4,7 @@ using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.DataSub;
 using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Matches;
+using OpenTaan.GameServer.Quests;
 using OpenTaan.GameServer.Shop;
 using OpenTaan.GameServer.Storage;
 using OpenTaan.Protocol.Accounts;
@@ -327,6 +328,68 @@ public sealed class PostgresCharacterStoreTests(PostgresServer server) : Charact
         Assert.Equal($"1001 {kimi} {card.CardId} 81 2 9000 0 0", await TextAsync(
             "SELECT concat_ws(' ', account_id, character_id, card_id, card_def_id, reward_kind, reward_item_or_amount, reward_quantity, " +
             "extract(epoch FROM claimed_at)::int) FROM character_bingo_claims"));
+    }
+
+    [Fact]
+    public async Task WhatWasDoneOfAQuestIsReadBackAndGoesWhenItIsDroppedOrGivenAnew()
+    {
+        var store = await NewStoreAsync();
+        var (kimi, rong) = await TwoCharactersAsync(store);
+        var given = new DateTimeOffset(2026, 3, 10, 12, 0, 0, TimeSpan.Zero);
+        await GiveAsync(store, kimi, given);
+        await GiveAsync(store, rong, given);
+        await _database!.ExecuteAsync(
+            "INSERT INTO character_quest_goals (character_id, quest_id, goal, count) " +
+            $"VALUES ({kimi}, {OnceQuest}, 1, 65535), ({kimi}, {OnceQuest}, 0, 4), ({kimi}, {DailyQuest}, 0, 1), ({rong}, {OnceQuest}, 0, 7)", Cancel);
+
+        var counted = await GiveAsync(store, kimi, given);
+        Assert.Equal(new Dictionary<byte, ushort> { [0] = 4, [1] = 65535 }, counted!.Quests[0].Counts);
+
+        Assert.True(await DropAsync(store, kimi, OnceQuest, given));
+        Assert.Empty((await GiveAsync(store, kimi, given))!.Quests[0].Counts);
+
+        // A daily quest whose reward was claimed starts again from nothing, and no other quest does.
+        await _database.ExecuteAsync($"UPDATE character_quests SET state = 'claimed', ended_at = taken_at WHERE character_id = {kimi} AND quest_id = {DailyQuest}", Cancel);
+        var claimed = (await GiveAsync(store, kimi, given))!.Quests[1];
+        Assert.Equal((QuestState.Claimed, (DateTimeOffset?)given), (claimed.State, claimed.EndedAt));
+        var again = await GiveAsync(store, kimi, given.AddDays(1));
+        Assert.Equal([StoredQuest.Given(OnceQuest, given.AddDays(1)), StoredQuest.Given(DailyQuest, given.AddDays(1))], again!.Quests);
+        Assert.Equal(new Dictionary<byte, ushort> { [0] = 7 }, (await GiveAsync(store, rong, given.AddDays(1)))!.Quests[0].Counts);
+    }
+
+    [Theory]
+    [InlineData("0, 'active', NULL", "quest_fits_the_client")]
+    [InlineData("4294967296, 'active', NULL", "quest_fits_the_client")]
+    [InlineData("5, 'done', now()", "quest_state_is_known")]
+    [InlineData("5, 'active', now()", "only_an_active_quest_has_not_ended")]
+    [InlineData("5, 'claimed', NULL", "only_an_active_quest_has_not_ended")]
+    [InlineData("5, 'dropped', NULL", "only_an_active_quest_has_not_ended")]
+    public async Task TheDatabaseRefusesAQuestThatCouldNotStandSoWhoeverWritesIt(string values, string constraint)
+    {
+        var store = await NewStoreAsync();
+        var (kimi, _) = await TwoCharactersAsync(store);
+
+        var refusal = await Assert.ThrowsAsync<PostgresException>(() => _database!.ExecuteAsync(
+            $"INSERT INTO character_quests (character_id, taken_at, quest_id, state, ended_at) VALUES ({kimi}, now(), {values})", Cancel));
+
+        Assert.Equal(constraint, refusal.ConstraintName);
+    }
+
+    [Theory]
+    [InlineData("-1, 1", "goal_is_in_the_list")]
+    [InlineData("8, 1", "goal_is_in_the_list")]
+    [InlineData("0, 0", "count_fits_the_client")]
+    [InlineData("0, 65536", "count_fits_the_client")]
+    public async Task TheDatabaseRefusesACountTheClientCouldNotBeShownWhoeverWritesIt(string values, string constraint)
+    {
+        var store = await NewStoreAsync();
+        var (kimi, _) = await TwoCharactersAsync(store);
+        await GiveAsync(store, kimi, DateTimeOffset.UnixEpoch);
+
+        var refusal = await Assert.ThrowsAsync<PostgresException>(() => _database!.ExecuteAsync(
+            $"INSERT INTO character_quest_goals (character_id, quest_id, goal, count) VALUES ({kimi}, {OnceQuest}, {values})", Cancel));
+
+        Assert.Equal(constraint, refusal.ConstraintName);
     }
 
     [Theory]

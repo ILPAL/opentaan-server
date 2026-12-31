@@ -49,5 +49,8 @@ public sealed class ClientClock(TimeProvider time)
         return new DateTimeOffset(local, time.LocalTimeZone.GetUtcOffset(local));
     }
 
+    /// <summary>The day the host's calendar shows at <paramref name="instant"/>.</summary>
+    public DateOnly DayOf(DateTimeOffset instant) => DateOnly.FromDateTime(Local(instant));
+
     private DateTime Local(DateTimeOffset instant) => TimeZoneInfo.ConvertTime(instant, time.LocalTimeZone).DateTime;
 }

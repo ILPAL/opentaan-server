@@ -6,6 +6,7 @@ using OpenTaan.GameServer.Friends;
 using OpenTaan.GameServer.Guilds;
 using OpenTaan.GameServer.Mail;
 using OpenTaan.GameServer.Messenger;
+using OpenTaan.GameServer.Quests;
 using OpenTaan.GameServer.Rooms;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.GameServer.SoulMates;
@@ -30,6 +31,7 @@ public sealed partial class LobbyHandlers(
     SoulMateSystem soulMates,
     MailSystem mail,
     BingoHandlers bingo,
+    QuestHandlers quests,
     IOptions<PortraitOptions> portraits,
     ILogger<LobbyHandlers> logger)
 {
@@ -89,6 +91,7 @@ public sealed partial class LobbyHandlers(
 
         await mail.EnteredLobbyAsync(session, cancellationToken).ConfigureAwait(false);
         await bingo.EnteredLobbyAsync(session, cancellationToken).ConfigureAwait(false);
+        await quests.EnteredLobbyAsync(session, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

@@ -61,3 +61,4 @@ same transaction as the match's base payment. The match and character key in
 | `V20__guilds.sql` | Guilds, each with exactly one master among its members, a character in one guild at most, and when a character last left one |
 | `V21__character_ranking.sql` | The ranking of characters as its last update made it, one character to a place, and when that was |
 | `V22__character_rank_columns_dropped.sql` | The place and score of `V5` dropped, which nothing changed. Servers from before `V21` read them, so apply it once none of those runs |
+| `V23__character_quests.sql` | The quests each character was given, how each stands, and how often each of its goals was done |

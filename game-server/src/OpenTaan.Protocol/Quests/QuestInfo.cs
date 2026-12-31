@@ -7,7 +7,7 @@ namespace OpenTaan.Protocol.Quests;
 /// </remarks>
 /// <param name="QuestId">Never use 10. The client takes that quest's description for a format string.</param>
 /// <param name="Title">The quest's name.</param>
-/// <param name="SortGroup">Which quests it is listed with. See <see cref="DailySortGroup"/>.</param>
+/// <param name="SortGroup">Which quests it is listed with, the lowest group first. See <see cref="DailySortGroup"/>. In group 2 the client hides the button to drop the quest.</param>
 /// <param name="IsEvent">Whether the client labels it an event quest.</param>
 /// <param name="Description">What the player is asked to do.</param>
 /// <param name="Order">Its place in its group.</param>

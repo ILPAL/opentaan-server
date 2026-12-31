@@ -401,6 +401,7 @@ builder.Services.AddSingleton<InventoryHandlers>();
 builder.Services.AddSingleton<ItemAbilities>();
 builder.Services.AddSingleton<ShopHandlers>();
 builder.Services.AddSingleton<BingoHandlers>();
+builder.Services.AddSingleton<QuestHandlers>();
 builder.Services.AddSingleton(Random.Shared);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<ClientClock>();

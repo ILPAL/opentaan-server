@@ -207,6 +207,7 @@ public sealed partial class InMemoryCharacterStore : ICharacterStore
             _mailboxes.Remove(characterId);
             _items.Remove(characterId);
             _bingoCards.Remove(characterId);
+            _quests.Remove(characterId);
             _rankings?.Forget(characterId);
             _names.Remove(character.Name);
             _accounts.Remove(accountId);

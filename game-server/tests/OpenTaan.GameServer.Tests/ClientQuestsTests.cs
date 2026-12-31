@@ -1,0 +1,124 @@
+using OpenTaan.GameServer.DataSub;
+using OpenTaan.GameServer.Inventories;
+using OpenTaan.GameServer.Quests;
+using OpenTaan.GameServer.Rooms;
+using OpenTaan.Protocol;
+using OpenTaan.Protocol.Accounts;
+using OpenTaan.Protocol.Quests;
+using OpenTaan.Protocol.Rooms;
+
+namespace OpenTaan.Tests.GameServer;
+
+/// <summary>A character's quests as its client is sent them. Every quest is invented.</summary>
+public sealed class ClientQuestsTests
+{
+    private static readonly ItemTable Items = new([new ItemDefinition(701, ItemType.Rename)]);
+
+    private static readonly RoomOptions Rooms = new() { MapsByChannelMode = new Dictionary<byte, IReadOnlyList<ushort>> { [6] = [17, 202] } };
+
+    [Fact]
+    public void EachKindOfGoalIsSentAsTheClientsOwnAndAllAreUnderWay()
+    {
+        QuestGoal[] first =
+        [
+            new PlayMatchesGoal(11), new PlayMatchesGoal(12, true, GameMode.Items, 3), new PlayMapGoal(202, 13, true), new PlayWeaponGoal(9, 14),
+            new PlayWithFriendGoal(15), new CatchItemBoxesGoal(ItemBoxCatch.Shot, 16), new KillGoal(17), new EarnGuildPointsGoal(18),
+        ];
+        var counts = Enumerable.Range(0, 8).ToDictionary(goal => (byte)goal, goal => (ushort)(goal + 1));
+
+        Assert.Equal(
+            [
+                new QOjtParamGameType(0, 0, 1, 11, 0, false, 100, 0), new QOjtParamGameType(0, 0, 2, 12, 0, true, 0, 3),
+                new QOjtParamGameMap(0, 0, 3, 13, 0, true, 202), new QOjtParamGameWeapon(0, 0, 4, 14, 0, false, 9),
+                new QOjtParamFriend(0, 0, 5, 15, 0, PlayWithCondition.Friend, 0), new QOjtParamEatItemBox(0, 0, 6, 16, 0, ItemBoxCatch.Shot),
+                new QOjtParamKillEnemy(0, 0, 7, 17, 0), new QOjtParamGuildPoint(0, 0, 8, 18, 0),
+            ],
+            ObjectivesOf(level: 1, counts, first));
+        Assert.Equal([new QOjtParamEmotion(0, 0, 0, 2, 0, 0, QuestEmotion.Love, 4)], ObjectivesOf(1, [], new ShowEmotionGoal(QuestEmotion.Love, 4, 2)));
+    }
+
+    [Fact]
+    public void ALevelIsShownReachedByTheCharactersOwnLevelAndACountNeverPastItsTarget()
+    {
+        var counts = new Dictionary<byte, ushort> { [0] = 1, [1] = 900 };
+
+        Assert.Equal([new QOjtParamAchieveLevel(0, 0, 0, 1, 0, 5), new QOjtParamKillEnemy(0, 0, 3, 3, 0)], ObjectivesOf(4, counts, new ReachLevelGoal(5), new KillGoal(3)));
+        Assert.Equal([new QOjtParamAchieveLevel(0, 0, 1, 1, 0, 5)], ObjectivesOf(5, [], new ReachLevelGoal(5)));
+    }
+
+    [Fact]
+    public void EachKindOfRewardIsSentAsTheClientsOwnToEitherGender()
+    {
+        var quest = Quest(3) with
+        {
+            Rewards = [new ExperienceReward(21), new GoldReward(22), new LevelExperienceReward(23)],
+            Choices = [new ItemReward(701, 6, Days: 30), new GoldReward(24)],
+        };
+
+        var info = InfoOf(quest);
+
+        Assert.Equal(
+            [
+                new QuestReward(QuestRewardKind.Experience, 21, 0, GameDateTime.Never, Gender.Unspecified),
+                new QuestReward(QuestRewardKind.Gold, 22, 0, GameDateTime.Never, Gender.Unspecified),
+                new QuestReward(QuestRewardKind.LevelExperience, 23, 0, GameDateTime.Never, Gender.Unspecified),
+            ],
+            info.Rewards);
+        Assert.Equal(
+            [
+                new QuestReward(QuestRewardKind.Item, 701, 6, GameDateTime.Never, Gender.Unspecified),
+                new QuestReward(QuestRewardKind.Gold, 24, 0, GameDateTime.Never, Gender.Unspecified),
+            ],
+            info.Choices);
+    }
+
+    [Fact]
+    public void AQuestCarriesItsTextsAndItsPlaceAndADailyOneIsListedAheadOfTheOthers()
+    {
+        var once = ClientQuests.InfoOf(Quest(3), 7, StoredQuest.Given(3, DateTimeOffset.UnixEpoch), level: 1);
+        var daily = InfoOf(Quest(4) with { Daily = true });
+
+        Assert.Equal((3u, "Quest 3", "Do 3.", 7), (once.QuestId, once.Title, once.Description, once.Order));
+        Assert.Equal((false, 0u, 0, 0), (once.IsEvent, once.Field1C, once.Field20, once.CurrentStep));
+        Assert.Equal(QuestInfo.DailySortGroup, daily.SortGroup);
+        Assert.True(once.SortGroup > daily.SortGroup);
+
+        // The client hides the button to drop a quest of group 2.
+        Assert.NotEqual(2, once.SortGroup);
+    }
+
+    [Fact]
+    public void TheListHoldsTheQuestsTheCharacterHasAndTheIdsOfThoseItClaimedInTheFilesOrder()
+    {
+        var catalog = new QuestCatalog([Quest(9), Quest(3), Quest(4), Quest(5), Quest(6), Quest(7)], Items, Rooms);
+        var character = new CharacterQuests(1,
+        [
+            Had(3, QuestState.Active), Had(4, QuestState.Claimed), Had(5, QuestState.Dropped), Had(7, QuestState.Claimed), Had(9, QuestState.Active),
+
+            // Taken out of the file since.
+            Had(80, QuestState.Active), Had(81, QuestState.Claimed),
+        ]);
+
+        var list = ClientQuests.ListOf(1, catalog, character);
+
+        Assert.Equal(1, list.CharacterSlot);
+        Assert.Equal([(9u, 0), (3u, 1)], list.Quests.Select(quest => (quest.QuestId, (int)quest.Order)));
+        Assert.Equal([4u, 7u], list.CompletedQuestIds);
+    }
+
+    [Fact]
+    public void ACountForAGoalTheFileNoLongerHasIsLeftOut()
+    {
+        Assert.Equal([new QOjtParamKillEnemy(0, 0, 0, 3, 0)], ObjectivesOf(1, new Dictionary<byte, ushort> { [1] = 2, [7] = 5 }, new KillGoal(3)));
+    }
+
+    private static QuestDefinition Quest(uint id) => new(id, $"Quest {id}", $"Do {id}.") { Goals = [new KillGoal(3)], Rewards = [new GoldReward(5)] };
+
+    private static StoredQuest Had(uint questId, QuestState state) =>
+        StoredQuest.Given(questId, DateTimeOffset.UnixEpoch) with { State = state, EndedAt = state == QuestState.Active ? null : DateTimeOffset.UnixEpoch };
+
+    private static QuestInfo InfoOf(QuestDefinition quest) => ClientQuests.InfoOf(quest, 0, StoredQuest.Given(quest.Id, DateTimeOffset.UnixEpoch), level: 1);
+
+    private static IReadOnlyList<QuestObjective> ObjectivesOf(ushort level, Dictionary<byte, ushort> counts, params QuestGoal[] goals) =>
+        ClientQuests.InfoOf(Quest(3) with { Goals = goals }, 0, StoredQuest.Given(3, DateTimeOffset.UnixEpoch) with { Counts = counts }, level).Objectives;
+}
