@@ -472,9 +472,10 @@ reward, the quest claimed and a record of both are kept in one transaction, so a
 once. When the items do not fit, nothing is paid and the quest stays. A daily quest pays
 twice over to a character that wears a necklace that has not expired.
 
-The client opens its window of quests by itself when a quest is finished, and again in
-every lobby and room until its reward is claimed. The check-in has no goals, so it is
-finished as it is given and opens the window on the lobby entry that gives it.
+The client opens its window of quests by itself when a quest is finished, in the lobby or a
+room. Once the player closes it, it stays closed until another quest is finished. The
+check-in has no goals, so it is finished as it is given and opens the window on the lobby
+entry that gives it.
 
 **Writing the file.** Each quest has an `id`, a `title`, a `description` and its `rewards`
 or `choices`. `daily`, `after` (the id of the quest before it), `minimumLevel` and `goals`
