@@ -2,8 +2,10 @@ using Npgsql;
 using OpenTaan.GameServer.Bingo;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.DataSub;
+using OpenTaan.GameServer.Guilds;
 using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Matches;
+using OpenTaan.GameServer.Quests;
 using OpenTaan.GameServer.Shop;
 using OpenTaan.GameServer.Storage;
 using OpenTaan.Protocol.Accounts;
@@ -329,6 +331,156 @@ public sealed class PostgresCharacterStoreTests(PostgresServer server) : Charact
             "extract(epoch FROM claimed_at)::int) FROM character_bingo_claims"));
     }
 
+    [Fact]
+    public async Task WhatWasDoneOfAQuestIsReadBackAndGoesWhenItIsDroppedOrGivenAnew()
+    {
+        var store = await NewStoreAsync();
+        var (kimi, rong) = await TwoCharactersAsync(store);
+        var given = new DateTimeOffset(2026, 3, 10, 12, 0, 0, TimeSpan.Zero);
+        await GiveAsync(store, kimi, given);
+        await GiveAsync(store, rong, given);
+        await _database!.ExecuteAsync(
+            "INSERT INTO character_quest_goals (character_id, quest_id, goal, count) " +
+            $"VALUES ({kimi}, {OnceQuest}, 1, 65535), ({kimi}, {OnceQuest}, 0, 4), ({kimi}, {DailyQuest}, 0, 1), ({rong}, {OnceQuest}, 0, 7)", Cancel);
+
+        var counted = await GiveAsync(store, kimi, given);
+        Assert.Equal(new Dictionary<byte, ushort> { [0] = 4, [1] = 65535 }, counted!.Quests[0].Counts);
+
+        Assert.True(await DropAsync(store, kimi, OnceQuest, given));
+        Assert.Empty((await GiveAsync(store, kimi, given))!.Quests[0].Counts);
+
+        // A daily quest whose reward was claimed starts again from nothing, and no other quest does.
+        await _database.ExecuteAsync($"UPDATE character_quests SET state = 'claimed', ended_at = taken_at WHERE character_id = {kimi} AND quest_id = {DailyQuest}", Cancel);
+        var claimed = (await GiveAsync(store, kimi, given))!.Quests[1];
+        Assert.Equal((QuestState.Claimed, (DateTimeOffset?)given), (claimed.State, claimed.EndedAt));
+        var again = await GiveAsync(store, kimi, given.AddDays(1));
+        Assert.Equal([StoredQuest.Given(OnceQuest, given.AddDays(1)), StoredQuest.Given(DailyQuest, given.AddDays(1))], again!.Quests);
+        Assert.Equal(new Dictionary<byte, ushort> { [0] = 7 }, (await GiveAsync(store, rong, given.AddDays(1)))!.Quests[0].Counts);
+    }
+
+    [Fact]
+    public async Task AQuestsRewardIsRecordedWithWhatItGaveAndStaysOnRecordOnceItsCharacterIsDeleted()
+    {
+        var store = await NewStoreAsync();
+        var (kimi, _) = await TwoCharactersAsync(store);
+        var given = new DateTimeOffset(2026, 3, 10, 19, 0, 0, TimeSpan.FromHours(7));
+        await OfferAsync(store, kimi, given);
+        var expiry = new DateTimeOffset(2030, 1, 15, 23, 59, 0, TimeSpan.FromHours(7));
+
+        var claim = await ClaimAsync(store, kimi, PaidQuest, given.AddHours(1), doubled: true,
+            grants: [new(530_001, 6, null, null, 0, 0, 0), new(520_004, 1, null, null, 0, 0, 0, ExpiresAt: expiry)]);
+        Assert.Equal(QuestClaimOutcome.Claimed, claim.Outcome);
+        Assert.Equal(QuestClaimOutcome.NoSuchQuest, (await ClaimAsync(store, kimi, PaidQuest)).Outcome);
+        Assert.True(await store.DeleteAsync(1001, kimi, Cancel));
+
+        Assert.Equal($"1001 {kimi} {PaidQuest} t 300 80 2026-03-10 12:00 2026-03-10 13:00", await TextAsync(
+            "SELECT string_agg(concat_ws(' ', account_id, character_id, quest_id, doubled, experience, gold, " +
+            "to_char(taken_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI'), to_char(claimed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI')), ', ') FROM character_quest_claims"));
+        Assert.Equal("0 530001 6 never, 1 520004 1 2030-01-15 16:59", await TextAsync(
+            "SELECT string_agg(concat_ws(' ', line, item_id, quantity, coalesce(to_char(expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI'), 'never')), ', ' ORDER BY line) " +
+            "FROM character_quest_claim_items"));
+    }
+
+    [Fact]
+    public async Task AnItemsExpiryIsRecordedAsTheItemKeepsIt()
+    {
+        var store = await NewStoreAsync();
+        var (kimi, _) = await TwoCharactersAsync(store);
+        await OfferAsync(store, kimi);
+        var now = new DateTimeOffset(2026, 3, 10, 13, 0, 0, 750, TimeSpan.Zero);
+
+        var claim = await ClaimAsync(store, kimi, PaidQuest, now, grants:
+            [new(520_001, 1, Days: 2, null, 0, 0, 0), new(520_004, 1, null, null, 0, 0, 0, ExpiresAt: now.AddDays(3))]);
+
+        Assert.Equal([now.AddMilliseconds(-750).AddDays(2), now.AddMilliseconds(-750).AddDays(3)], claim.Items.Select(item => item.Details.ExpiresAt));
+        Assert.Equal(2, await CountAsync(
+            "SELECT count(*) FROM character_quest_claim_items AS given JOIN character_items AS item USING (item_id, expires_at)"));
+    }
+
+    [Fact]
+    public async Task AQuestWhoseClaimCannotBeRecordedPaysNothing()
+    {
+        var store = await NewStoreAsync();
+        var (kimi, _) = await TwoCharactersAsync(store);
+        var quests = (await OfferAsync(store, kimi)).Quests;
+        var before = (await store.FindByIdAsync(kimi, Cancel))!.Info;
+        await _database!.ExecuteAsync(
+            "INSERT INTO character_quest_claims (account_id, character_id, quest_id, taken_at, doubled, experience, gold, claimed_at) " +
+            $"SELECT 1001, character_id, quest_id, taken_at, false, 0, 0, now() FROM character_quests WHERE quest_id = {PaidQuest}", Cancel);
+
+        await Assert.ThrowsAsync<PostgresException>(() => ClaimAsync(store, kimi, PaidQuest, grants: [new(520_001, 1, null, null, 0, 0, 0)]));
+
+        Assert.Equal(before, (await store.FindByIdAsync(kimi, Cancel))!.Info);
+        Assert.Empty(await ((IInventoryStore)store).ReadItemsAsync(kimi, Cancel));
+        Assert.Equal(quests, (await OfferAsync(store, kimi)).Quests);
+    }
+
+    [Fact]
+    public async Task AQuestIsDoneByWhatIsKeptOfItsGoals()
+    {
+        var store = await NewStoreAsync();
+        var (kimi, _) = await TwoCharactersAsync(store);
+        await OfferAsync(store, kimi);
+        await ClaimAsync(store, kimi, PaidQuest);
+        const uint AfterPaid = 64;
+        await _database!.ExecuteAsync($"INSERT INTO character_quest_goals (character_id, quest_id, goal, count) VALUES ({kimi}, {AfterPaid}, 0, 3)", Cancel);
+        Assert.Equal(QuestClaimOutcome.NotDone, (await ClaimAsync(store, kimi, AfterPaid)).Outcome);
+
+        await _database.ExecuteAsync($"UPDATE character_quest_goals SET count = 4 WHERE character_id = {kimi}", Cancel);
+
+        Assert.Equal(QuestClaimOutcome.Claimed, (await ClaimAsync(store, kimi, AfterPaid)).Outcome);
+    }
+
+    [Fact]
+    public async Task TheDatabaseRefusesASecondClaimOfAQuestGivenOnceWhoeverWritesIt()
+    {
+        var store = await NewStoreAsync();
+        var (kimi, _) = await TwoCharactersAsync(store);
+        await OfferAsync(store, kimi);
+        await ClaimAsync(store, kimi, PaidQuest);
+
+        var refusal = await Assert.ThrowsAsync<PostgresException>(() => _database!.ExecuteAsync(
+            "INSERT INTO character_quest_claims (account_id, character_id, quest_id, taken_at, doubled, experience, gold, claimed_at) " +
+            "SELECT account_id, character_id, quest_id, taken_at, doubled, experience, gold, now() FROM character_quest_claims", Cancel));
+
+        Assert.Equal("one_claim_each_time_it_is_given", refusal.ConstraintName);
+    }
+
+    [Theory]
+    [InlineData("0, 'active', NULL", "quest_fits_the_client")]
+    [InlineData("4294967296, 'active', NULL", "quest_fits_the_client")]
+    [InlineData("5, 'done', now()", "quest_state_is_known")]
+    [InlineData("5, 'active', now()", "only_an_active_quest_has_not_ended")]
+    [InlineData("5, 'claimed', NULL", "only_an_active_quest_has_not_ended")]
+    [InlineData("5, 'dropped', NULL", "only_an_active_quest_has_not_ended")]
+    public async Task TheDatabaseRefusesAQuestThatCouldNotStandSoWhoeverWritesIt(string values, string constraint)
+    {
+        var store = await NewStoreAsync();
+        var (kimi, _) = await TwoCharactersAsync(store);
+
+        var refusal = await Assert.ThrowsAsync<PostgresException>(() => _database!.ExecuteAsync(
+            $"INSERT INTO character_quests (character_id, taken_at, quest_id, state, ended_at) VALUES ({kimi}, now(), {values})", Cancel));
+
+        Assert.Equal(constraint, refusal.ConstraintName);
+    }
+
+    [Theory]
+    [InlineData("-1, 1", "goal_is_in_the_list")]
+    [InlineData("8, 1", "goal_is_in_the_list")]
+    [InlineData("0, 0", "count_fits_the_client")]
+    [InlineData("0, 65536", "count_fits_the_client")]
+    public async Task TheDatabaseRefusesACountTheClientCouldNotBeShownWhoeverWritesIt(string values, string constraint)
+    {
+        var store = await NewStoreAsync();
+        var (kimi, _) = await TwoCharactersAsync(store);
+        await GiveAsync(store, kimi, DateTimeOffset.UnixEpoch);
+
+        var refusal = await Assert.ThrowsAsync<PostgresException>(() => _database!.ExecuteAsync(
+            $"INSERT INTO character_quest_goals (character_id, quest_id, goal, count) VALUES ({kimi}, {OnceQuest}, {values})", Cancel));
+
+        Assert.Equal(constraint, refusal.ConstraintName);
+    }
+
     [Theory]
     [InlineData("0, 1, 1, 1, 1, 0, NULL, NULL", "card_fits_the_client")]
     [InlineData("81, 4, 1, 1, 1, 0, NULL, NULL", "reward_kind_is_known")]
@@ -381,6 +533,8 @@ public sealed class PostgresCharacterStoreTests(PostgresServer server) : Charact
 
     // A store over new connections, as after the server restarts.
     protected override Task<ICharacterStore> ReopenAsync(ICharacterStore store) => Task.FromResult<ICharacterStore>(Store());
+
+    protected override IGuildStore GuildsOf(ICharacterStore store) => new PostgresGuildStore(_database!.Open(), GuildSettings);
 
     protected override async Task GivenAccountsAsync(params uint[] accountIds)
     {

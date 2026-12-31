@@ -18,8 +18,8 @@ namespace OpenTaan.GameServer.Storage;
 /// </remarks>
 public sealed partial class SchemaCheck(NpgsqlDataSource database, ILogger<SchemaCheck> logger) : IHostedService
 {
-    /// <summary>The migration this code needs: V21, the ranking of characters.</summary>
-    public const int RequiredVersion = 21;
+    /// <summary>The migration this code needs: V24, the claims of quests' rewards.</summary>
+    public const int RequiredVersion = 24;
 
     /// <summary>Checks the schema, and throws, which stops the server, if it is too old.</summary>
     /// <exception cref="InvalidOperationException">The database has no migration at or past <see cref="RequiredVersion"/>.</exception>

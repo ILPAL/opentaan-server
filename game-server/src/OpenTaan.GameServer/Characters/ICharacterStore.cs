@@ -55,7 +55,8 @@ public interface ICharacterStore
     /// record says: its experience, gold and medals added, and the match counted as won or lost.
     /// Keeps each result-card offer with that payment, without crediting the card yet.
     /// Credits eligible soulmate pairs and their characters, and the guilds the characters are in then, in the
-    /// same transaction as the first match payment.
+    /// same transaction as the first match payment. Counts that payment towards the character's
+    /// quests before giving it those due when the match ended.
     /// </summary>
     /// <remarks>
     /// Each character is paid for a match once, however many times the match is kept and

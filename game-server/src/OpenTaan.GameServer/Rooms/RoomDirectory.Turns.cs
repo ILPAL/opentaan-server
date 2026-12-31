@@ -381,7 +381,7 @@ public sealed partial class RoomDirectory
         {
             if (step is GameScenarioCommandEatItemBox caught)
             {
-                if (!match.Field.Caught(caught.ItemBoxId))
+                if (!match.CatchBox(shot.FiringSlot, caught.ItemBoxId, byGhost: false))
                 {
                     LogCaughtOffField(logger, room.Number, shot.FiringSlot, caught.ItemBoxId);
                 }

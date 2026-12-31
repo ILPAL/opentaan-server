@@ -366,10 +366,24 @@ public sealed partial class RoomDirectory
 
         // The room lock is free while the card waits for the base match and its own
         // transaction. Its reservation prevents a second pick of either the slot or card.
+        (byte Slot, ushort LevelBefore)? rise = null;
         var paid = await payouts.PayCard(match.Id, offer, picked, round.MatchPayment,
-            progress => CardPaid(room, match, round, session, own, picked, offer, progress)).ConfigureAwait(false);
+            progress => rise = CardPaid(room, match, round, session, own, picked, offer, progress)).ConfigureAwait(false);
         if (paid)
         {
+            // The card is paid and the next payment need not wait for its quests.
+            if (rise is { } level)
+            {
+                try
+                {
+                    await quests.LevelRoseAsync(session, level.Slot, offer.CharacterId, level.LevelBefore, CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (Exception exception)
+                {
+                    LogCardQuestsFailed(logger, exception, match.Id, offer.CharacterId);
+                }
+            }
+
             return null;
         }
 
@@ -384,7 +398,7 @@ public sealed partial class RoomDirectory
         return $"card {picked} for character {offer.CharacterId} could not be paid";
     }
 
-    private void CardPaid(
+    private (byte Slot, ushort LevelBefore)? CardPaid(
         Room room,
         Match match,
         CardRound round,
@@ -409,7 +423,7 @@ public sealed partial class RoomDirectory
             var accountSlot = player.SelectedCharacterIds.ToList().IndexOf(offer.CharacterId);
             if (accountSlot < 0)
             {
-                return;
+                return null;
             }
 
             RefreshCharacterProgressLocked(player, offer.CharacterId, progress);
@@ -418,11 +432,12 @@ public sealed partial class RoomDirectory
             {
                 var bar = LevelTable.BarAt(progress.Level)!.Value;
                 player.Send(new PcUpdateExp((byte)accountSlot, progress.Level, progress.Experience, bar.Floor, bar.Ceiling));
+                var before = LevelTable.LevelOf(progress.Experience - Math.Min(progress.Experience, offer.Amount));
+                return progress.Level > before ? ((byte)accountSlot, before) : null;
             }
-            else
-            {
-                player.Send(PcUpdateMoney.GoldOf((byte)accountSlot, progress.Gold));
-            }
+
+            player.Send(PcUpdateMoney.GoldOf((byte)accountSlot, progress.Gold));
+            return null;
         }
     }
 
@@ -502,9 +517,10 @@ public sealed partial class RoomDirectory
 
         var captains = MatchRules.HasCaptains(room.GameMode) ? DrawCaptainsLocked(room) : PcGameSessionStartGame.NoCaptains;
         var starts = startPlaces.Draw(map, room.TakenSlots(), random);
-        var match = Match.BetweenTeams(map, room.PlayersBySlot(), room.Characters(), captains, starts, rewards.Value, time.GetUtcNow());
-        BeginMatchLocked(room, match);
         var (first, second) = room.TeamSizes();
+        var teams = new MatchTeams(room.GameMode, room.MapId, map, first == second ? (byte)first : null);
+        var match = Match.BetweenTeams(teams, room.PlayersBySlot(), room.Characters(), captains, starts, rewards.Value, time.GetUtcNow());
+        BeginMatchLocked(room, match);
         LogTeamMatchStarted(logger, room.Number, first, second, map, room.MapId);
         return null;
     }
@@ -522,7 +538,9 @@ public sealed partial class RoomDirectory
             ArmLoadWaitLocked(room, match, settings.LongestLoad);
         }
 
-        SendToRoomLocked(room, new PcGameSessionStartGame(match.MapId, room.PlayData(settings, match.StartOf, WeaponPlayed), Wind: 0, Field24: 0, match.CaptainSlots, match.Seed));
+        var players = room.PlayData(settings, match.StartOf, WeaponPlayed);
+        match.KeepWeapons(players);
+        SendToRoomLocked(room, new PcGameSessionStartGame(match.MapId, players, Wind: 0, Field24: 0, match.CaptainSlots, match.Seed));
         UpdateFriendLocationLocked(room, FriendLocation.Game);
         lobbies.Tell(room.ChannelId, new PcLobbyUpdateRoomList([room.Listing()]));
     }
@@ -574,7 +592,10 @@ public sealed partial class RoomDirectory
         room.ClearReady();
         var rewardSettings = rewards.Value;
         var stats = Enumerable.Range(0, GameSlotInfo.SlotCount).Select(slot => match.StatsOf((byte)slot)).ToArray();
-        var payments = PaymentsOf(room, match, winningTeam, stats, rewardSettings);
+        var finishers = match.Characters().Where(started => match.EndingOf(started.Slot) == MatchEnding.Played)
+            .Select(started => started.CharacterId).ToArray();
+        var pairs = friends.ConfirmedPairs(finishers);
+        var payments = PaymentsOf(room, match, winningTeam, stats, rewardSettings, pairs);
         var characters = room.CharacterIds();
         Earning[] basePay = [.. payments.Select(payment => new Earning(payment.Experience, payment.Gold))];
 
@@ -591,9 +612,7 @@ public sealed partial class RoomDirectory
             MatchRules.AwardMvp(payments, stats, rewardSettings);
         }
 
-        var finishers = payments.Where(payment => payment.Ending == MatchEnding.Played)
-            .Select(payment => payment.CharacterId).ToArray();
-        MatchRules.AwardFriendship(payments, friends.ConfirmedPairs(finishers), rewardSettings);
+        MatchRules.AwardFriendship(payments, pairs, rewardSettings);
 
         SendToRoomLocked(room, CardRewards.PacketOf(characters, cards));
         SendToRoomLocked(room, new PcGameSessionEndGame(ResultOf(room, winningTeam, payments, stats), EndGameMode: 0));
@@ -612,6 +631,7 @@ public sealed partial class RoomDirectory
         {
             Cards = cards,
             SoulMateAwards = MatchRules.SoulMateAwardsOf(payments, rewardSettings),
+            Quests = quests.Book,
         };
         var players = match.Characters().DistinctBy(started => started.CharacterId).ToDictionary(started => started.CharacterId, started => started.Player);
         var guildsEarned = false;
@@ -640,7 +660,8 @@ public sealed partial class RoomDirectory
     // nothing. A mission pays by its own number, its difficulty and whether it was cleared,
     // the same to every player. A match between teams pays for kills, damage and the team's
     // result, and awards medals for reaching the thresholds for damage, kills and support points.
-    private static MatchPayment[] PaymentsOf(Room room, Match match, byte winningTeam, IReadOnlyList<MatchStatistics> stats, RewardOptions rewards) =>
+    private static MatchPayment[] PaymentsOf(Room room, Match match, byte winningTeam, IReadOnlyList<MatchStatistics> stats,
+        RewardOptions rewards, IReadOnlySet<(uint First, uint Second)> pairs) =>
     [
         .. match.Characters().Select(started =>
         {
@@ -656,6 +677,9 @@ public sealed partial class RoomDirectory
             {
                 Medals = medals,
                 GuildPoints = MatchRules.GuildPointsOf(ending, won, medals, rewards),
+                Deeds = ending == MatchEnding.Played
+                    ? match.DeedsOf(started.Slot, stats[started.Slot].Kills, pairs.Any(pair => pair.First == started.CharacterId || pair.Second == started.CharacterId))
+                    : null,
             };
         }),
     ];
@@ -702,8 +726,8 @@ public sealed partial class RoomDirectory
     // back in the room it is in as it is kept now, so that a player entering later is shown
     // its level, and a character that played the match to its end is told its experience,
     // gold and any change to its Soul Points, which the client keeps only from these packets,
-    // and what it earned its guild. The client counts the match won or lost and adds the
-    // medals from the result itself.
+    // what it earned its guild, and what changed about its quests. The client counts the
+    // match won or lost and adds the medals from the result itself.
     private void Paid(MatchRecord record, IReadOnlyDictionary<uint, ClientSession> players, IReadOnlyDictionary<uint, CharacterProgress> kept)
     {
         lock (_lock)
@@ -733,6 +757,11 @@ public sealed partial class RoomDirectory
                     if (progress.GuildPoints is { } guildPoints)
                     {
                         guilds.PointsEarned(payment.CharacterId, guildPoints);
+                    }
+
+                    if (progress.Quests is { } gains)
+                    {
+                        quests.Send(player, (byte)accountSlot, gains);
                     }
                 }
             }
@@ -851,6 +880,9 @@ public sealed partial class RoomDirectory
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Room {RoomNumber}'s match ended: {Outcome}")]
     private static partial void LogMatchEnded(ILogger logger, ushort roomNumber, string outcome);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Match {MatchId}'s card paid character {CharacterId} but its quests must wait for the lobby")]
+    private static partial void LogCardQuestsFailed(ILogger logger, Exception exception, Guid matchId, uint characterId);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Room {RoomNumber} waits for players again")]
     private static partial void LogWaitingAgain(ILogger logger, ushort roomNumber);

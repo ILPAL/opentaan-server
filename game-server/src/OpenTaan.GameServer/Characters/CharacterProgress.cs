@@ -1,4 +1,5 @@
 using OpenTaan.GameServer.Matches;
+using OpenTaan.GameServer.Quests;
 using OpenTaan.Protocol.Characters;
 
 namespace OpenTaan.GameServer.Characters;
@@ -27,6 +28,9 @@ public readonly record struct CharacterProgress(
 
     /// <summary>The points its match earned the guild the character is in; null when it is in none, or earned none.</summary>
     public uint? GuildPoints { get; init; }
+
+    /// <summary>How the character's quests stand after a match that counted for them.</summary>
+    public QuestGains? Quests { get; init; }
 
     /// <summary>The regular match and card progress <paramref name="info"/> shows.</summary>
     public static CharacterProgress Of(CharacterInfo info)

@@ -1,4 +1,6 @@
+using OpenTaan.GameServer.Quests;
 using OpenTaan.Protocol.Results;
+using OpenTaan.Protocol.Rooms;
 
 namespace OpenTaan.GameServer.Matches;
 
@@ -21,6 +23,12 @@ public enum MatchEnding
 /// <param name="Support">The award for support given.</param>
 public readonly record struct MedalAwards(byte Force, byte Kill, byte Support);
 
+/// <summary>How a match between teams started. Unequal sides have no common team size.</summary>
+public sealed record MatchTeams(GameMode Mode, ushort PickedMap, ushort PlayedMap, byte? TeamSize);
+
+/// <summary>What a character did for its quests in a match it finished. A mission has no teams.</summary>
+public sealed record QuestDeeds(MatchTeams? Teams, ushort Weapon, byte Kills, uint BoxesByGhost, uint BoxesByShot, bool WithFriend);
+
 /// <summary>What a match paid one character that started it.</summary>
 /// <param name="CharacterId">The character.</param>
 /// <param name="Slot">The slot it played in, whose team it played for.</param>
@@ -33,6 +41,9 @@ public readonly record struct MedalAwards(byte Force, byte Kill, byte Support);
 /// <param name="Gold">The gold it was paid.</param>
 public sealed record MatchPayment(uint CharacterId, byte Slot, MatchEnding Ending, bool Won, uint Experience, uint Gold)
 {
+    /// <summary>What counts for its quests, if it played to the end.</summary>
+    public QuestDeeds? Deeds { get; init; }
+
     /// <summary>The medal increments shown in the result row.</summary>
     public MedalAwards Medals { get; init; }
 
@@ -84,4 +95,7 @@ public sealed record MatchRecord(
 
     /// <summary>Same-team pair awards to check and credit when the match is first kept.</summary>
     public IReadOnlyList<SoulMateAward> SoulMateAwards { get; init; } = [];
+
+    /// <summary>The quests to count the match towards, if the host offers any.</summary>
+    public QuestBook? Quests { get; init; }
 }

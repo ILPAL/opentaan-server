@@ -1,0 +1,109 @@
+{
+  "quests": [
+    {
+      "id": 200,
+      "title": "Điểm danh",
+      "description": "Chào mừng bạn trở lại!\nNhận quà điểm danh hôm nay.",
+      "daily": true,
+      "rewards": [ { "kind": "experience", "amount": 100 }, { "kind": "gold", "amount": 300 } ]
+    },
+    {
+      "id": 201,
+      "title": "Ba trận mỗi ngày",
+      "description": "Chơi hết 3 trận bất kỳ.",
+      "daily": true,
+      "goals": [ { "kind": "playMatches", "times": 3 } ],
+      "rewards": [ { "kind": "experience", "amount": 150 }, { "kind": "gold", "amount": 400 } ]
+    },
+    {
+      "id": 202,
+      "title": "Săn mục tiêu",
+      "description": "Hạ 5 đối thủ.",
+      "daily": true,
+      "goals": [ { "kind": "kill", "times": 5 } ],
+      "rewards": [ { "kind": "experience", "amount": 200 }, { "kind": "gold", "amount": 500 } ]
+    },
+    {
+      "id": 203,
+      "title": "Cả phòng cùng cười",
+      "description": "Trong phòng chờ, gõ :) cùng lúc\nđể 4 nhân vật cùng cười.",
+      "daily": true,
+      "goals": [ { "kind": "showEmotion", "emotion": "smile", "players": 4, "times": 1 } ],
+      "rewards": [ { "kind": "experience", "amount": 100 }, { "kind": "gold", "amount": 300 } ]
+    },
+    {
+      "id": 101,
+      "title": "Trận đầu tiên",
+      "description": "Vào phòng và chơi hết\nmột trận bất kỳ.",
+      "goals": [ { "kind": "playMatches", "times": 1 } ],
+      "rewards": [ { "kind": "experience", "amount": 200 }, { "kind": "gold", "amount": 500 } ]
+    },
+    {
+      "id": 102,
+      "title": "Khởi động",
+      "description": "Hạ 3 đối thủ.\nChơi bao nhiêu trận cũng được.",
+      "after": 101,
+      "goals": [ { "kind": "kill", "times": 3 } ],
+      "rewards": [ { "kind": "experience", "amount": 200 }, { "kind": "gold", "amount": 500 } ]
+    },
+    {
+      "id": 103,
+      "title": "Chiến thắng đầu tay",
+      "description": "Thắng một trận bất kỳ.",
+      "after": 102,
+      "goals": [ { "kind": "playMatches", "times": 1, "mustWin": true } ],
+      "rewards": [ { "kind": "experience", "amount": 300 }, { "kind": "gold", "amount": 800 } ]
+    },
+    {
+      "id": 104,
+      "title": "Có bạn có bè",
+      "description": "Kết bạn rồi chơi hết một trận\ncùng bạn của mình.",
+      "after": 103,
+      "goals": [ { "kind": "playWithFriend", "times": 1 } ],
+      "rewards": [ { "kind": "experience", "amount": 300 }, { "kind": "gold", "amount": 800 } ]
+    },
+    {
+      "id": 105,
+      "title": "Tân binh trưởng thành",
+      "description": "Đạt level 5.\nChọn một trong hai phần thưởng.",
+      "after": 101,
+      "goals": [ { "kind": "reachLevel", "level": 5 } ],
+      "choices": [ { "kind": "experience", "amount": 1000 }, { "kind": "gold", "amount": 2000 } ]
+    },
+    {
+      "id": 106,
+      "title": "Hồn ma săn quà",
+      "description": "Khi đã thành hồn ma,\nhãy bắt 5 hộp vật phẩm.",
+      "minimumLevel": 3,
+      "goals": [ { "kind": "catchItemBoxes", "by": "ghost", "times": 5 } ],
+      "rewards": [ { "kind": "experience", "amount": 400 }, { "kind": "gold", "amount": 1000 } ]
+    },
+    {
+      "id": 107,
+      "title": "Khám phá chiến trường",
+      "description": "Chơi 3 trận ở map ngẫu nhiên\nvà thắng 1 trận với Cannon.",
+      "minimumLevel": 5,
+      "goals": [
+        { "kind": "playMap", "map": 200, "times": 3 },
+        { "kind": "playWeapon", "weapon": 0, "times": 1, "mustWin": true }
+      ],
+      "rewards": [ { "kind": "experience", "amount": 800 }, { "kind": "gold", "amount": 2000 } ]
+    },
+    {
+      "id": 108,
+      "title": "Sẵn sàng lập guild",
+      "description": "Đạt level 11 để có thể lập guild.\nChọn một trong hai phần thưởng.",
+      "after": 105,
+      "goals": [ { "kind": "reachLevel", "level": 11 } ],
+      "choices": [ { "kind": "experience", "amount": 2000 }, { "kind": "gold", "amount": 3000 } ]
+    },
+    {
+      "id": 109,
+      "title": "Vì màu cờ sắc áo",
+      "description": "Kiếm 50 điểm cho guild của bạn.",
+      "minimumLevel": 11,
+      "goals": [ { "kind": "earnGuildPoints", "points": 50 } ],
+      "rewards": [ { "kind": "experience", "amount": 1000 }, { "kind": "gold", "amount": 3000 } ]
+    }
+  ]
+}

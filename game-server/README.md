@@ -427,6 +427,83 @@ cannot be read is logged and answered with nothing to show. Below level 71 the c
 "not ranked" in profiles and in the player's own panel, whatever place the character has;
 its ranking page has no such limit.
 
+## Quests
+
+What quests there are is up to the host: the client has no list of them, and shows the
+texts, goals and rewards the server sends. They come from the file `Quests:File` names.
+The one in this repository, [`quests.json`](src/OpenTaan.GameServer/quests.json), offers a
+daily check-in, three more daily quests and nine that are done once, in Vietnamese.
+
+**Getting quests.** A character is given every quest its level allows, once it has claimed
+the one before it, if there is one. That happens when it enters a lobby, claims a reward,
+reaches a level or finishes a match. A daily quest is given once a day, from midnight on the
+host's clock. One left undone stays and is not doubled, and a day missed gives nothing. The
+player may drop a quest, a daily one only from the day after it was given: it comes back
+the next day and starts from nothing.
+
+**What counts.** A match counts for those who play it to the end, once, in the same
+transaction as its pay. One who leaves or gives up gains nothing.
+
+How often is `times` for every goal but the points and the level.
+
+| Goal in the file | What it asks for |
+|---|---|
+| `playMatches` | Matches played, or won with `mustWin`. With a `mode` (`items`, `noItems`, `captainItems` or `captainNoItems`) or a `teamSize` only matches between teams, both teams of that size. With neither, missions too, and a cleared one is won. |
+| `playMap` | Matches between teams on a `map`. A random pick counts both as the pick, 200 to 203, and as the map it drew. |
+| `playWeapon` | Matches with a `weapon`, 0 to 11. The random pick counts as the weapon it drew. |
+| `playWithFriend` | Matches with a friend on either team, who also plays to the end. Each must have the other as a friend. |
+| `kill` | Other players killed, and enemies in missions. |
+| `catchItemBoxes` | Item boxes caught between teams, `by` a `shot` or a `ghost`. |
+| `earnGuildPoints` | `points` earned for the character's guild. |
+| `reachLevel` | A `level`, by the character's own, so one reached before counts at once. |
+| `showEmotion` | An `emotion` (`tell`, `smile`, `cry`, `love`, `ooh` or `think`) shown by several `players` together in a waiting room. |
+
+An emotion is a word in a line of room chat, such as `:)` for a smile. Only the client knows
+the words, and it reports an emotion once enough characters have shown it within two
+seconds, at most every three minutes. The server checks that so many characters are in the
+room and that their players have just spoken. A player with two characters counts as two.
+The client adds up the emotions of all its quests, so a file should not have two such quests
+open at once.
+
+**Rewards.** A quest gives all its `rewards` and, where it offers `choices`, the one the
+player picks. They are experience, gold, experience that rises with the character's level
+(`levelExperience`), and items, which need the item table (`Items:DefinitionsFile`). The
+reward, the quest claimed and a record of both are kept in one transaction, so a claim pays
+once. When the items do not fit, nothing is paid and the quest stays. A daily quest pays
+twice over to a character that wears a necklace that has not expired.
+
+The client opens its window of quests by itself when a quest is finished, and again in
+every lobby and room until its reward is claimed. The check-in has no goals, so it is
+finished as it is given and opens the window on the lobby entry that gives it.
+
+**Writing the file.** Each quest has an `id`, a `title`, a `description` and its `rewards`
+or `choices`. `daily`, `after` (the id of the quest before it), `minimumLevel` and `goals`
+are optional, but only a daily quest may have no goals.
+
+```json
+{
+  "quests": [
+    {
+      "id": 301,
+      "title": "Ba trận thắng",
+      "description": "Thắng 3 trận 2 đấu 2.",
+      "minimumLevel": 5,
+      "goals": [ { "kind": "playMatches", "times": 3, "mustWin": true, "teamSize": 2 } ],
+      "rewards": [ { "kind": "gold", "amount": 1000 }, { "kind": "levelExperience", "amount": 200 } ]
+    }
+  ]
+}
+```
+
+A file holds up to 64 quests, each with up to 8 goals, 8 rewards and 8 choices, a title of
+40 characters and a description of 200. The server does not start with a file the client
+could not show, and says which quest is wrong and why. What a character has done is kept by
+the quest's id, so give a new quest a new id. One taken out of the file is no longer shown,
+and is there again, as it was, if it is put back.
+
+The client's quests can also ask a player to buy an item or to collect letters. The server
+offers neither.
+
 ## Channels and the lobby
 
 The channels are configured (`Channels`), all served by this server: a move to
@@ -1101,6 +1178,7 @@ dotnet run --project src/OpenTaan.GameServer -- --GameServer:Port=2181 --PlayTim
 | `Guilds:GroupNames` | `Chủ guild`, `Phó guild`, `Thành viên` | What the client lists the members under, by grade: `Master`, `Officer` and `Member`, each of 1 to 32 characters. |
 | `Ranking:UpdateEvery` | `1.00:00:00` | How often the characters are ranked again: `1.00:00:00` is once a day, `01:00:00` every hour. At least a minute, and a day must hold a whole number of them. `24:00:00` means 24 days, and is refused. |
 | `Ranking:UpdateAt` | `03:00` | The time of day they are ranked at, on the host's clock. Of several updates a day the others are counted from it, so every hour is on the hour. |
+| `Quests:File` | `quests.json` | The quests the host offers; see [Quests](#quests). A relative path is looked for in the content root and then in each folder above it. Empty for no quests; set to a file that is missing or that the client could not show, the server does not start. |
 | `Accounts:Start:Cash` | `0` | The cash a new account starts with. |
 | `Channels:Server:Name`, `Channels:Server:Type` | `Alpha`, `1` | The group the channels are listed under. The client uses the type only to pick the group it shows first, by level. |
 | `Channels:Server:PublicAddress`, `Channels:Server:PublicPort` | none, `GameServer:Port` | The IPv4 address and port the client is told the channels and the messenger are at. With no address set, the channels use the one worked out at start-up and the messenger each connection's own; see above. |

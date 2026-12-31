@@ -153,6 +153,7 @@ public abstract partial class CharacterStoreContract
 
         Assert.Equal(BingoClaimOutcome.Claimed, claim.Outcome);
         Assert.Empty(claim.Changed);
+        Assert.Equal(before.Level, claim.LevelBefore);
         var after = (await (await ReopenAsync(store)).FindByIdAsync(kimi, Cancel))!.Info;
         Assert.Equal((after.Level, after.CurrentExperience, after.Gold), (claim.Progress!.Value.Level, claim.Progress.Value.Experience, claim.Progress.Value.Gold));
         if (kind == BingoRewardKind.Gold)

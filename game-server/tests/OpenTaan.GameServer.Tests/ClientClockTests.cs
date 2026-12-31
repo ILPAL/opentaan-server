@@ -56,6 +56,15 @@ public sealed class ClientClockTests
     }
 
     [Fact]
+    public void ADayIsTheHostsCalendarDay()
+    {
+        var clock = new ClientClock(new FixedTime(DateTimeOffset.UnixEpoch, Hanoi));
+
+        Assert.Equal(new DateOnly(2026, 12, 22), clock.DayOf(new DateTimeOffset(2026, 12, 22, 16, 59, 59, TimeSpan.Zero)));
+        Assert.Equal(new DateOnly(2026, 12, 23), clock.DayOf(new DateTimeOffset(2026, 12, 22, 17, 0, 0, TimeSpan.Zero)));
+    }
+
+    [Fact]
     public void AnItemThatNeverExpiresIsShownNever()
     {
         var clock = new ClientClock(new FixedTime(DateTimeOffset.UnixEpoch, Hanoi));

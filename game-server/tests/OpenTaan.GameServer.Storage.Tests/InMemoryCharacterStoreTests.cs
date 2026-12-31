@@ -1,5 +1,6 @@
 using OpenTaan.GameServer.Accounts;
 using OpenTaan.GameServer.Characters;
+using OpenTaan.GameServer.Guilds;
 using OpenTaan.Protocol;
 using OpenTaan.Protocol.Accounts;
 using OpenTaan.Tests.GameServer;
@@ -16,6 +17,8 @@ public sealed class InMemoryCharacterStoreTests : CharacterStoreContract
 
     // Memory has no connections to open again: what it holds is what it reads.
     protected override Task<ICharacterStore> ReopenAsync(ICharacterStore store) => Task.FromResult(store);
+
+    protected override IGuildStore GuildsOf(ICharacterStore store) => new InMemoryGuildStore((InMemoryCharacterStore)store, GuildSettings);
 
     // Memory numbers accounts as it makes them, from 1001, as the tests give them.
     protected override async Task GivenAccountsAsync(params uint[] accountIds)

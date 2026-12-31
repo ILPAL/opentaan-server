@@ -18,6 +18,7 @@ using OpenTaan.GameServer.Mail;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Messenger;
 using OpenTaan.GameServer.PlayTime;
+using OpenTaan.GameServer.Quests;
 using OpenTaan.GameServer.Rankings;
 using OpenTaan.GameServer.Rooms;
 using OpenTaan.GameServer.Sessions;
@@ -285,7 +286,8 @@ internal static class SessionHarness
         Func<IPAddress>? detectAddress = null,
         ShopCatalog? shop = null,
         ItemTable? items = null,
-        BingoCatalog? bingo = null)
+        BingoCatalog? bingo = null,
+        QuestCatalog? quests = null)
     {
         store ??= new InMemoryAccountStore();
         var memoryCharacters = characterStore as InMemoryCharacterStore
@@ -334,6 +336,9 @@ internal static class SessionHarness
         var channels = new ChannelDirectory(channelOptions, address);
         var lobbies = new LobbyRoster();
         var roomSettings = Options.Create(roomOptions ?? ShippedRoomOptions());
+        quests ??= QuestCatalog.None;
+        var questStore = characterStore as IQuestStore ?? memoryCharacters;
+        var questNews = new QuestNews(quests, questStore, clock, time ?? TimeProvider.System);
         var rooms = new RoomDirectory(
             lobbies,
             roomSettings,
@@ -346,10 +351,23 @@ internal static class SessionHarness
             missionTurns ?? MissionTurnLimits.None,
             rewards,
             payouts,
+            questNews,
             friends,
             guilds,
             soulMates,
             NullLogger<RoomDirectory>.Instance);
+        var questHandlers = new QuestHandlers(
+            quests,
+            questStore,
+            questNews,
+            characterStore,
+            items ?? TestItems,
+            abilities,
+            rooms,
+            payouts,
+            clock,
+            time ?? TimeProvider.System,
+            NullLogger<QuestHandlers>.Instance);
         var bingoCards = new BingoHandlers(
             bingo,
             characterStore as IBingoStore ?? memoryCharacters,
@@ -357,6 +375,8 @@ internal static class SessionHarness
             items ?? TestItems,
             abilities,
             rooms,
+            questNews,
+            payouts,
             clock,
             time ?? TimeProvider.System,
             NullLogger<BingoHandlers>.Instance);
@@ -384,6 +404,7 @@ internal static class SessionHarness
                 soulMates,
                 mail,
                 bingoCards,
+                questHandlers,
                 Options.Create(portraitOptions ?? new PortraitOptions()),
                 NullLogger<LobbyHandlers>.Instance),
             new RoomHandlers(rooms, channels, characterStore, friendActions, roomSettings, NullLogger<RoomHandlers>.Instance),
@@ -394,6 +415,7 @@ internal static class SessionHarness
             new ShopHandlers(shop ?? TestShop, items ?? TestItems, abilities, bingo, characterStore as IShopStore ?? memoryCharacters, characterStore, rooms, clock,
                 time ?? TimeProvider.System, random ?? Random.Shared, NullLogger<ShopHandlers>.Instance),
             bingoCards,
+            questHandlers,
             soulMates,
             mail,
             names,

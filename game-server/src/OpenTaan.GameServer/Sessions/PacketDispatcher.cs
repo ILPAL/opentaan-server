@@ -9,6 +9,7 @@ using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Lobby;
 using OpenTaan.GameServer.Mail;
 using OpenTaan.GameServer.Matches;
+using OpenTaan.GameServer.Quests;
 using OpenTaan.GameServer.Rooms;
 using OpenTaan.GameServer.Shop;
 using OpenTaan.GameServer.SoulMates;
@@ -24,6 +25,7 @@ using OpenTaan.Protocol.Items;
 using OpenTaan.Protocol.Lobby;
 using OpenTaan.Protocol.Mail;
 using OpenTaan.Protocol.Matches;
+using OpenTaan.Protocol.Quests;
 using OpenTaan.Protocol.Results;
 using OpenTaan.Protocol.Rooms;
 using OpenTaan.Protocol.Shop;
@@ -86,6 +88,7 @@ public sealed partial class PacketDispatcher
         InventoryHandlers inventories,
         ShopHandlers shop,
         BingoHandlers bingo,
+        QuestHandlers quests,
         SoulMateSystem soulMates,
         MailSystem mail,
         PacketNames names,
@@ -102,6 +105,7 @@ public sealed partial class PacketDispatcher
         ArgumentNullException.ThrowIfNull(inventories);
         ArgumentNullException.ThrowIfNull(shop);
         ArgumentNullException.ThrowIfNull(bingo);
+        ArgumentNullException.ThrowIfNull(quests);
         ArgumentNullException.ThrowIfNull(soulMates);
         ArgumentNullException.ThrowIfNull(mail);
         ArgumentNullException.ThrowIfNull(options);
@@ -141,6 +145,14 @@ public sealed partial class PacketDispatcher
             [PqDeleteBingoCard.RegistryId] = Route.To<PqDeleteBingoCard>(PqDeleteBingoCard.TryRead, bingo.DeleteAsync),
             [PqFillBingoCell.RegistryId] = Route.To<PqFillBingoCell>(PqFillBingoCell.TryRead, bingo.FillAsync),
             [PqRewardBingoCard.RegistryId] = Route.To<PqRewardBingoCard>(PqRewardBingoCard.TryRead, bingo.ClaimAsync),
+            [QqAbandon.RegistryId] = Route.To<QqAbandon>(QqAbandon.TryRead, quests.AbandonAsync),
+            [QqReward.RegistryId] = Route.To<QqReward>(QqReward.TryRead, quests.ClaimAsync),
+
+            [PcQuestEmotion.RegistryId] = Route.To<PcQuestEmotion>(PcQuestEmotion.TryRead, quests.EmotionShownAsync),
+
+            // A match played with a friend, which the match itself counts: this does not say who the friend was.
+            [PcQuestFriend.RegistryId] = Route.ReadAndDropped<PcQuestFriend>(PcQuestFriend.TryRead),
+
             [PcChatMsg.RegistryId] = Route.To<PcChatMsg>(PcChatMsg.TryRead, chat.GeneralAsync),
             [PcUploadWebImage.RegistryId] = Route.To<PcUploadWebImage>(PcUploadWebImage.TryRead, lobby.UploadPortraitAsync),
             [PqLobbyViewRoomSimpleInfo.RegistryId] = Route.To<PqLobbyViewRoomSimpleInfo>(PqLobbyViewRoomSimpleInfo.TryRead, rooms.RoomInfoAsync),

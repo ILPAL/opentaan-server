@@ -8,6 +8,7 @@ using OpenTaan.GameServer.Guilds;
 using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Lobby;
 using OpenTaan.GameServer.Matches;
+using OpenTaan.GameServer.Quests;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.GameServer.SoulMates;
 using OpenTaan.Protocol;
@@ -59,6 +60,7 @@ public enum RoomCreation
 /// <param name="missionTurns">How many turns the levels of a mission allow, where the server has the mission's file.</param>
 /// <param name="rewards">What a match pays each character.</param>
 /// <param name="payouts">Keeps what each match paid, away from this lock.</param>
+/// <param name="quests">Tells each character what changed about its quests.</param>
 /// <param name="friends">Keeps the location shown to online friends.</param>
 /// <param name="guilds">Reports committed level changes to guilds.</param>
 /// <param name="soulMates">Reports committed level changes to soulmates.</param>
@@ -75,6 +77,7 @@ public sealed partial class RoomDirectory(
     MissionTurnLimits missionTurns,
     IOptions<RewardOptions> rewards,
     MatchPayouts payouts,
+    QuestNews quests,
     FriendSystem friends,
     GuildSystem guilds,
     SoulMateSystem soulMates,
@@ -572,21 +575,55 @@ public sealed partial class RoomDirectory(
 
         lock (_lock)
         {
-            guilds.LevelChanged(character.CharacterId, character.Info.Level);
-            if (!_roomOf.TryGetValue(session, out var room))
-            {
-                lobbies.Refresh(session, character);
-                return;
-            }
+            RefreshLocked(session, character);
+        }
+    }
 
-            if (room.Refresh(character) && room.Status == RoomStatus.Waiting && room.SlotOf(character.CharacterId) is { } slot)
+    /// <summary>
+    /// Puts <paramref name="character"/>, just paid for something other than a match, in place
+    /// of the character of the same id in the room <paramref name="session"/> is in, so that a
+    /// match there adds to what it has now. Only a level above <paramref name="levelBefore"/>
+    /// is shown: to everyone <see cref="Refresh"/> shows it, and to its soul mates.
+    /// </summary>
+    /// <remarks>
+    /// Called in the order of every payment, so that no later one is undone. A room opened or
+    /// entered afterwards reads the character as it is kept.
+    /// </remarks>
+    public void KeepProgress(ClientSession session, Character character, ushort levelBefore)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(character);
+
+        lock (_lock)
+        {
+            if (character.Info.Level > levelBefore)
             {
-                SendToRoomLocked(room,
-                    recipient => new PcGameSessionUpdateSlot(SlotChange.Seated, room.SlotInfo(slot, recipient), TeamName: string.Empty));
-                if (RegradeLocked(room))
-                {
-                    lobbies.Tell(room.ChannelId, new PcLobbyUpdateRoomList([room.Listing()]));
-                }
+                RefreshLocked(session, character);
+                soulMates.LevelChanged(character.CharacterId, character.Info.Level);
+            }
+            else if (_roomOf.TryGetValue(session, out var room))
+            {
+                room.Refresh(character);
+            }
+        }
+    }
+
+    private void RefreshLocked(ClientSession session, Character character)
+    {
+        guilds.LevelChanged(character.CharacterId, character.Info.Level);
+        if (!_roomOf.TryGetValue(session, out var room))
+        {
+            lobbies.Refresh(session, character);
+            return;
+        }
+
+        if (room.Refresh(character) && room.Status == RoomStatus.Waiting && room.SlotOf(character.CharacterId) is { } slot)
+        {
+            SendToRoomLocked(room,
+                recipient => new PcGameSessionUpdateSlot(SlotChange.Seated, room.SlotInfo(slot, recipient), TeamName: string.Empty));
+            if (RegradeLocked(room))
+            {
+                lobbies.Tell(room.ChannelId, new PcLobbyUpdateRoomList([room.Listing()]));
             }
         }
     }

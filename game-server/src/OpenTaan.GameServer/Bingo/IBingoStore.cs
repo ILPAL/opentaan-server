@@ -105,6 +105,9 @@ public enum BingoClaimOutcome : byte
 public sealed record BingoClaim(BingoClaimOutcome Outcome, IReadOnlyList<StoredItem> Items, IReadOnlySet<InventoryKind> Changed,
     CharacterProgress? Progress)
 {
+    /// <summary>The character's level before the reward; 0 unless claimed.</summary>
+    public ushort LevelBefore { get; init; }
+
     /// <summary>A claim that changed nothing, for <paramref name="outcome"/>.</summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="outcome"/> is <see cref="BingoClaimOutcome.Claimed"/>.</exception>
     public static BingoClaim Refused(BingoClaimOutcome outcome) =>

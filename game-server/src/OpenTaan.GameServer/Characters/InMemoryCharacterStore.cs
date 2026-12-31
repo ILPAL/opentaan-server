@@ -2,6 +2,7 @@ using OpenTaan.GameServer.Accounts;
 using OpenTaan.GameServer.Guilds;
 using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Matches;
+using OpenTaan.GameServer.Quests;
 using OpenTaan.GameServer.Rankings;
 using OpenTaan.GameServer.SoulMates;
 using OpenTaan.Protocol.Characters;
@@ -207,6 +208,7 @@ public sealed partial class InMemoryCharacterStore : ICharacterStore
             _mailboxes.Remove(characterId);
             _items.Remove(characterId);
             _bingoCards.Remove(characterId);
+            _quests.Remove(characterId);
             _rankings?.Forget(characterId);
             _names.Remove(character.Name);
             _accounts.Remove(accountId);
@@ -237,6 +239,7 @@ public sealed partial class InMemoryCharacterStore : ICharacterStore
         lock (_lock)
         {
             var kept = new Dictionary<uint, CharacterProgress>();
+            var paidFrom = new Dictionary<uint, ushort>();
             foreach (var payment in match.Payments)
             {
                 if (!_characters.TryGetValue(payment.CharacterId, out var character))
@@ -246,6 +249,7 @@ public sealed partial class InMemoryCharacterStore : ICharacterStore
 
                 if (_paid.TryAdd((match.MatchId, payment.CharacterId), false))
                 {
+                    paidFrom.Add(payment.CharacterId, character.Info.Level);
                     character = character.WithProgress(
                         CharacterProgress.Of(character.Info).After(payment.Experience, payment.Gold, payment.Won, payment.Medals));
                     _characters[payment.CharacterId] = character;
@@ -293,6 +297,11 @@ public sealed partial class InMemoryCharacterStore : ICharacterStore
 
                     kept[id] = progress with { GuildPoints = payment.GuildPoints };
                 }
+            }
+
+            foreach (var payment in QuestPayment.Of(match, isNew, kept, paidFrom))
+            {
+                kept[payment.CharacterId] = kept[payment.CharacterId] with { Quests = KeepQuestGainsLocked(payment) };
             }
 
             return ValueTask.FromResult<IReadOnlyDictionary<uint, CharacterProgress>>(kept);

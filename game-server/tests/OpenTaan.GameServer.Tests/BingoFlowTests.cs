@@ -1,8 +1,14 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using OpenTaan.GameServer;
 using OpenTaan.GameServer.Accounts;
 using OpenTaan.GameServer.Bingo;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.DataSub;
 using OpenTaan.GameServer.Inventories;
+using OpenTaan.GameServer.Matches;
+using OpenTaan.GameServer.Quests;
+using OpenTaan.GameServer.Rooms;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.GameServer.Shop;
 using OpenTaan.Protocol;
@@ -10,6 +16,7 @@ using OpenTaan.Protocol.Bingo;
 using OpenTaan.Protocol.Characters;
 using OpenTaan.Protocol.Items;
 using OpenTaan.Protocol.Lobby;
+using OpenTaan.Protocol.Quests;
 using OpenTaan.Protocol.Shop;
 using static OpenTaan.Tests.GameServer.Playing;
 using BingoRewardDef = OpenTaan.Protocol.Bingo.BingoRewardDef;
@@ -351,6 +358,62 @@ public sealed class BingoFlowTests
     }
 
     [Fact]
+    public async Task ALevelReachedWithACardsExperienceCountsForTheCharactersQuestsAndOpensOthers()
+    {
+        var quests = new QuestCatalog(
+        [
+            new QuestDefinition(31, "Lớn", "Đạt level 2.") { Goals = [new ReachLevelGoal(2)], Rewards = [new GoldReward(1)] },
+            new QuestDefinition(32, "Đã lớn", "Từ level 2.") { MinimumLevel = 2, Goals = [new KillGoal(1)], Rewards = [new GoldReward(1)] },
+        ],
+        ItemTable.None,
+        new RoomOptions());
+        var server = Server(quests: quests);
+        await using var player = await ArriveAsync(server.Services, 0, "Kimi");
+        var kimi = player.CharacterIds[0];
+        await server.Characters.GiveDueAsync(kimi, quests, new ClientClock(TimeProvider.System), DateTimeOffset.UtcNow, Cancel);
+        var small = await CompletedAsync(server, kimi, new BingoRewardDefinition(BingoRewardKind.Experience, 100, 1, 0, 0, 0, 0));
+        var large = await CompletedAsync(server, kimi, new BingoRewardDefinition(BingoRewardKind.Experience, 5_000, 1, 0, 0, 0, 0));
+
+        // The same level: nothing to say of the quests.
+        await player.SendAsync(new PqRewardBingoCard(0, small.CardId));
+        Assert.Equal(1, (await player.ReceiveAsync<PcUpdateExp>(PcUpdateExp.TryRead)).Level);
+        await player.ReceiveAsync<PrRewardBingoCard>(PrRewardBingoCard.TryRead);
+
+        await player.SendAsync(new PqRewardBingoCard(0, large.CardId));
+        await player.ReceiveAsync<PcUpdateExp>(PcUpdateExp.TryRead);
+        await player.ReceiveAsync<PrRewardBingoCard>(PrRewardBingoCard.TryRead);
+        Assert.Equal(32u, (await player.ReceiveAsync<QcStart>(QcStart.TryRead)).QuestId);
+        Assert.Equal(new QcObjectiveUpdate(0, 31, 0, 1, 0, 0), await player.ReceiveAsync<QcObjectiveUpdate>(QcObjectiveUpdate.TryRead));
+        Assert.Equal(new QcComplete(0, 31), await player.ReceiveAsync<QcComplete>(QcComplete.TryRead));
+        await QuietAsync(player);
+    }
+
+    [Fact]
+    public async Task ARewardWaitsItsTurnAmongThePaymentsOfMatches()
+    {
+        var characters = new InMemoryCharacterStore();
+        var payouts = new MatchPayouts(
+            characters, Options.Create(SessionHarness.ShippedRewardOptions()), TimeProvider.System, NullLogger<MatchPayouts>.Instance);
+        var server = new BingoServer(characters, SessionHarness.Services(
+            requireRegistration: false, characterStore: characters, channelOptions: Channels(), payouts: payouts));
+        await using var player = await ArriveAsync(server.Services, 0, "Kimi");
+        var card = await CompletedAsync(server, player.CharacterIds[0], new BingoRewardDefinition(BingoRewardKind.Gold, 9_000, 1, 0, 0, 0, 0));
+        var paid = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var payment = payouts.InProgressOrderAsync(() => new ValueTask<bool>(paid.Task), Cancel).AsTask();
+
+        await player.SendAsync(new PqRewardBingoCard(0, card.CardId));
+        var told = player.ReceiveAsync<PcUpdateMoney>(PcUpdateMoney.TryRead);
+        await Task.Delay(100, Cancel);
+
+        Assert.False(told.IsCompleted);
+        Assert.Equal([card], await characters.ReadCardsAsync(player.CharacterIds[0], Cancel));
+        paid.SetResult(true);
+        await told;
+        Assert.NotNull((await player.ReceiveAsync<PrRewardBingoCard>(PrRewardBingoCard.TryRead)).Reward);
+        Assert.True(await payment);
+    }
+
+    [Fact]
     public async Task ACardThatGivesNothingYetIsAnsweredWithNoReward()
     {
         var server = Server();
@@ -371,7 +434,8 @@ public sealed class BingoFlowTests
         Assert.Equal([empty, complete], await server.Characters.ReadCardsAsync(kimi, Cancel));
     }
 
-    private static BingoServer Server(BingoCatalog? bingo = null, ShopCatalog? shop = null, Random? random = null, TimeProvider? time = null)
+    private static BingoServer Server(
+        BingoCatalog? bingo = null, ShopCatalog? shop = null, Random? random = null, TimeProvider? time = null, QuestCatalog? quests = null)
     {
         var accounts = new InMemoryAccountStore(0);
         var characters = new InMemoryCharacterStore(accounts);
@@ -388,7 +452,8 @@ public sealed class BingoFlowTests
             time: time,
             random: random,
             shop: shop,
-            bingo: bingo);
+            bingo: bingo,
+            quests: quests);
         return new BingoServer(characters, services);
     }
 
