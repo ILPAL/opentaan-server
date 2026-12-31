@@ -16,6 +16,7 @@ using OpenTaan.GameServer.Mail;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Messenger;
 using OpenTaan.GameServer.PlayTime;
+using OpenTaan.GameServer.Quests;
 using OpenTaan.GameServer.Rankings;
 using OpenTaan.GameServer.Rooms;
 using OpenTaan.GameServer.Shop;
@@ -229,6 +230,34 @@ builder.Services.AddSingleton(provider =>
     }
 
     return itemTable;
+});
+
+var quests = QuestCatalog.LoadConfigured(
+    builder.Configuration.GetSection(QuestOptions.Section),
+    builder.Environment.ContentRootPath,
+    itemTable,
+    builder.Configuration.GetSection(RoomOptions.Section),
+    out var questsFound,
+    out var questsProblem);
+if (quests is null)
+{
+    Console.Error.WriteLine(questsProblem);
+    return 1;
+}
+
+builder.Services.AddSingleton(provider =>
+{
+    var log = provider.GetRequiredService<ILogger<QuestCatalog>>();
+    if (questsFound is null)
+    {
+        log.LogInformation("There are no quests: {Setting} names no file of them", $"{QuestOptions.Section}:{nameof(QuestOptions.File)}");
+    }
+    else
+    {
+        log.LogInformation("The quests are {Count}, from {Source}", quests.Count, questsFound);
+    }
+
+    return quests;
 });
 
 var setBonuses = SetBonuses.LoadConfigured(
