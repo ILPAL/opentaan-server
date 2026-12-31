@@ -62,7 +62,7 @@ public sealed class LobbyPresenceFlowTests
 
         var update = await first.Client.ReceiveAsync<PcLobbyUpdateUserList>(PcLobbyUpdateUserList.TryRead);
         Assert.Equal([secondCharacter], update.Characters.Select(character => character.CharacterId));
-        Assert.Equal([secondCharacter], update.Appearances.Select(appearance => appearance.Field08));
+        Assert.Equal([secondCharacter], update.Appearances.Select(appearance => appearance.BodyId));
         Assert.Equal("Rồng", Assert.Single(update.Characters).Name);
         Assert.Empty(update.RemovedCharacterIds);
         await QuietAsync(first);
@@ -195,7 +195,7 @@ public sealed class LobbyPresenceFlowTests
 
         var added = await watching.Client.ReceiveAsync<PcLobbyUpdateUserList>(PcLobbyUpdateUserList.TryRead);
         Assert.Equal(both, added.Characters.Select(character => character.CharacterId));
-        Assert.Equal(both, added.Appearances.Select(appearance => appearance.Field08));
+        Assert.Equal(both, added.Appearances.Select(appearance => appearance.BodyId));
 
         await playingTwo.Client.DisposeAsync();
         await playingTwo.ClosedReason();
@@ -304,7 +304,7 @@ public sealed class LobbyPresenceFlowTests
         await connection.Client.ReceiveAsync<PcLobbyInitRoomList>(PcLobbyInitRoomList.TryRead);
 
         var list = await connection.Client.ReceiveAsync<PcLobbyInitUserList>(PcLobbyInitUserList.TryRead);
-        Assert.Equal(list.Characters.Select(character => character.CharacterId), list.Appearances.Select(appearance => appearance.Field08));
+        Assert.Equal(list.Characters.Select(character => character.CharacterId), list.Appearances.Select(appearance => appearance.BodyId));
         await connection.Client.ReceiveAsync<PcFriendFirst>(PcFriendFirst.TryRead);
         Assert.Empty((await connection.Client.ReceiveAsync<PcFriendList>(PcFriendList.TryRead)).Friends);
         var seen = list.Characters.Select(character => character.CharacterId).ToList();

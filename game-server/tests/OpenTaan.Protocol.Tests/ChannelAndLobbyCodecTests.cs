@@ -211,7 +211,7 @@ public sealed class ChannelAndLobbyCodecTests
         Assert.Equal(CharacterSamples.Character, Assert.Single(read.Characters));
         Assert.Equal([0x01020304u, 0x05060708u], read.RemovedCharacterIds);
         var appearance = Assert.Single(read.Appearances);
-        Assert.Equal(CharacterSamples.Appearance.Field08, appearance.Field08);
+        Assert.Equal(CharacterSamples.Appearance.BodyId, appearance.BodyId);
         Assert.Equal(CharacterSamples.Slots, appearance.Slots);
     }
 

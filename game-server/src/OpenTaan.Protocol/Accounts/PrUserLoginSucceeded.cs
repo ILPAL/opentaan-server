@@ -13,7 +13,7 @@ namespace OpenTaan.Protocol.Accounts;
 /// <param name="Catalogs">Each account's characters.</param>
 /// <param name="Field28">Meaning not established yet; possibly status flags.</param>
 /// <param name="Field2C">Meaning not established yet; possibly a user name.</param>
-/// <param name="Field30">Meaning not established yet; possibly a permission level.</param>
+/// <param name="InPcRoom">Non-zero when the player is in a PC room, an internet café. At 0 the client's shop refuses to buy what is sold only there.</param>
 public sealed record PrUserLoginSucceeded(
     uint LocalPlayerId,
     uint Field24,
@@ -21,7 +21,7 @@ public sealed record PrUserLoginSucceeded(
     IReadOnlyList<CharacterCatalog> Catalogs,
     ushort Field28,
     string Field2C,
-    byte Field30) : PrUserLogin
+    byte InPcRoom) : PrUserLogin
 {
     internal static PrUserLoginSucceeded ReadFields(ref PacketReader reader)
     {
@@ -31,8 +31,8 @@ public sealed record PrUserLoginSucceeded(
         var catalogs = reader.ReadList(CharacterCatalog.MinimumSize, CharacterCatalog.ReadFrom);
         var field28 = reader.ReadUInt16();
         var field2C = reader.ReadUtf16String();
-        var field30 = reader.ReadByte();
-        return new PrUserLoginSucceeded(localPlayerId, field24, accounts, catalogs, field28, field2C, field30);
+        var inPcRoom = reader.ReadByte();
+        return new PrUserLoginSucceeded(localPlayerId, field24, accounts, catalogs, field28, field2C, inPcRoom);
     }
 
     private protected override void WriteFields(PacketWriter writer)
@@ -44,6 +44,6 @@ public sealed record PrUserLoginSucceeded(
         writer.WriteList(Catalogs, static (list, catalog) => catalog.WriteTo(list));
         writer.WriteUInt16(Field28);
         writer.WriteUtf16String(Field2C);
-        writer.WriteByte(Field30);
+        writer.WriteByte(InPcRoom);
     }
 }

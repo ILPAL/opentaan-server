@@ -5,7 +5,7 @@ namespace OpenTaan.Protocol.Mail;
 /// <param name="Parameter">Meaning not established yet.</param>
 /// <param name="ItemId">What it is, looked up in the client's game data.</param>
 /// <param name="Quantity">How many.</param>
-/// <param name="Field1A">Meaning not established yet.</param>
+/// <param name="Days">For how many days the item lasts, which the client shows with it, or 0 for no limit.</param>
 /// <param name="Variant1">The first variant, such as a colour.</param>
 /// <param name="Variant2">The second variant.</param>
 /// <param name="Variant3">The third variant.</param>
@@ -15,7 +15,7 @@ public sealed record MailAttachItem(
     uint Parameter,
     uint ItemId,
     ushort Quantity,
-    ushort Field1A,
+    ushort Days,
     ushort Variant1,
     ushort Variant2,
     ushort Variant3) : MailAttachment(AttachmentId, Parameter)
@@ -60,7 +60,7 @@ public sealed record MailAttachItem(
         writer.WriteUInt32(Parameter);
         writer.WriteUInt32(ItemId);
         writer.WriteUInt16(Quantity);
-        writer.WriteUInt16(Field1A);
+        writer.WriteUInt16(Days);
         writer.WriteUInt16(Variant1);
         writer.WriteUInt16(Variant2);
         writer.WriteUInt16(Variant3);

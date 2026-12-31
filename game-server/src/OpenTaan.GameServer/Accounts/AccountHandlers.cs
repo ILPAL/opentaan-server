@@ -170,7 +170,7 @@ public sealed partial class AccountHandlers(
             Catalogs: catalogs,
             Field28: 0,
             Field2C: string.Empty,
-            Field30: 0));
+            InPcRoom: 0));
     }
 
     /// <summary>Answers how much cash one of the connection's accounts has.</summary>

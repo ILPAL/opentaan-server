@@ -71,7 +71,7 @@ public sealed partial class GameListenerTests
     {
         var packet = await client.ReceiveAsync(PcSoulMateAddSoulMate.TryRead);
         var mate = Assert.Single(packet.MateInfos);
-        Assert.Equal(mate.MateId, Assert.Single(packet.Appearances).Field08);
+        Assert.Equal(mate.MateId, Assert.Single(packet.Appearances).BodyId);
         Assert.Equal(mate.MateId, Assert.Single(packet.OnlineMateIds));
         Assert.Equal("Lobby", Assert.Single(packet.OnlineStatusTexts));
         return mate.MateId;

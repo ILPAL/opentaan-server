@@ -574,7 +574,7 @@ internal static class DeclaredLayout
         item.Number("u32", "Parameter");
         item.Number("u32", "ItemId");
         item.Number("u16", "Quantity");
-        item.Number("u16", "Field1A");
+        item.Number("u16", "Days");
         item.Number("u16", "Variant1");
         item.Number("u16", "Variant2");
         item.Number("u16", "Variant3");
@@ -786,8 +786,8 @@ internal static class DeclaredLayout
     private static void Appearance(Walk appearance)
     {
         appearance.Number("u8", "Gender");
-        appearance.Number("u32", "Field08");
-        appearance.Number("u16", "Field0C");
+        appearance.Number("u32", "BodyId");
+        appearance.Number("u16", "WeaponId");
         appearance.Each("Slots", 16, part =>
         {
             part.Number("u32", "ItemId");
