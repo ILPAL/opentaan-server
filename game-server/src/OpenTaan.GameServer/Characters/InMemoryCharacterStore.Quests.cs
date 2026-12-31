@@ -62,6 +62,21 @@ public sealed partial class InMemoryCharacterStore : IQuestStore
         }
     }
 
+    public ValueTask<QuestGains?> CountAsync(uint characterId, uint questId, byte goal, QuestCatalog catalog, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            if (!_quests.TryGetValue(characterId, out var quests) || QuestRules.DoneOnce(catalog, quests.Values, questId, goal) is not { } change)
+            {
+                return ValueTask.FromResult<QuestGains?>(null);
+            }
+
+            KeepGoals(quests, [change]);
+            var level = _characters[characterId].Info.Level;
+            return ValueTask.FromResult<QuestGains?>(new QuestGains(new CharacterQuests(level, [.. quests.Values]), level, [change]));
+        }
+    }
+
     private StoredQuest? QuestOf(uint characterId, uint questId) => _quests.GetValueOrDefault(characterId)?.GetValueOrDefault(questId);
 
     private SortedDictionary<uint, StoredQuest> QuestsLocked(uint characterId)
@@ -84,6 +99,12 @@ public sealed partial class InMemoryCharacterStore : IQuestStore
         }
 
         var changed = payment.ChangesTo(quests.Values);
+        KeepGoals(quests, changed);
+        return new QuestGains(GiveDueLocked(id, payment.Book.Catalog, payment.Book.Clock, payment.Ended), before, changed);
+    }
+
+    private static void KeepGoals(SortedDictionary<uint, StoredQuest> quests, IReadOnlyList<GoalChange> changed)
+    {
         foreach (var goals in changed.GroupBy(change => change.QuestId))
         {
             // Earlier answers must still show the counts as they were then.
@@ -96,8 +117,6 @@ public sealed partial class InMemoryCharacterStore : IQuestStore
 
             quests[goals.Key] = quest with { Counts = counts };
         }
-
-        return new QuestGains(GiveDueLocked(id, payment.Book.Catalog, payment.Book.Clock, payment.Ended), before, changed);
     }
 
     // Gives an existing character what is due to it, and returns all it has.

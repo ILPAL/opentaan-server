@@ -26,7 +26,7 @@
     {
       "id": 203,
       "title": "Cả phòng cùng cười",
-      "description": "Trong phòng chờ, 4 người trở lên\ncùng làm biểu cảm Cười.",
+      "description": "Trong phòng chờ, gõ :) cùng lúc\nđể 4 nhân vật cùng cười.",
       "daily": true,
       "goals": [ { "kind": "showEmotion", "emotion": "smile", "players": 4, "times": 1 } ],
       "rewards": [ { "kind": "experience", "amount": 100 }, { "kind": "gold", "amount": 300 } ]

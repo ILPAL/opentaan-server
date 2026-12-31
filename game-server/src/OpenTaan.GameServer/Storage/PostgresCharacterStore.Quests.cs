@@ -116,6 +116,30 @@ public sealed partial class PostgresCharacterStore : IQuestStore
         return new QuestClaim(QuestClaimOutcome.Claimed, owner.Level, progress, quests, items, placement.Changed);
     }
 
+    public async ValueTask<QuestGains?> CountAsync(uint characterId, uint questId, byte goal, QuestCatalog catalog, CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        if (await LockBuyerAsync(connection, transaction, characterId, cancellationToken).ConfigureAwait(false) is not { } character
+            || QuestRules.DoneOnce(catalog, await ReadQuestsLockedAsync(connection, transaction, characterId, cancellationToken).ConfigureAwait(false),
+                questId, goal) is not { } change)
+        {
+            return null;
+        }
+
+        await KeepGoalsAsync(connection, transaction, characterId, [change], cancellationToken).ConfigureAwait(false);
+        var quests = await ReadQuestsLockedAsync(connection, transaction, characterId, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return new QuestGains(new CharacterQuests(character.Level, quests), character.Level, [change]);
+    }
+
+    private static Task KeepGoalsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, uint characterId,
+        IReadOnlyList<GoalChange> changed, CancellationToken cancellationToken) =>
+        ExecuteAsync(connection, transaction, KeepGoalsSql, cancellationToken, (long)characterId,
+            changed.Select(change => (long)change.QuestId).ToArray(),
+            changed.Select(change => (short)change.Goal).ToArray(),
+            changed.Select(change => (int)change.Count).ToArray());
+
     private static async Task<QuestGains> KeepQuestGainsLockedAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
         QuestPayment payment, CancellationToken cancellationToken)
     {
@@ -129,10 +153,7 @@ public sealed partial class PostgresCharacterStore : IQuestStore
         var changed = payment.ChangesTo(quests);
         if (changed.Count > 0)
         {
-            await ExecuteAsync(connection, transaction, KeepGoalsSql, cancellationToken, (long)id,
-                changed.Select(change => (long)change.QuestId).ToArray(),
-                changed.Select(change => (short)change.Goal).ToArray(),
-                changed.Select(change => (int)change.Count).ToArray()).ConfigureAwait(false);
+            await KeepGoalsAsync(connection, transaction, id, changed, cancellationToken).ConfigureAwait(false);
         }
 
         var after = await GiveDueLockedAsync(connection, transaction, id, payment.Level, payment.Book.Catalog, payment.Book.Clock,

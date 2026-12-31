@@ -383,6 +383,45 @@ internal sealed class Room
         return held;
     }
 
+    /// <summary>Notes that <paramref name="speaker"/> said a line, which is every character's it plays: the client shows an emotion over each.</summary>
+    public void Spoke(ClientSession speaker, DateTimeOffset now)
+    {
+        foreach (var seat in _seats.OfType<TakenSlot>().Where(seat => seat.Member.Session == speaker))
+        {
+            seat.SpokeAt = now;
+        }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="players"/> characters can have just shown an emotion together,
+    /// as the client of the one in <paramref name="slot"/> says; if so, no line said until now
+    /// counts for that one again.
+    /// </summary>
+    /// <remarks>
+    /// An emotion is a word in a line, and only the clients know the words, so what is checked
+    /// is who spoke. The client reports before it sends its own player's line, which is why
+    /// that player's characters need none.
+    /// </remarks>
+    public bool CountEmotion(byte slot, int players, DateTimeOffset now)
+    {
+        // The client forgets an emotion after two seconds. The rest is for the way here.
+        var since = now - TimeSpan.FromSeconds(5);
+        var own = _seats[slot]!;
+        if (own.EmotionCountedAt is { } counted && counted > since)
+        {
+            since = counted;
+        }
+
+        var shown = _seats.OfType<TakenSlot>().Count(seat => seat.Member.Session == own.Member.Session || seat.SpokeAt > since);
+        if (shown < players)
+        {
+            return false;
+        }
+
+        own.EmotionCountedAt = now;
+        return true;
+    }
+
     /// <summary>
     /// Makes the room a Super room if a character of its host's wears a necklace for one that
     /// has not expired at <paramref name="now"/>, or else an ordinary one, and returns whether
@@ -534,5 +573,10 @@ internal sealed class Room
         // The default weapon, 0, until the player picks another. Any the client offers is
         // kept as it is, its random pick included: the match decides what that becomes.
         public ushort WeaponId { get; set; }
+
+        // When its player last spoke while the room waited, and when an emotion last counted for it.
+        public DateTimeOffset? SpokeAt { get; set; }
+
+        public DateTimeOffset? EmotionCountedAt { get; set; }
     }
 }

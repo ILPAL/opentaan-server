@@ -164,6 +164,7 @@ public sealed class QuestCatalog
         : quest.Description.Any(c => char.IsControl(c) && c is not ('\r' or '\n')) ? "the only control characters allowed in the description are carriage return and line feed"
         : quest.Goals.Count > MaxGoals ? $"it may have at most {MaxGoals} goals"
         : quest.Goals.OfType<ReachLevelGoal>().Count() > 1 ? "it may ask for one level, as the highest takes in the others"
+        : quest.Goals.OfType<ShowEmotionGoal>().Count() > 1 ? "it may ask for one emotion, as the client adds up the players of several"
         : quest.Rewards.Count > MaxRewards ? $"it may have at most {MaxRewards} rewards"
         : quest.Choices.Count > MaxRewards ? $"it may have at most {MaxRewards} choices"
         : quest.Goals.Count == 0 && !quest.Daily ? "only a daily quest may have no goals"

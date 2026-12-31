@@ -39,6 +39,15 @@ public interface IQuestStore
     /// <param name="now">When it is claimed.</param>
     /// <param name="cancellationToken">Stops waiting.</param>
     ValueTask<QuestClaim> ClaimAsync(uint characterId, QuestReceipt claim, QuestCatalog catalog, ClientClock clock, DateTimeOffset now, CancellationToken cancellationToken);
+
+    /// <summary>Notes that a character has done a goal of one of its quests once more.</summary>
+    /// <param name="characterId">The character.</param>
+    /// <param name="questId">The quest.</param>
+    /// <param name="goal">The goal's place in the quest.</param>
+    /// <param name="catalog">The quests the host offers.</param>
+    /// <param name="cancellationToken">Stops waiting.</param>
+    /// <returns>What changed, or null when nothing did: the character does not have the quest now, or has done the goal as often as it asks.</returns>
+    ValueTask<QuestGains?> CountAsync(uint characterId, uint questId, byte goal, QuestCatalog catalog, CancellationToken cancellationToken);
 }
 
 /// <summary>What a claim is to give.</summary>

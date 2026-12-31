@@ -211,6 +211,64 @@ public abstract partial class CharacterStoreContract
         Assert.Empty((await reopened.GiveDueAsync(rong, catalog, QuestClock, NextDay, Cancel))!.Quests[0].Counts);
     }
 
+    [Fact]
+    public async Task AGoalDoneOnceMoreIsKeptUntilItIsDoneAsOftenAsItAsks()
+    {
+        var store = await NewStoreAsync();
+        var (kimi, rong) = await TwoCharactersAsync(store);
+        await GiveAsync(store, kimi, GivenAt);
+        await GiveAsync(store, rong, GivenAt);
+        await store.KeepMatchAsync(QuestMatch(Played(kimi, kills: 7)), Cancel);
+
+        var gains = await CountAsync(store, kimi, OnceQuest, goal: 0);
+
+        Assert.Equal([new GoalChange(OnceQuest, 0, 8)], gains!.Changed);
+        Assert.Equal((1, 1), (gains.LevelBefore, gains.Character.Level));
+        Assert.Empty(gains.Character.Given);
+        Assert.Equal(new Dictionary<byte, ushort> { [0] = 8, [1] = 1 }, gains.Character.Quests[0].Counts);
+        var reopened = await ReopenAsync(store);
+        Assert.Equal(gains.Character.Quests, (await GiveAsync(reopened, kimi, NextDay))!.Quests);
+        Assert.Equal([new GoalChange(OnceQuest, 0, 9)], (await CountAsync(reopened, kimi, OnceQuest, goal: 0))!.Changed);
+        Assert.Null(await CountAsync(reopened, kimi, OnceQuest, goal: 0));
+        Assert.Empty((await GiveAsync(reopened, rong, NextDay))!.Quests[0].Counts);
+    }
+
+    [Fact]
+    public async Task AGoalOfAQuestTheCharacterDoesNotHaveNowIsNotCounted()
+    {
+        var store = await NewStoreAsync();
+        var (kimi, rong) = await TwoCharactersAsync(store);
+        await GiveAsync(store, kimi, GivenAt);
+        Assert.True(await DropAsync(store, kimi, OnceQuest, GivenAt));
+        var before = (await GiveAsync(store, kimi, GivenAt))!.Quests;
+
+        Assert.Null(await CountAsync(store, kimi, OnceQuest, goal: 0));
+        Assert.Null(await CountAsync(store, kimi, LevelQuest, goal: 0));
+        Assert.Null(await CountAsync(store, kimi, DailyQuest, goal: 0));
+        Assert.Null(await CountAsync(store, kimi, 999, goal: 0));
+        Assert.Null(await CountAsync(store, rong, OnceQuest, goal: 0));
+        Assert.Null(await CountAsync(store, rong + 1, OnceQuest, goal: 0));
+
+        Assert.Equal(before, (await GiveAsync(await ReopenAsync(store), kimi, GivenAt))!.Quests);
+    }
+
+    [Fact]
+    public async Task ManyCountsAtOnceEachAddOneAndStopAtTheTarget()
+    {
+        var store = await NewStoreAsync();
+        var (kimi, _) = await TwoCharactersAsync(store);
+        await GiveAsync(store, kimi, GivenAt);
+
+        var gains = await Race(async _ => await CountAsync(store, kimi, OnceQuest, goal: 1));
+
+        var counts = gains.OfType<QuestGains>().Select(gain => Assert.Single(gain.Changed!).Count).Order().ToArray();
+        Assert.Equal(Enumerable.Range(1, Math.Min(gains.Length, 9)).Select(count => (ushort)count), counts);
+        Assert.Equal(counts[^1], (await GiveAsync(await ReopenAsync(store), kimi, GivenAt))!.Quests[0].Counts[1]);
+    }
+
+    private static async Task<QuestGains?> CountAsync(object store, uint characterId, uint questId, byte goal) =>
+        await ((IQuestStore)store).CountAsync(characterId, questId, goal, QuestsOffered, Cancel);
+
     private static MatchRecord QuestMatch(params MatchPayment[] payments) => MatchOf(Guid.NewGuid(), payments) with
     {
         MissionDifficulty = 1,

@@ -1,6 +1,7 @@
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.Protocol;
 using OpenTaan.Protocol.Chat;
+using OpenTaan.Protocol.Rooms;
 
 namespace OpenTaan.GameServer.Rooms;
 
@@ -39,6 +40,11 @@ public sealed partial class RoomDirectory
 
                 if (line.Type == ChatType.Room)
                 {
+                    if (room.Status == RoomStatus.Waiting)
+                    {
+                        room.Spoke(sender, time.GetUtcNow());
+                    }
+
                     SendToRoomLocked(room, LineFor);
                 }
                 else if (line.Type == ChatType.Team && room.Match is not null)
@@ -53,6 +59,22 @@ public sealed partial class RoomDirectory
             {
                 lobbies.TellChat(sender, characterId, LineFor);
             }
+        }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="players"/> characters of the waiting room <paramref name="session"/>
+    /// is in can have just shown an emotion together, as its client says for its character
+    /// <paramref name="characterId"/>. The same lines never count for that character twice.
+    /// </summary>
+    internal bool CountEmotion(ClientSession session, uint characterId, int players)
+    {
+        lock (_lock)
+        {
+            return _roomOf.TryGetValue(session, out var room)
+                && room.Status == RoomStatus.Waiting
+                && room.SlotOf(characterId) is { } slot
+                && room.CountEmotion((byte)slot, players, time.GetUtcNow());
         }
     }
 }

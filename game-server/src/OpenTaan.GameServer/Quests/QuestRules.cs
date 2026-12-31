@@ -75,18 +75,29 @@ internal static class QuestRules
 
             for (byte index = 0; index < definition.Goals.Count; index++)
             {
-                var goal = definition.Goals[index];
-                var before = quest.Counts.GetValueOrDefault(index);
-                var gain = GainOf(goal, payment.Deeds!, payment.Won, guildPoints);
-                var count = (ushort)Math.Min((ulong)before + gain, TargetOf(goal));
-                if (count > before)
+                var gain = GainOf(definition.Goals[index], payment.Deeds!, payment.Won, guildPoints);
+                if (Gained(definition, quest, index, gain) is { } change)
                 {
-                    changed.Add(new GoalChange(quest.QuestId, index, count));
+                    changed.Add(change);
                 }
             }
         }
 
         return changed;
+    }
+
+    /// <summary>The count that doing <paramref name="goal"/> of quest <paramref name="questId"/> once more changes, or null when it changes none.</summary>
+    internal static GoalChange? DoneOnce(QuestCatalog catalog, IEnumerable<StoredQuest> owned, uint questId, byte goal) =>
+        catalog.Find(questId) is { } definition && goal < definition.Goals.Count
+            && owned.FirstOrDefault(quest => quest.QuestId == questId) is { State: QuestState.Active } quest
+            ? Gained(definition, quest, goal, gain: 1)
+            : null;
+
+    private static GoalChange? Gained(QuestDefinition definition, StoredQuest quest, byte goal, uint gain)
+    {
+        var before = quest.Counts.GetValueOrDefault(goal);
+        var count = (ushort)Math.Min((ulong)before + gain, TargetOf(definition.Goals[goal]));
+        return count > before ? new GoalChange(quest.QuestId, goal, count) : null;
     }
 
     private static uint GainOf(QuestGoal goal, QuestDeeds deeds, bool won, uint guildPoints) => goal switch

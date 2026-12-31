@@ -148,9 +148,9 @@ public sealed partial class PacketDispatcher
             [QqAbandon.RegistryId] = Route.To<QqAbandon>(QqAbandon.TryRead, quests.AbandonAsync),
             [QqReward.RegistryId] = Route.To<QqReward>(QqReward.TryRead, quests.ClaimAsync),
 
-            // What a client that holds such a quest reports on its own: an emotion shown in a
-            // waiting room, and a match played with a friend. Neither counts yet.
-            [PcQuestEmotion.RegistryId] = Route.ReadAndDropped<PcQuestEmotion>(PcQuestEmotion.TryRead),
+            [PcQuestEmotion.RegistryId] = Route.To<PcQuestEmotion>(PcQuestEmotion.TryRead, quests.EmotionShownAsync),
+
+            // A match played with a friend, which the match itself counts: this does not say who the friend was.
             [PcQuestFriend.RegistryId] = Route.ReadAndDropped<PcQuestFriend>(PcQuestFriend.TryRead),
 
             [PcChatMsg.RegistryId] = Route.To<PcChatMsg>(PcChatMsg.TryRead, chat.GeneralAsync),

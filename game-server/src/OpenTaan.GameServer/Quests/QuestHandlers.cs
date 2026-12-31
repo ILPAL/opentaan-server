@@ -88,6 +88,32 @@ public sealed partial class QuestHandlers(
         session.Send(new QrAbandon(slot, request.QuestId, dropped ? QuestAbandonStatus.Dropped : QuestAbandonStatus.Refused));
     }
 
+    /// <summary>Counts an emotion the client says enough characters in its waiting room showed together, for the quest it names.</summary>
+    /// <remarks>
+    /// The client asks for no answer and tells its player nothing, so a report that cannot be
+    /// true is only logged. It keeps three minutes between its reports itself.
+    /// </remarks>
+    public async ValueTask EmotionShownAsync(ClientSession session, PcQuestEmotion report, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(report);
+
+        var slot = report.CharacterSlot;
+        var goals = catalog.Find(report.QuestId)?.Goals ?? [];
+        var asked = goals.OfType<ShowEmotionGoal>().FirstOrDefault(goal => goal.Emotion == report.EmotionId);
+        if (slot >= session.SelectedCharacterIds.Count
+            || asked is null
+            || !rooms.CountEmotion(session, session.SelectedCharacterIds[slot], asked.Players)
+            || await store.CountAsync(session.SelectedCharacterIds[slot], report.QuestId, (byte)goals.TakeWhile(goal => goal != asked).Count(),
+                catalog, cancellationToken).ConfigureAwait(false) is not { } gains)
+        {
+            LogEmotionNotCounted(logger, session.Id, report.EmotionId, report.QuestId, slot);
+            return;
+        }
+
+        news.Send(session, slot, gains);
+    }
+
     /// <summary>Gives a character the connection plays the reward of a quest it has done, as its client asks, and answers.</summary>
     /// <remarks>
     /// The client prints a daily quest's rewards doubled for a character that wears a
@@ -210,6 +236,10 @@ public sealed partial class QuestHandlers(
     [LoggerMessage(Level = LogLevel.Information,
         Message = "Connection {ConnectionId} asked to drop quest {QuestId} of the character in slot {Slot}, which it cannot; refused")]
     private static partial void LogDropRefused(ILogger logger, long connectionId, uint questId, byte slot);
+
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "Connection {ConnectionId} reported emotion {Emotion} for quest {QuestId} of the character in slot {Slot}; not counted")]
+    private static partial void LogEmotionNotCounted(ILogger logger, long connectionId, QuestEmotion emotion, uint questId, byte slot);
 
     [LoggerMessage(Level = LogLevel.Information,
         Message = "Connection {ConnectionId}: character {CharacterId} was given the reward of quest {QuestId}, doubled: {Doubled}")]

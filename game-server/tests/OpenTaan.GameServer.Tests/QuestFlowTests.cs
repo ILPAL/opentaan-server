@@ -143,7 +143,7 @@ public sealed class QuestFlowTests
     }
 
     [Fact]
-    public async Task WhatAClientReportsOfAQuestOnItsOwnIsTakenAndNotAnswered()
+    public async Task AReportThatCountsForNothingIsTakenAndNotAnswered()
     {
         var server = Server();
         await using var player = await ArriveAsync(server.Services, ChannelId, "Kimi");

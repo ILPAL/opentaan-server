@@ -339,6 +339,7 @@ public sealed class QuestCatalogTests : IDisposable
         { "Rooms:MapsByChannelMode", WithGoal(new PlayMapGoal(42, 1)) },
         { "Rooms:MapsByChannelMode", WithGoal(new PlayMapGoal(201, 1)) },
         { "map 204 is past 203", WithGoal(new PlayMapGoal(204, 1)) },
+        { "one emotion", Quest with { Goals = [new ShowEmotionGoal(QuestEmotion.Cry, 2, 1), new ShowEmotionGoal(QuestEmotion.Smile, 2, 1)] } },
         { "one level", Quest with { Goals = [new ReachLevelGoal(3), new KillGoal(1), new ReachLevelGoal(5)] } },
         { "weapon", WithGoal(new PlayWeaponGoal(12, 1)) },
         { "amount", Quest with { Rewards = [new ExperienceReward(0)] } },
@@ -430,7 +431,7 @@ public sealed class QuestCatalogTests : IDisposable
             Goals =
             [
                 new ReachLevelGoal(1), new PlayMatchesGoal(1, TeamSize: 1), new PlayMatchesGoal(1, TeamSize: 4),
-                new ShowEmotionGoal(QuestEmotion.Tell, 2, 1), new ShowEmotionGoal(QuestEmotion.Think, GameSlotInfo.SlotCount, 1),
+                new ShowEmotionGoal(QuestEmotion.Tell, 2, 1),
                 new PlayWeaponGoal(0, 1), new PlayWeaponGoal(11, 1), new EarnGuildPointsGoal(1),
             ],
             Rewards =
@@ -445,7 +446,8 @@ public sealed class QuestCatalogTests : IDisposable
             Title = new string('a', 40),
             Description = new string('b', 200),
             MinimumLevel = LevelTable.LastLevel,
-            Goals = [new ReachLevelGoal(LevelTable.LastLevel), new KillGoal(ushort.MaxValue), new EarnGuildPointsGoal(ushort.MaxValue)],
+            Goals = [new ReachLevelGoal(LevelTable.LastLevel), new KillGoal(ushort.MaxValue), new EarnGuildPointsGoal(ushort.MaxValue),
+                new ShowEmotionGoal(QuestEmotion.Think, GameSlotInfo.SlotCount, 1)],
             Rewards = [],
             Choices = first.Rewards,
         };
