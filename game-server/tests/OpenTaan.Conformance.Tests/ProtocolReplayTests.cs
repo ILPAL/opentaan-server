@@ -19,6 +19,7 @@ using OpenTaan.Protocol.Lobby;
 using OpenTaan.Protocol.Mail;
 using OpenTaan.Protocol.Matches;
 using OpenTaan.Protocol.PlayTime;
+using OpenTaan.Protocol.Quests;
 using OpenTaan.Protocol.Rankings;
 using OpenTaan.Protocol.Results;
 using OpenTaan.Protocol.Rooms;
@@ -92,6 +93,16 @@ public sealed class ProtocolReplayTests
         [PrRewardBingoCard.RegistryId] = body => Replay.Of(PrRewardBingoCard.TryRead(body), packet => packet.Write),
         [PqDeleteBingoCard.RegistryId] = body => Replay.Of(PqDeleteBingoCard.TryRead(body), packet => packet.Write),
         [PrDeleteBingoCard.RegistryId] = body => Replay.Of(PrDeleteBingoCard.TryRead(body), packet => packet.Write),
+        [PcUpdateQuestList.RegistryId] = body => Replay.Of(PcUpdateQuestList.TryRead(body), packet => packet.Write),
+        [QcStart.RegistryId] = body => Replay.Of(QcStart.TryRead(body), packet => packet.Write),
+        [QcObjectiveUpdate.RegistryId] = body => Replay.Of(QcObjectiveUpdate.TryRead(body), packet => packet.Write),
+        [QcComplete.RegistryId] = body => Replay.Of(QcComplete.TryRead(body), packet => packet.Write),
+        [QqReward.RegistryId] = body => Replay.Of(QqReward.TryRead(body), packet => packet.Write),
+        [QrReward.RegistryId] = body => Replay.Of(QrReward.TryRead(body), packet => packet.Write),
+        [QqAbandon.RegistryId] = body => Replay.Of(QqAbandon.TryRead(body), packet => packet.Write),
+        [QrAbandon.RegistryId] = body => Replay.Of(QrAbandon.TryRead(body), packet => packet.Write),
+        [PcQuestEmotion.RegistryId] = body => Replay.Of(PcQuestEmotion.TryRead(body), packet => packet.Write),
+        [PcQuestFriend.RegistryId] = body => Replay.Of(PcQuestFriend.TryRead(body), packet => packet.Write),
         [PcUpdateExp.RegistryId] = body => Replay.Of(PcUpdateExp.TryRead(body), packet => packet.Write),
         [PcUpdateMoney.RegistryId] = body => Replay.Of(PcUpdateMoney.TryRead(body), packet => packet.Write),
         [PqGetChannelList.RegistryId] = body => Replay.Of(PqGetChannelList.TryRead(body), packet => packet.Write),
@@ -275,6 +286,24 @@ public sealed class ProtocolReplayTests
         new BingoCell(0x5152535455565758, 0x02, 0x595A5B5C, 0x5D5E5F60, 0x61, 0x62, true),
     ]);
 
+    // A quest with both kinds of reward list and an objective of each kind.
+    private static readonly QuestInfo InventedQuest = new(
+        0x06070809, "Đồng đội", 0x0A, true, "Cùng chơi", 0x0B0C, 0x0D0E0F10, 0x11,
+        [new QuestReward(QuestRewardKind.Gold, 0x12131415, 0x1617, new GameDateTime(0x18191A1B), Gender.Unspecified)],
+        [new QuestReward(QuestRewardKind.Item, 0x1C1D1E1F, 0x2021, new GameDateTime(0x22232425), Gender.Female)],
+        [
+            new QOjtParamGameMap(0x26, 0x27, 0x2829, 0x2A2B, 0x2C2D2E2F, true, 202),
+            new QOjtParamGameWeapon(0x30, 0x31, 0x3233, 0x3435, 0x36373839, false, 0x3A3B),
+            new QOjtParamGameType(0x3C, 0x3D, 0x3E3F, 0x4041, 0x42434445, true, QOjtParamGameType.AnyMode, 0x04),
+            new QOjtParamEmotion(0x46, 0x47, 0x4849, 0x4A4B, 0x4C4D4E4F, 0x5051, QuestEmotion.Smile, 0x5253),
+            new QOjtParamFriend(0x54, 0x55, 0x5657, 0x5859, 0x5A5B5C5D, PlayWithCondition.Character, 0x5E5F6061),
+            new QOjtParamEatItemBox(0x62, 0x63, 0x6465, 0x6667, 0x68696A6B, ItemBoxCatch.CardGame),
+            new QOjtParamKillEnemy(0x6C, 0x6D, 0x6E6F, 0x7071, 0x72737475),
+            new QOjtParamGuildPoint(0x76, 0x77, 0x7879, 0x7A7B, 0x7C7D7E7F),
+            new QOjtParamAchieveLevel(0x80, 0x81, 0x8283, 0x8485, 0x86878889, 0x8A8B8C8D),
+        ],
+        0x8E);
+
     // Classes the client registers that the contract's table leaves out, by name, each with
     // the id its name gives, written out so that a changed name still shows.
     private static readonly Dictionary<string, uint> MissingFromTheContract = new()
@@ -291,6 +320,9 @@ public sealed class ProtocolReplayTests
             [new MailInfo(0x01020304, 0x05060708, "System", MailKind.System, "Gold", "Reward", 1, MailState.Unread,
                 [new MailAttachGold(0x11121314, 0, 0x15161718), InventedItemAttachment])])),
         [PcAddBingoCard.RegistryId] = Written(new PcAddBingoCard(0x01, new BingoCard(0x02030405, 0x06070809), InventedBingoDetail)),
+        [QcStart.RegistryId] = Written(new QcStart(0x01, 0x02030405, InventedQuest)),
+        [QcObjectiveUpdate.RegistryId] = Written(new QcObjectiveUpdate(0x01, 0x02030405, 0x06070809, 0x0A0B, 0x0C0D0E0F, 0x10111213)),
+        [QcComplete.RegistryId] = Written(new QcComplete(0x01, 0x02030405)),
         [PrFirstPacket.RegistryId] = Written(new PrFirstPacket(0x11, new GameDateTime(0x44332211), 0x01)),
         [PcUpdateInventory.RegistryId] = Written(new PcUpdateInventory(0x01, InventedInventory)),
         [PcUploadWebImage.RegistryId] = Written(new PcUploadWebImage(0x44332211, [0x55, 0x66, 0x77])),
@@ -379,6 +411,7 @@ public sealed class ProtocolReplayTests
         Written(new PqDeleteBingoCard(0x01, 0x02030405, true)),
         Written(new PrDeleteBingoCard(0x01, 0x02030405)),
         Written(new PrDeleteBingoCard(0x01, null)),
+        Written(new PcQuestFriend(0x01, 0x02030405, PlayWithCondition.Character, 0x06070809)),
         Written(new PcLobbyInitRoomList([GameSessionInfoPack.Listing(InventedRoom), GameSessionInfoPack.Listing(InventedRoom with { RoomNumber = 0x1112, Password = null })])),
         Written(new PcFriendList(
         [
@@ -546,9 +579,10 @@ public sealed class ProtocolReplayTests
             exercised.Add(id);
 
             // A scripted request is refused as recorded, and read as the client sends it.
-            if (ScriptedRequests.IsScripted(body) && replay(body).Error != PacketError.TrailingBytes)
+            var request = ScriptedRequests.AsTheClientSendsIt(body, out var refusal);
+            if (refusal != PacketError.None && replay(body).Error != refusal)
             {
-                failures.Add($"{origin}: {NameOf(id)} took bytes the client never writes");
+                failures.Add($"{origin}: {NameOf(id)} should have refused the recorded request with {refusal}");
             }
 
             // So is a scripted answer, and read as the client reads it.
@@ -557,7 +591,7 @@ public sealed class ProtocolReplayTests
                 failures.Add($"{origin}: {NameOf(id)} took an object the client does not read there");
             }
 
-            var sent = ScriptedAnswers.AsTheClientReadsIt(ScriptedRequests.AsTheClientSendsIt(body));
+            var sent = ScriptedAnswers.AsTheClientReadsIt(request);
             var result = replay(sent);
 
             if (result.Error != PacketError.None)
@@ -704,6 +738,16 @@ public sealed class ProtocolReplayTests
         [PrRewardBingoCard.RegistryId] = body => PrRewardBingoCard.TryRead(body).Packet,
         [PqDeleteBingoCard.RegistryId] = body => PqDeleteBingoCard.TryRead(body).Packet,
         [PrDeleteBingoCard.RegistryId] = body => PrDeleteBingoCard.TryRead(body).Packet,
+        [PcUpdateQuestList.RegistryId] = body => PcUpdateQuestList.TryRead(body).Packet,
+        [QcStart.RegistryId] = body => QcStart.TryRead(body).Packet,
+        [QcObjectiveUpdate.RegistryId] = body => QcObjectiveUpdate.TryRead(body).Packet,
+        [QcComplete.RegistryId] = body => QcComplete.TryRead(body).Packet,
+        [QqReward.RegistryId] = body => QqReward.TryRead(body).Packet,
+        [QrReward.RegistryId] = body => QrReward.TryRead(body).Packet,
+        [QqAbandon.RegistryId] = body => QqAbandon.TryRead(body).Packet,
+        [QrAbandon.RegistryId] = body => QrAbandon.TryRead(body).Packet,
+        [PcQuestEmotion.RegistryId] = body => PcQuestEmotion.TryRead(body).Packet,
+        [PcQuestFriend.RegistryId] = body => PcQuestFriend.TryRead(body).Packet,
         [PcUpdateExp.RegistryId] = body => PcUpdateExp.TryRead(body).Packet,
         [PcUpdateMoney.RegistryId] = body => PcUpdateMoney.TryRead(body).Packet,
         [PrLobbyEnter.RegistryId] = body => PrLobbyEnter.TryRead(body).Packet,

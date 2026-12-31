@@ -18,6 +18,7 @@ using OpenTaan.Protocol.Guilds;
 using OpenTaan.Protocol.Items;
 using OpenTaan.Protocol.Lobby;
 using OpenTaan.Protocol.Matches;
+using OpenTaan.Protocol.Quests;
 using OpenTaan.Protocol.Rooms;
 using OpenTaan.Protocol.Shop;
 using OpenTaan.Tests.GameServer;
@@ -74,6 +75,10 @@ namespace OpenTaan.Tests.Conformance;
 /// in no guild, as its client may still show the guild of a character played before.
 /// </para>
 /// <para>
+/// The quest list is also left out. The recordings give every character the same two
+/// quests. This server gives only the quests its host sets up, and none by default.
+/// </para>
+/// <para>
 /// A few kinds of recorded value are adjusted before comparing, and only those:
 /// <list type="bullet">
 ///   <item>A character's appearance carries its account's gender, where the recordings
@@ -128,9 +133,8 @@ namespace OpenTaan.Tests.Conformance;
 /// player; this server answers only when items have expired.
 /// </para>
 /// <para>
-/// One recorded request is sent as the client sends it: the request for a room's captains,
-/// which the recordings send with a byte the client never writes; see
-/// <see cref="ScriptedRequests"/>.
+/// For scripted requests, <see cref="ScriptedRequests"/> supplies the body the client
+/// would send.
 /// </para>
 /// <para>
 /// One recorded answer is replaced by design: a channel move answered with a reconnect.
@@ -183,6 +187,7 @@ public sealed class SessionReplayTests
         PcLobbyUpdateUserList.RegistryId,
         PcLobbyUpdateRoomList.RegistryId,
         PcSetBingoCardList.RegistryId,
+        PcUpdateQuestList.RegistryId,
         PcNotifyChange.RegistryId,
     ];
 

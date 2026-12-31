@@ -158,6 +158,41 @@ internal static class DeclaredLayout
         ["PrFillBingoCell"] = BingoFillReply,
         ["PrRewardBingoCard"] = BingoClaimReply,
         ["PrDeleteBingoCard"] = BingoDeleteReply,
+        ["QqReward"] = QuestClaim,
+        ["QrReward"] = QuestClaimReply,
+        ["QuestInfo"] = QuestRecord,
+        ["QOjtParamGameMap"] = map => MatchObjective(map, "MapId"),
+        ["QOjtParamGameWeapon"] = weapon => MatchObjective(weapon, "WeaponId"),
+        ["QOjtParamGameType"] = mode =>
+        {
+            MatchObjective(mode, "Mode");
+            mode.Number("u8", "TeamSize");
+        },
+        ["QOjtParamEmotion"] = emotion =>
+        {
+            ObjectiveHead(emotion);
+            emotion.Number("u16", "Field14");
+            emotion.Number("u32", "EmotionId");
+            emotion.Number("u16", "Players");
+        },
+        ["QOjtParamFriend"] = friend =>
+        {
+            ObjectiveHead(friend);
+            friend.Number("u32", "Condition");
+            friend.Number("u32", "CharacterId");
+        },
+        ["QOjtParamEatItemBox"] = box =>
+        {
+            ObjectiveHead(box);
+            box.Number("u8", "Catch");
+        },
+        ["QOjtParamKillEnemy"] = ObjectiveHead,
+        ["QOjtParamGuildPoint"] = ObjectiveHead,
+        ["QOjtParamAchieveLevel"] = level =>
+        {
+            ObjectiveHead(level);
+            level.Number("u32", "Level");
+        },
         ["PcFriendList"] = list => list.CountedEach("Friends", FriendRow),
         ["PcFriendState"] = FriendState,
         ["PrAddFriend"] = FriendAddReply,
@@ -643,6 +678,71 @@ internal static class DeclaredLayout
         }
     }
 
+    // With no choice, every bit of the index is set and the whole entry in the reply is zero.
+    private static void QuestClaim(Walk claim)
+    {
+        claim.Number("u8", "CharacterSlot");
+        claim.Number("u32", "QuestId");
+        if (claim.Present("ChoiceIndex", sizeof(uint), 0xFF))
+        {
+            claim.Number("u32", "ChoiceIndex");
+        }
+    }
+
+    private static void QuestClaimReply(Walk reply)
+    {
+        reply.Number("u8", "CharacterSlot");
+        reply.Number("u32", "QuestId");
+        reply.Number("u8", "Status");
+        if (reply.Present("Choice", 12, 0))
+        {
+            reply.Into("Choice", QuestRewardEntry);
+        }
+    }
+
+    // Both reward lists are written inline. Each objective has its own class.
+    private static void QuestRecord(Walk quest)
+    {
+        quest.Number("u32", "QuestId");
+        quest.Text("Title");
+        quest.Number("u8", "SortGroup");
+        quest.Number("u8", "IsEvent");
+        quest.Text("Description");
+        quest.Number("u16", "Order");
+        quest.Number("u32", "Field1C");
+        quest.Number("u8", "Field20");
+        quest.CountedEach("Rewards", QuestRewardEntry);
+        quest.CountedEach("Choices", QuestRewardEntry);
+        quest.Objects("Objectives");
+        quest.Number("u8", "CurrentStep");
+    }
+
+    private static void QuestRewardEntry(Walk reward)
+    {
+        reward.Number("u8", "Kind");
+        reward.Number("u32", "ItemIdOrAmount");
+        reward.Number("u16", "Quantity");
+        reward.Number("u32", "Expires");
+        reward.Number("u8", "Gender");
+    }
+
+    private static void ObjectiveHead(Walk objective)
+    {
+        objective.Number("u8", "Field08");
+        objective.Number("u8", "Kind");
+        objective.Number("u8", "Step");
+        objective.Number("u16", "Count");
+        objective.Number("u16", "Target");
+        objective.Number("u32", "Field10");
+    }
+
+    private static void MatchObjective(Walk objective, string property)
+    {
+        ObjectiveHead(objective);
+        objective.Number("u8", "MustWin");
+        objective.Number("u16", property);
+    }
+
     // A buy: the slot, the character, the wear flag, the row and its price, then where each
     // of the row's two items goes.
     private static void ShopBuy(Walk buy)
@@ -1032,6 +1132,14 @@ internal static class DeclaredLayout
             }
         }
 
+        // A missing value occupies the same space, filled with one repeated byte.
+        public bool Present(string property, int size, byte fill)
+        {
+            var present = !cursor.SkipIfFilled(size, fill);
+            Expect($"{path}.{property} presence", present, Property(property) is not null, failures);
+            return present;
+        }
+
         // Parts that belong to an object the decoded record holds as a property.
         public void Into(string property, Action<Walk> parts) =>
             parts(new Walk(cursor, Property(property) ?? Missing(property), $"{path}.{property}", classes, failures));
@@ -1131,6 +1239,17 @@ internal static class DeclaredLayout
         public int Remaining => body.Length - Offset;
 
         public uint UInt32() => (uint)Number("u32");
+
+        public bool SkipIfFilled(int size, byte fill)
+        {
+            if (body.AsSpan(Offset, size).ContainsAnyExcept(fill))
+            {
+                return false;
+            }
+
+            Offset += size;
+            return true;
+        }
 
         public ulong Number(string type)
         {
