@@ -64,14 +64,46 @@ public sealed partial class InMemoryCharacterStore : IQuestStore
 
     private StoredQuest? QuestOf(uint characterId, uint questId) => _quests.GetValueOrDefault(characterId)?.GetValueOrDefault(questId);
 
-    // Gives an existing character what is due to it, and returns all it has.
-    private CharacterQuests GiveDueLocked(uint characterId, QuestCatalog catalog, ClientClock clock, DateTimeOffset now)
+    private SortedDictionary<uint, StoredQuest> QuestsLocked(uint characterId)
     {
         if (!_quests.TryGetValue(characterId, out var quests))
         {
             _quests.Add(characterId, quests = []);
         }
 
+        return quests;
+    }
+
+    private QuestGains KeepQuestGainsLocked(QuestPayment payment)
+    {
+        var id = payment.CharacterId;
+        var quests = QuestsLocked(id);
+        if (payment.LevelBefore is not { } before)
+        {
+            return QuestGains.Retry(payment.Level, [.. quests.Values]);
+        }
+
+        var changed = payment.ChangesTo(quests.Values);
+        foreach (var goals in changed.GroupBy(change => change.QuestId))
+        {
+            // Earlier answers must still show the counts as they were then.
+            var quest = quests[goals.Key];
+            var counts = new Dictionary<byte, ushort>(quest.Counts);
+            foreach (var change in goals)
+            {
+                counts[change.Goal] = change.Count;
+            }
+
+            quests[goals.Key] = quest with { Counts = counts };
+        }
+
+        return new QuestGains(GiveDueLocked(id, payment.Book.Catalog, payment.Book.Clock, payment.Ended), before, changed);
+    }
+
+    // Gives an existing character what is due to it, and returns all it has.
+    private CharacterQuests GiveDueLocked(uint characterId, QuestCatalog catalog, ClientClock clock, DateTimeOffset now)
+    {
+        var quests = QuestsLocked(characterId);
         var level = _characters[characterId].Info.Level;
         var given = QuestRules.Due(catalog, level, [.. quests.Values], clock, now);
         foreach (var quest in given)

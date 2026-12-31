@@ -336,6 +336,9 @@ internal static class SessionHarness
         var channels = new ChannelDirectory(channelOptions, address);
         var lobbies = new LobbyRoster();
         var roomSettings = Options.Create(roomOptions ?? ShippedRoomOptions());
+        quests ??= QuestCatalog.None;
+        var questStore = characterStore as IQuestStore ?? memoryCharacters;
+        var questNews = new QuestNews(quests, questStore, clock, time ?? TimeProvider.System);
         var rooms = new RoomDirectory(
             lobbies,
             roomSettings,
@@ -348,13 +351,15 @@ internal static class SessionHarness
             missionTurns ?? MissionTurnLimits.None,
             rewards,
             payouts,
+            questNews,
             friends,
             guilds,
             soulMates,
             NullLogger<RoomDirectory>.Instance);
         var questHandlers = new QuestHandlers(
-            quests ?? QuestCatalog.None,
-            characterStore as IQuestStore ?? memoryCharacters,
+            quests,
+            questStore,
+            questNews,
             characterStore,
             items ?? TestItems,
             abilities,
@@ -370,7 +375,7 @@ internal static class SessionHarness
             items ?? TestItems,
             abilities,
             rooms,
-            questHandlers,
+            questNews,
             payouts,
             clock,
             time ?? TimeProvider.System,

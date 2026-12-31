@@ -89,7 +89,7 @@ public sealed partial class RoomDirectory
                 return why;
             }
 
-            if (!room.Match!.Field.Caught(caught.Catch.ItemBoxId))
+            if (!room.Match!.CatchBox(caught.SlotIndex, caught.Catch.ItemBoxId, byGhost: true))
             {
                 return $"item box {caught.Catch.ItemBoxId:X16} is not on the field";
             }

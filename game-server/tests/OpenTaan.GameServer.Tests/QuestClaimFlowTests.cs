@@ -75,7 +75,7 @@ public sealed class QuestClaimFlowTests
     }
 
     [Fact]
-    public async Task AClaimTellsTheLevelReachedThenTheGoalsItReachesThenTheQuestsItOpensAndThenEveryone()
+    public async Task AClaimTellsTheLevelReachedThenTheQuestsItOpensThenTheGoalsItReachesAndTheQuestsItFinishes()
     {
         var server = Server(GrownQuest, NextQuest, GrowQuest, WelcomeQuest with { Rewards = [new ExperienceReward(300)] });
         await using var player = await ArriveAsync(server.Services, ChannelId, "Kimi");
@@ -88,12 +88,12 @@ public sealed class QuestClaimFlowTests
         Assert.Equal(QuestRewardStatus.Given, (await ClaimAsync(player, 0, Welcome)).Status);
 
         Assert.Equal(new PcUpdateExp(0, 2, 300, 300, 791), await player.ReceiveAsync<PcUpdateExp>(PcUpdateExp.TryRead));
-        Assert.Equal(new QcObjectiveUpdate(0, Grow, 0, 1, 0, 0), await player.ReceiveAsync<QcObjectiveUpdate>(QcObjectiveUpdate.TryRead));
-        Assert.Equal(new QcComplete(0, Grow), await player.ReceiveAsync<QcComplete>(QcComplete.TryRead));
         var grown = await player.ReceiveAsync<QcStart>(QcStart.TryRead);
         Assert.Equal((Grown, "Đã lớn", 0), (grown.QuestId, grown.Quest.Title, grown.Quest.Order));
         Assert.Equal([new QOjtParamAchieveLevel(0, 0, 0, 1, 0, 3)], grown.Quest.Objectives);
         Assert.Equal(Next, (await player.ReceiveAsync<QcStart>(QcStart.TryRead)).QuestId);
+        Assert.Equal(new QcObjectiveUpdate(0, Grow, 0, 1, 0, 0), await player.ReceiveAsync<QcObjectiveUpdate>(QcObjectiveUpdate.TryRead));
+        Assert.Equal(new QcComplete(0, Grow), await player.ReceiveAsync<QcComplete>(QcComplete.TryRead));
         foreach (var seer in new[] { player, watcher })
         {
             await seer.ReceiveAsync<PcLobbyUpdateUserList>(PcLobbyUpdateUserList.TryRead);

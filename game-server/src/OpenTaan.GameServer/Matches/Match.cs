@@ -57,6 +57,8 @@ internal sealed class Match : IDisposable
 {
     private readonly Dictionary<byte, ClientSession> _players;
     private readonly Character?[] _characters;
+    private readonly ushort[] _weapons = new ushort[GameSlotInfo.SlotCount];
+    private readonly (uint ByGhost, uint ByShot)[] _boxes = new (uint, uint)[GameSlotInfo.SlotCount];
     private readonly HashSet<byte> _out = [];
     private readonly HashSet<byte> _gaveUp = [];
     private readonly HashSet<byte> _left = [];
@@ -121,8 +123,8 @@ internal sealed class Match : IDisposable
         DateTimeOffset started) =>
         new(missionId, levels, seed, players, characters, PcGameSessionStartGame.NoCaptains, new Dictionary<byte, StartPoint>(), rewards, started);
 
-    /// <summary>A match between teams on map <paramref name="mapId"/>, started by the characters in <paramref name="players"/>.</summary>
-    /// <param name="mapId">The map played on.</param>
+    /// <summary>A match between teams, started by the characters in <paramref name="players"/>.</summary>
+    /// <param name="teams">The mode, maps and team size as the match starts.</param>
     /// <param name="players">The connection playing the character in each slot, by slot, each on its slot's team.</param>
     /// <param name="characters">The character in each slot as it starts the match, null for a slot with none, by slot.</param>
     /// <param name="captainSlots">For each team number, the slot of the team's captain, or <see cref="PcGameSessionStartGame.NoCaptain"/>.</param>
@@ -130,14 +132,16 @@ internal sealed class Match : IDisposable
     /// <param name="rewards">The match's reward settings, including points for assists and item gifts.</param>
     /// <param name="started">When the match started.</param>
     public static Match BetweenTeams(
-        ushort mapId,
+        MatchTeams teams,
         IReadOnlyDictionary<byte, ClientSession> players,
         IReadOnlyList<Character?> characters,
         IReadOnlyList<byte> captainSlots,
         IReadOnlyDictionary<byte, StartPoint> starts,
         RewardOptions rewards,
         DateTimeOffset started) =>
-        new(mapId, levels: null, MatchRules.NoMissionSeed, players, characters, captainSlots, starts, rewards, started);
+        new(teams.PlayedMap, levels: null, MatchRules.NoMissionSeed, players, characters, captainSlots, starts, rewards, started) { Teams = teams };
+
+    private MatchTeams? Teams { get; init; }
 
     /// <summary>The match, which no other match shares, as what it paid is kept.</summary>
     public Guid Id { get; }
@@ -446,6 +450,39 @@ internal sealed class Match : IDisposable
 
     /// <summary>The statistics of the character in <paramref name="slot"/>.</summary>
     public MatchStatistics StatsOf(byte slot) => _stats.Of(slot);
+
+    /// <summary>Keeps the weapons sent at the start, after any random picks were drawn.</summary>
+    public void KeepWeapons(IReadOnlyList<GameSlotPlayInfo> players)
+    {
+        foreach (var player in players)
+        {
+            _weapons[player.SlotIndex] = player.WeaponId;
+        }
+    }
+
+    /// <summary>Takes a box off the field and counts it for the character that caught it.</summary>
+    public bool CatchBox(byte slot, ulong id, bool byGhost)
+    {
+        if (!Field.Caught(id))
+        {
+            return false;
+        }
+
+        if (byGhost)
+        {
+            _boxes[slot].ByGhost++;
+        }
+        else
+        {
+            _boxes[slot].ByShot++;
+        }
+
+        return true;
+    }
+
+    /// <summary>What counts for the quests of a character that played to the end.</summary>
+    public QuestDeeds DeedsOf(byte slot, byte kills, bool withFriend) =>
+        new(Teams, _weapons[slot], kills, _boxes[slot].ByGhost, _boxes[slot].ByShot, withFriend);
 
     /// <summary>Where the character in <paramref name="slot"/> starts the match.</summary>
     public StartPoint StartOf(byte slot) => _starts.GetValueOrDefault(slot, MatchRules.CommonStart);

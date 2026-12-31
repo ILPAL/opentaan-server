@@ -56,7 +56,11 @@ public sealed class RewardFlowTests
             (match.RoomNumber, match.ChannelId, match.MapId, match.MissionDifficulty, match.WinningTeam, match.Started, match.Ended));
         Assert.Equal(
             [
-                new MatchPayment(host.CharacterIds[0], 0, MatchEnding.Played, Won: true, Experience: 60, Gold: 180) { GuildPoints = 10 },
+                new MatchPayment(host.CharacterIds[0], 0, MatchEnding.Played, Won: true, Experience: 60, Gold: 180)
+                {
+                    GuildPoints = 10,
+                    Deeds = new QuestDeeds(new MatchTeams(GameMode.Items, 1, 1, 2), 0, 0, 0, 0, false),
+                },
                 new MatchPayment(third.CharacterIds[0], 1, MatchEnding.GaveUp, Won: true, Experience: 0, Gold: 0),
                 new MatchPayment(second.CharacterIds[0], 2, MatchEnding.GaveUp, Won: false, Experience: 0, Gold: 0),
                 new MatchPayment(fourth.CharacterIds[0], 3, MatchEnding.Left, Won: false, Experience: 0, Gold: 0),
@@ -168,10 +172,11 @@ public sealed class RewardFlowTests
         await QuietAsync(pair);
         var match = Assert.Single(store.Kept);
         Assert.Equal(((ushort)0, (byte?)0, MatchRules.MissionsTeam), (match.MapId, match.MissionDifficulty, match.WinningTeam));
+        var deeds = new QuestDeeds(null, 0, 0, 0, 0, false);
         Assert.Equal(
             [
-                new MatchPayment(pair.CharacterIds[0], 0, MatchEnding.Played, Won: false, Experience: 10, Gold: 15) { GuildPoints = 5 },
-                new MatchPayment(pair.CharacterIds[1], 1, MatchEnding.Played, Won: false, Experience: 10, Gold: 15) { GuildPoints = 5 },
+                new MatchPayment(pair.CharacterIds[0], 0, MatchEnding.Played, Won: false, Experience: 10, Gold: 15) { GuildPoints = 5, Deeds = deeds },
+                new MatchPayment(pair.CharacterIds[1], 1, MatchEnding.Played, Won: false, Experience: 10, Gold: 15) { GuildPoints = 5, Deeds = deeds },
             ],
             match.Payments);
     }

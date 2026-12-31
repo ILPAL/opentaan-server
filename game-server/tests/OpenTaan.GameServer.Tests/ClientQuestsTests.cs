@@ -152,14 +152,59 @@ public sealed class ClientQuestsTests
         };
 
         // From level 2 to 5: 12 still lacks its kills, 14 was reached before and 15 is not yet.
+        var news = ClientQuests.NewsOf(1, catalog, new QuestGains(character, 2, []));
+        Assert.Equal(17u, Assert.IsType<QcStart>(news[0]).QuestId);
         Assert.Equal(
             [
-                new QcObjectiveUpdate(1, 11, 0, 1, 0, 0), new QcComplete(1, 11),
+                new QcObjectiveUpdate(1, 11, 0, 1, 0, 0),
                 new QcObjectiveUpdate(1, 12, 1, 1, 0, 0),
-                new QcObjectiveUpdate(1, 13, 1, 1, 0, 0), new QcComplete(1, 13),
+                new QcObjectiveUpdate(1, 13, 1, 1, 0, 0),
+                new QcComplete(1, 17), new QcComplete(1, 11), new QcComplete(1, 13),
             ],
-            ClientQuests.LevelNewsOf(1, catalog, character, levelBefore: 2));
-        Assert.Empty(ClientQuests.LevelNewsOf(1, catalog, character, levelBefore: 5));
+            news.Skip(1));
+        Assert.Empty(ClientQuests.NewsOf(1, catalog, new QuestGains(character with { Given = [] }, 5, [])));
+    }
+
+    [Fact]
+    public void AQuestFinishedByBothItsCountAndItsLevelIsToldOnceAndNeverAgain()
+    {
+        var catalog = new QuestCatalog([Quest(3) with { Goals = [new KillGoal(3), new ReachLevelGoal(2)] }], Items, Rooms);
+        var quest = Had(3, QuestState.Active) with { Counts = new Dictionary<byte, ushort> { [0] = 3 } };
+        var character = new CharacterQuests(2, [quest]);
+
+        Assert.Equal(
+            [new QcObjectiveUpdate(1, 3, 0, 3, 0, 0), new QcObjectiveUpdate(1, 3, 1, 1, 0, 0), new QcComplete(1, 3)],
+            ClientQuests.NewsOf(1, catalog, new QuestGains(character, 1, [new GoalChange(3, 0, 3)])));
+        Assert.Empty(ClientQuests.NewsOf(1, catalog, new QuestGains(character, 2, [])));
+
+        // On a retry the list is known, but when the quest finished is not.
+        var retry = ClientQuests.NewsOf(1, catalog, QuestGains.Retry(2, [quest]));
+        var list = Assert.IsType<PcUpdateQuestList>(Assert.Single(retry));
+        Assert.Equal(1, list.CharacterSlot);
+        Assert.Equal([(ushort)3, 1], Assert.Single(list.Quests).Objectives.Select(goal => goal.Count));
+    }
+
+    [Fact]
+    public void AStartThatWouldTakeTheNewsPastAHundredPacketsSendsTheListAndOneCompletionInstead()
+    {
+        var catalog = new QuestCatalog([.. Enumerable.Range(101, 51).Select(id => Quest((uint)id))], Items, Rooms);
+        var done = catalog.Quests.Take(50).Select(definition => Had(definition.Id, QuestState.Active) with
+        {
+            Counts = new Dictionary<byte, ushort> { [0] = 3 },
+        }).ToArray();
+        var changed = done.Select(quest => new GoalChange(quest.QuestId, 0, 3)).ToArray();
+        var hundred = ClientQuests.NewsOf(0, catalog, new QuestGains(new CharacterQuests(1, done), 1, changed));
+
+        Assert.Equal(100, hundred.Count);
+        Assert.All(hundred.Take(50), packet => Assert.IsType<QcObjectiveUpdate>(packet));
+        Assert.All(hundred.Skip(50), packet => Assert.IsType<QcComplete>(packet));
+
+        var given = Had(151, QuestState.Active);
+        var character = new CharacterQuests(1, [.. done, given]) { Given = [given] };
+        var news = ClientQuests.NewsOf(0, catalog, new QuestGains(character, 1, changed));
+        Assert.Collection(news,
+            packet => Assert.Equal(51, Assert.IsType<PcUpdateQuestList>(packet).Quests.Count),
+            packet => Assert.Equal(new QcComplete(0, 101), packet));
     }
 
     private static QuestDefinition Quest(uint id) => new(id, $"Quest {id}", $"Do {id}.") { Goals = [new KillGoal(3)], Rewards = [new GoldReward(5)] };

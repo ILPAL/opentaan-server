@@ -18,6 +18,7 @@ namespace OpenTaan.GameServer.Quests;
 public sealed partial class QuestHandlers(
     QuestCatalog catalog,
     IQuestStore store,
+    QuestNews news,
     ICharacterStore characters,
     ItemTable itemTable,
     ItemAbilities abilities,
@@ -62,13 +63,7 @@ public sealed partial class QuestHandlers(
                 LogUnknownQuest(logger, session.Id, characterId, unknown.QuestId);
             }
 
-            session.Send(ClientQuests.ListOf((byte)slot, catalog, character));
-
-            // The client opens the window on the last quest it is told of, so it is told of one.
-            if (character.Given.FirstOrDefault(quest => QuestRules.IsDone(catalog.Find(quest.QuestId)!, quest, character.Level)) is { } done)
-            {
-                session.Send(new QcComplete((byte)slot, done.QuestId));
-            }
+            news.Send(session, (byte)slot, new QuestGains(character, character.Level, Changed: null));
         }
     }
 
@@ -146,20 +141,6 @@ public sealed partial class QuestHandlers(
         return claim.Outcome;
     }
 
-    /// <summary>
-    /// Tells the client of a character that rose from <paramref name="levelBefore"/>, by
-    /// anything but a quest, which goals of its quests that reaches, and gives it the quests
-    /// its new level opens.
-    /// </summary>
-    internal async ValueTask LevelRoseAsync(ClientSession session, byte slot, uint characterId, ushort levelBefore, CancellationToken cancellationToken)
-    {
-        if (catalog.Count > 0
-            && await store.GiveDueAsync(characterId, catalog, clock, time.GetUtcNow(), cancellationToken).ConfigureAwait(false) is { } character)
-        {
-            SendNews(session, slot, character, levelBefore);
-        }
-    }
-
     private QuestClaimOutcome Refuse(ClientSession session, byte slot, uint questId, QuestClaimOutcome outcome)
     {
         LogClaimRefused(logger, session.Id, questId, slot, outcome);
@@ -190,20 +171,7 @@ public sealed partial class QuestHandlers(
             session.Send(update);
         }
 
-        SendNews(session, slot, claim.Quests!, claim.LevelBefore);
-    }
-
-    private void SendNews(ClientSession session, byte slot, CharacterQuests character, ushort levelBefore)
-    {
-        foreach (var news in ClientQuests.LevelNewsOf(slot, catalog, character, levelBefore))
-        {
-            session.Send(news);
-        }
-
-        foreach (var given in character.Given)
-        {
-            session.Send(ClientQuests.StartOf(slot, catalog, given, character.Level));
-        }
+        news.Send(session, slot, new QuestGains(claim.Quests!, claim.LevelBefore, []));
     }
 
     // What an item reward gives. Doubled, a stack is twice as large, and something to wear,

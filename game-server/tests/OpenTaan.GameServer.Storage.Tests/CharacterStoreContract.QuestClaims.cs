@@ -15,7 +15,7 @@ public abstract partial class CharacterStoreContract
     private const uint LevelTwoQuest = 66;
     private const uint DailyPaidQuest = 72;
 
-    private static readonly DateTimeOffset ClaimedAt = GivenAt.AddHours(1);
+    private static DateTimeOffset ClaimedAt => GivenAt.AddHours(1);
 
     protected static QuestCatalog ClaimsOffered { get; } = new(
     [

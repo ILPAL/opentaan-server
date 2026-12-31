@@ -1,4 +1,5 @@
 using OpenTaan.GameServer.Matches;
+using OpenTaan.Protocol.Quests;
 
 namespace OpenTaan.GameServer.Quests;
 
@@ -60,6 +61,49 @@ internal static class QuestRules
             && catalog.Find(quest.QuestId) is { } definition
             && !(definition.Daily && clock.DayOf(quest.TakenAt) >= clock.DayOf(now));
     }
+
+    /// <summary>The counts a match changes among the quests the character already has.</summary>
+    internal static IReadOnlyList<GoalChange> Advance(QuestCatalog catalog, IEnumerable<StoredQuest> owned, MatchPayment payment, uint guildPoints)
+    {
+        var changed = new List<GoalChange>();
+        foreach (var quest in owned)
+        {
+            if (quest.State != QuestState.Active || catalog.Find(quest.QuestId) is not { } definition)
+            {
+                continue;
+            }
+
+            for (byte index = 0; index < definition.Goals.Count; index++)
+            {
+                var goal = definition.Goals[index];
+                var before = quest.Counts.GetValueOrDefault(index);
+                var gain = GainOf(goal, payment.Deeds!, payment.Won, guildPoints);
+                var count = (ushort)Math.Min((ulong)before + gain, TargetOf(goal));
+                if (count > before)
+                {
+                    changed.Add(new GoalChange(quest.QuestId, index, count));
+                }
+            }
+        }
+
+        return changed;
+    }
+
+    private static uint GainOf(QuestGoal goal, QuestDeeds deeds, bool won, uint guildPoints) => goal switch
+    {
+        PlayMatchesGoal play when (!play.MustWin || won)
+            && (play.Mode is null || play.Mode == deeds.Teams?.Mode)
+            && (play.TeamSize is null || play.TeamSize == deeds.Teams?.TeamSize) => 1,
+        PlayMapGoal play when (!play.MustWin || won) && deeds.Teams is { } teams
+            && (play.Map == teams.PickedMap || play.Map == teams.PlayedMap) => 1,
+        PlayWeaponGoal play when (!play.MustWin || won) && play.Weapon == deeds.Weapon => 1,
+        PlayWithFriendGoal when deeds.WithFriend => 1,
+        KillGoal => deeds.Kills,
+        CatchItemBoxesGoal { By: ItemBoxCatch.Ghost } when deeds.Teams is not null => deeds.BoxesByGhost,
+        CatchItemBoxesGoal { By: ItemBoxCatch.Shot } when deeds.Teams is not null => deeds.BoxesByShot,
+        EarnGuildPointsGoal => guildPoints,
+        _ => 0,
+    };
 
     /// <summary>Whether a character at <paramref name="level"/> has done all <paramref name="definition"/> asks for. A quest with no goals is done as it is given.</summary>
     internal static bool IsDone(QuestDefinition definition, StoredQuest quest, ushort level)

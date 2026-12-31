@@ -32,6 +32,11 @@ public sealed partial class PostgresCharacterStore : IQuestStore
 
     private const string ForgetGoalsSql = "DELETE FROM character_quest_goals WHERE character_id = $1 AND quest_id = ANY ($2)";
 
+    private const string KeepGoalsSql =
+        "INSERT INTO character_quest_goals (character_id, quest_id, goal, count) " +
+        "SELECT $1, quest_id, goal, count FROM unnest($2::bigint[], $3::smallint[], $4::integer[]) AS changed (quest_id, goal, count) " +
+        "ON CONFLICT (character_id, quest_id, goal) DO UPDATE SET count = EXCLUDED.count";
+
     public async ValueTask<CharacterQuests?> GiveDueAsync(uint characterId, QuestCatalog catalog, ClientClock clock, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
@@ -109,6 +114,30 @@ public sealed partial class PostgresCharacterStore : IQuestStore
         var items = await ReadLockedAsync(connection, transaction, characterId, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return new QuestClaim(QuestClaimOutcome.Claimed, owner.Level, progress, quests, items, placement.Changed);
+    }
+
+    private static async Task<QuestGains> KeepQuestGainsLockedAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        QuestPayment payment, CancellationToken cancellationToken)
+    {
+        var id = payment.CharacterId;
+        var quests = await ReadQuestsLockedAsync(connection, transaction, id, cancellationToken).ConfigureAwait(false);
+        if (payment.LevelBefore is not { } before)
+        {
+            return QuestGains.Retry(payment.Level, quests);
+        }
+
+        var changed = payment.ChangesTo(quests);
+        if (changed.Count > 0)
+        {
+            await ExecuteAsync(connection, transaction, KeepGoalsSql, cancellationToken, (long)id,
+                changed.Select(change => (long)change.QuestId).ToArray(),
+                changed.Select(change => (short)change.Goal).ToArray(),
+                changed.Select(change => (int)change.Count).ToArray()).ConfigureAwait(false);
+        }
+
+        var after = await GiveDueLockedAsync(connection, transaction, id, payment.Level, payment.Book.Catalog, payment.Book.Clock,
+            payment.Ended, cancellationToken).ConfigureAwait(false);
+        return new QuestGains(after, before, changed);
     }
 
     // Gives a character whose row the transaction has locked what is due to it, and returns all it has.

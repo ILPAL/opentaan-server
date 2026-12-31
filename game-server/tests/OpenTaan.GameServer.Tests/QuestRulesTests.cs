@@ -4,6 +4,7 @@ using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Quests;
 using OpenTaan.GameServer.Rooms;
 using OpenTaan.Protocol.Quests;
+using OpenTaan.Protocol.Rooms;
 
 namespace OpenTaan.Tests.GameServer;
 
@@ -24,6 +25,11 @@ public sealed class QuestRulesTests
     private static readonly DateTimeOffset Midnight = new(2026, 3, 10, 17, 0, 0, TimeSpan.Zero);
 
     private static readonly ClientClock Clock = ClockIn(Hanoi);
+
+    private static readonly MatchTeams Even = new(GameMode.Items, PickedMap: 201, PlayedMap: 7, TeamSize: 2);
+    private static readonly QuestDeeds Match = new(Even, Weapon: 3, Kills: 4, BoxesByGhost: 2, BoxesByShot: 5, WithFriend: true);
+    private static readonly QuestDeeds Uneven = Match with { Teams = Even with { TeamSize = null } };
+    private static readonly QuestDeeds Mission = Match with { Teams = null };
 
     private static readonly QuestCatalog Catalog = new(
     [
@@ -162,6 +168,61 @@ public sealed class QuestRulesTests
         // What was counted says nothing of a level.
         var level = new ReachLevelGoal(5);
         Assert.Equal((1, 0, 1, 1), (QuestRules.TargetOf(level), QuestRules.CountOf(level, 7, 4), QuestRules.CountOf(level, 0, 5), QuestRules.CountOf(level, 0, 6)));
+    }
+
+    // Goal, match, whether won, guild points credited, count before and count after.
+    public static TheoryData<QuestGoal, QuestDeeds, bool, uint, ushort, ushort> MatchCounts => new()
+    {
+        { new PlayMatchesGoal(3), Match, false, 0, 1, 2 },
+        { new PlayMatchesGoal(3), Mission, false, 0, 0, 1 },
+        { new PlayMatchesGoal(3, MustWin: true), Mission, true, 0, 0, 1 },
+        { new PlayMatchesGoal(3, MustWin: true), Match, false, 0, 1, 1 },
+        { new PlayMatchesGoal(3, Mode: GameMode.Items), Mission, true, 0, 0, 0 },
+        { new PlayMatchesGoal(3, Mode: GameMode.Items), Uneven, false, 0, 0, 1 },
+        { new PlayMatchesGoal(3, TeamSize: 2), Mission, true, 0, 0, 0 },
+        { new PlayMatchesGoal(3, TeamSize: 2), Uneven, true, 0, 0, 0 },
+        { new PlayMatchesGoal(3, TeamSize: 2), Match, false, 0, 0, 1 },
+        { new PlayMatchesGoal(3, true, GameMode.Items, 2), Match, true, 0, 0, 1 },
+        { new PlayMatchesGoal(3, true, GameMode.Items, 1), Match, true, 0, 0, 0 },
+        { new PlayMatchesGoal(3, true, GameMode.NoItems, 2), Match, true, 0, 0, 0 },
+        { new PlayMapGoal(201, 3), Match, false, 0, 0, 1 },
+        { new PlayMapGoal(7, 3, MustWin: true), Match, true, 0, 0, 1 },
+        { new PlayMapGoal(7, 3, MustWin: true), Match, false, 0, 0, 0 },
+        { new PlayMapGoal(7, 3), Match with { Teams = Even with { PickedMap = 7 } }, true, 0, 0, 1 },
+        { new PlayMapGoal(8, 3), Match, true, 0, 0, 0 },
+        { new PlayMapGoal(7, 3), Mission, true, 0, 0, 0 },
+        { new PlayWeaponGoal(3, 3), Mission, false, 0, 0, 1 },
+        { new PlayWeaponGoal(3, 3, MustWin: true), Mission, false, 0, 0, 0 },
+        { new PlayWeaponGoal(3, 3, MustWin: true), Match, true, 0, 0, 1 },
+        { new PlayWeaponGoal(4, 3), Match, true, 0, 0, 0 },
+        { new PlayWithFriendGoal(3), Mission, false, 0, 0, 1 },
+        { new PlayWithFriendGoal(3), Match with { WithFriend = false }, true, 0, 1, 1 },
+        { new KillGoal(9), Mission, false, 0, 2, 6 },
+        { new KillGoal(5), Match, true, 0, 4, 5 },
+        { new KillGoal(5), Match, true, 0, 5, 5 },
+        { new CatchItemBoxesGoal(ItemBoxCatch.Ghost, 9), Match, false, 0, 1, 3 },
+        { new CatchItemBoxesGoal(ItemBoxCatch.Shot, 9), Match, false, 0, 1, 6 },
+        { new CatchItemBoxesGoal(ItemBoxCatch.Ghost, 9), Mission, true, 0, 0, 0 },
+        { new CatchItemBoxesGoal(ItemBoxCatch.Shot, 9), Mission, true, 0, 0, 0 },
+        { new EarnGuildPointsGoal(50), Match, true, 0, 3, 3 },
+        { new EarnGuildPointsGoal(50), Mission, false, 7, 3, 10 },
+        { new EarnGuildPointsGoal(ushort.MaxValue), Match, true, uint.MaxValue, 3, ushort.MaxValue },
+        { new ReachLevelGoal(2), Match, true, 1, 0, 0 },
+        { new ShowEmotionGoal(QuestEmotion.Smile, 2, 3), Match, true, 1, 0, 0 },
+    };
+
+    [Theory]
+    [MemberData(nameof(MatchCounts))]
+    public void AMatchChangesOnlyWhatCountsForTheGoal(QuestGoal goal, QuestDeeds deeds, bool won, uint guildPoints, ushort before, ushort after)
+    {
+        var rooms = new RoomOptions { MapsByChannelMode = new Dictionary<byte, IReadOnlyList<ushort>> { [6] = [7, 8, 201] } };
+        var catalog = new QuestCatalog([Quest(Once) with { Goals = [goal] }], ItemTable.None, rooms);
+        var quest = before == 0 ? StoredQuest.Given(Once, Noon) : Counting(0, before);
+        var payment = new MatchPayment(1, 0, MatchEnding.Played, won, 0, 0) { Deeds = deeds, GuildPoints = 100 };
+
+        var changed = QuestRules.Advance(catalog, [quest], payment, guildPoints);
+
+        Assert.Equal(before == after ? [] : new[] { new GoalChange(Once, 0, after) }, changed);
     }
 
     [Fact]

@@ -8,6 +8,7 @@ using OpenTaan.GameServer.Guilds;
 using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Lobby;
 using OpenTaan.GameServer.Matches;
+using OpenTaan.GameServer.Quests;
 using OpenTaan.GameServer.Sessions;
 using OpenTaan.GameServer.SoulMates;
 using OpenTaan.Protocol;
@@ -59,6 +60,7 @@ public enum RoomCreation
 /// <param name="missionTurns">How many turns the levels of a mission allow, where the server has the mission's file.</param>
 /// <param name="rewards">What a match pays each character.</param>
 /// <param name="payouts">Keeps what each match paid, away from this lock.</param>
+/// <param name="quests">Tells each character what changed about its quests.</param>
 /// <param name="friends">Keeps the location shown to online friends.</param>
 /// <param name="guilds">Reports committed level changes to guilds.</param>
 /// <param name="soulMates">Reports committed level changes to soulmates.</param>
@@ -75,6 +77,7 @@ public sealed partial class RoomDirectory(
     MissionTurnLimits missionTurns,
     IOptions<RewardOptions> rewards,
     MatchPayouts payouts,
+    QuestNews quests,
     FriendSystem friends,
     GuildSystem guilds,
     SoulMateSystem soulMates,

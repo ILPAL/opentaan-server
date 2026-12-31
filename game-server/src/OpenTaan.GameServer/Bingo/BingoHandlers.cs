@@ -25,7 +25,7 @@ public sealed partial class BingoHandlers(
     ItemTable itemTable,
     ItemAbilities abilities,
     RoomDirectory rooms,
-    QuestHandlers quests,
+    QuestNews quests,
     MatchPayouts payouts,
     ClientClock clock,
     TimeProvider time,

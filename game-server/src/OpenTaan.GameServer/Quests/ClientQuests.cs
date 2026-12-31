@@ -13,6 +13,9 @@ internal static class ClientQuests
     /// </summary>
     internal const byte OtherSortGroup = 3;
 
+    // Two characters share a connection's queue with the packets that tell them their pay.
+    private const int MostNewsPackets = 100;
+
     /// <summary>
     /// The list of the character in <paramref name="slot"/>: the quests it has now, and which
     /// it has been rewarded for. A quest the host no longer offers is in neither.
@@ -44,35 +47,56 @@ internal static class ClientQuests
         return new QcStart(slot, quest.QuestId, InfoOf(catalog.Quests[place], (ushort)place, quest, level));
     }
 
-    /// <summary>
-    /// What the client is told when the character in <paramref name="slot"/> rises from
-    /// <paramref name="levelBefore"/>: each goal of a level it has now reached, and each quest
-    /// that finishes.
-    /// </summary>
-    internal static IEnumerable<IPacket> LevelNewsOf(byte slot, QuestCatalog catalog, CharacterQuests character, ushort levelBefore)
+    /// <summary>What changed for one character. The client opens its window on the last quest it hears started or finished.</summary>
+    internal static IReadOnlyList<IPacket> NewsOf(byte slot, QuestCatalog catalog, QuestGains gains)
     {
         ArgumentNullException.ThrowIfNull(catalog);
-        ArgumentNullException.ThrowIfNull(character);
+        ArgumentNullException.ThrowIfNull(gains);
 
-        // One given just now is sent whole, with the level as it is.
-        foreach (var quest in character.Quests.Where(quest => quest.State == QuestState.Active && !character.Given.Contains(quest)))
+        var character = gains.Character;
+        var updates = gains.Changed?.ToList() ?? [];
+        if (gains.Changed is not null && character.Level > gains.LevelBefore)
         {
-            if (catalog.Find(quest.QuestId) is not { } definition)
+            updates.AddRange(LevelsReached(catalog, character, gains.LevelBefore));
+        }
+
+        // A quest can finish by several goals together, or as soon as it is given.
+        var changed = updates.Select(update => update.QuestId).ToHashSet();
+        var finished = character.Given.Concat(character.Quests.Where(quest => changed.Contains(quest.QuestId)))
+            .Where(quest => quest.State == QuestState.Active && catalog.Find(quest.QuestId) is { } definition
+                && QuestRules.IsDone(definition, quest, character.Level))
+            .Select(quest => new QcComplete(slot, quest.QuestId))
+            .ToArray();
+
+        if (gains.Changed is null || character.Given.Count + updates.Count + finished.Length > MostNewsPackets)
+        {
+            return [ListOf(slot, catalog, character), .. finished.Take(1)];
+        }
+
+        return
+        [
+            .. character.Given.Select(quest => StartOf(slot, catalog, quest, character.Level)),
+            .. updates.Select(update => new QcObjectiveUpdate(slot, update.QuestId, update.Goal, update.Count, Field20: 0, Field24: 0)),
+            .. finished,
+        ];
+    }
+
+    // A quest given just now is sent whole, with the level as it is.
+    private static IEnumerable<GoalChange> LevelsReached(QuestCatalog catalog, CharacterQuests character, ushort before)
+    {
+        foreach (var quest in character.Quests)
+        {
+            if (quest.State != QuestState.Active || character.Given.Contains(quest) || catalog.Find(quest.QuestId) is not { } definition)
             {
                 continue;
             }
 
-            var reached = Enumerable.Range(0, definition.Goals.Count)
-                .Where(index => definition.Goals[index] is ReachLevelGoal goal && goal.Level > levelBefore && goal.Level <= character.Level)
-                .ToArray();
-            foreach (var index in reached)
+            for (byte index = 0; index < definition.Goals.Count; index++)
             {
-                yield return new QcObjectiveUpdate(slot, quest.QuestId, (uint)index, Count: 1, Field20: 0, Field24: 0);
-            }
-
-            if (reached.Length > 0 && QuestRules.IsDone(definition, quest, character.Level))
-            {
-                yield return new QcComplete(slot, quest.QuestId);
+                if (definition.Goals[index] is ReachLevelGoal reach && reach.Level > before && reach.Level <= character.Level)
+                {
+                    yield return new GoalChange(quest.QuestId, index, 1);
+                }
             }
         }
     }

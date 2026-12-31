@@ -2,6 +2,7 @@ using Npgsql;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Matches;
+using OpenTaan.GameServer.Quests;
 using OpenTaan.GameServer.SoulMates;
 using OpenTaan.Protocol.Accounts;
 using OpenTaan.Protocol.Characters;
@@ -377,6 +378,7 @@ public sealed partial class PostgresCharacterStore(NpgsqlDataSource database, It
 
         // In one order, so that two matches paying the same characters lock them alike.
         var kept = new Dictionary<uint, CharacterProgress>();
+        var paidFrom = new Dictionary<uint, ushort>();
         foreach (var payment in match.Payments.OrderBy(payment => payment.CharacterId))
         {
             var isNew = await ExecuteAsync(connection, transaction, InsertPaymentSql, cancellationToken,
@@ -391,6 +393,7 @@ public sealed partial class PostgresCharacterStore(NpgsqlDataSource database, It
 
             if (isNew)
             {
+                paidFrom.Add(payment.CharacterId, progress.Level);
                 progress = progress.After(payment.Experience, payment.Gold, payment.Won, payment.Medals);
                 await UpdateProgressAsync(connection, transaction, payment.CharacterId, progress, cancellationToken).ConfigureAwait(false);
             }
@@ -414,6 +417,12 @@ public sealed partial class PostgresCharacterStore(NpgsqlDataSource database, It
         }
 
         await KeepGuildPointsAsync(connection, transaction, match, newMatch, kept, cancellationToken).ConfigureAwait(false);
+        foreach (var payment in QuestPayment.Of(match, newMatch, kept, paidFrom))
+        {
+            var gains = await KeepQuestGainsLockedAsync(connection, transaction, payment, cancellationToken).ConfigureAwait(false);
+            kept[payment.CharacterId] = kept[payment.CharacterId] with { Quests = gains };
+        }
+
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return kept;
     }

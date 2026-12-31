@@ -382,9 +382,9 @@ public sealed class BingoFlowTests
         await player.SendAsync(new PqRewardBingoCard(0, large.CardId));
         await player.ReceiveAsync<PcUpdateExp>(PcUpdateExp.TryRead);
         await player.ReceiveAsync<PrRewardBingoCard>(PrRewardBingoCard.TryRead);
+        Assert.Equal(32u, (await player.ReceiveAsync<QcStart>(QcStart.TryRead)).QuestId);
         Assert.Equal(new QcObjectiveUpdate(0, 31, 0, 1, 0, 0), await player.ReceiveAsync<QcObjectiveUpdate>(QcObjectiveUpdate.TryRead));
         Assert.Equal(new QcComplete(0, 31), await player.ReceiveAsync<QcComplete>(QcComplete.TryRead));
-        Assert.Equal(32u, (await player.ReceiveAsync<QcStart>(QcStart.TryRead)).QuestId);
         await QuietAsync(player);
     }
 

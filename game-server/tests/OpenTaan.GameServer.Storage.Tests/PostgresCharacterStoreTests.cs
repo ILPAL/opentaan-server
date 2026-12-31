@@ -2,6 +2,7 @@ using Npgsql;
 using OpenTaan.GameServer.Bingo;
 using OpenTaan.GameServer.Characters;
 using OpenTaan.GameServer.DataSub;
+using OpenTaan.GameServer.Guilds;
 using OpenTaan.GameServer.Inventories;
 using OpenTaan.GameServer.Matches;
 using OpenTaan.GameServer.Quests;
@@ -532,6 +533,8 @@ public sealed class PostgresCharacterStoreTests(PostgresServer server) : Charact
 
     // A store over new connections, as after the server restarts.
     protected override Task<ICharacterStore> ReopenAsync(ICharacterStore store) => Task.FromResult<ICharacterStore>(Store());
+
+    protected override IGuildStore GuildsOf(ICharacterStore store) => new PostgresGuildStore(_database!.Open(), GuildSettings);
 
     protected override async Task GivenAccountsAsync(params uint[] accountIds)
     {
